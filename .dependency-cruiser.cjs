@@ -89,14 +89,9 @@ module.exports = {
         'Layer composition (runtime wiring) lives in runtime/bind.ts (SPEC §2.14).',
       from: {
         path: String.raw`^packages/host/src/(?!adapters/)`,
-        // runtime/bind.ts and main.ts are the two composition-root entry points
-        // that wire adapters into the application.  All other non-adapter code must
-        // not import from adapters directly (P75: guards extracted to adapters/driving/http/).
-        pathNot: [
-          String.raw`^packages/host/src/runtime/`,
-          String.raw`^packages/host/src/adapters/`,
-          String.raw`^packages/host/src/main\.ts$`,
-        ],
+        // runtime/bind.ts is the composition root that wires adapters.
+        // main.ts is separately constrained by host-main-only-http-guards (R1).
+        pathNot: [String.raw`^packages/host/src/runtime/`, String.raw`^packages/host/src/main\.ts$`],
       },
       name: 'host-no-adapter-import',
       severity: 'error',
@@ -188,6 +183,75 @@ module.exports = {
       name: 'host-unit-tests-no-adapters',
       severity: 'error',
       to: { path: String.raw`^packages/host/src/adapters/` },
+    },
+
+    // ── R1: main.ts may only touch adapters/driving/http/ ─────────────────
+    {
+      comment:
+        'main.ts is a thin HTTP entrypoint — it may import adapters only from ' +
+        'adapters/driving/http/ (guards + response helpers, P75). All other ' +
+        'adapter wiring goes through runtime/bind.ts (SPEC §2.14).',
+      from: { path: String.raw`^packages/host/src/main\.ts$` },
+      name: 'host-main-only-http-guards',
+      severity: 'error',
+      to: {
+        path: String.raw`^packages/host/src/adapters/`,
+        pathNot: [String.raw`^packages/host/src/adapters/driving/http/`],
+      },
+    },
+
+    // ── R2: Driven ports must not import driving ports ─────────────────────
+    {
+      comment:
+        'Driven ports (Host calls out: EventStore, LlmProvider, …) must not import ' +
+        'driving ports (calls in: AuthGateway, ObservabilityGateway). The two port ' +
+        'families are independent contracts; coupling them collapses the hexagon.',
+      from: { path: String.raw`^packages/host/src/ports/driven/` },
+      name: 'host-driven-port-no-driving-port',
+      severity: 'error',
+      to: { path: String.raw`^packages/host/src/ports/driving/` },
+    },
+
+    // ── R3: Driven adapters must not import application ────────────────────
+    {
+      comment:
+        'Driven adapters implement outbound ports — they must not import application ' +
+        'services. Orchestration depends on driven ports, never the reverse (L2.14).',
+      from: { path: String.raw`^packages/host/src/adapters/driven/` },
+      name: 'host-driven-adapter-no-application',
+      severity: 'error',
+      to: { path: String.raw`^packages/host/src/application/` },
+    },
+
+    // ── R4: app ↔ backoffice mutual isolation ──────────────────────────────
+    {
+      comment:
+        'packages/app (end-user chat) must not import packages/backoffice (admin). ' +
+        'Shared code goes through @app/shared-api or @app/design-system.',
+      from: { path: String.raw`^packages/app/src/` },
+      name: 'app-no-backoffice',
+      severity: 'error',
+      to: { path: String.raw`^packages/backoffice/src/` },
+    },
+    {
+      comment:
+        'packages/backoffice (admin) must not import packages/app (end-user chat). ' +
+        'Shared code goes through @app/shared-api or @app/design-system.',
+      from: { path: String.raw`^packages/backoffice/src/` },
+      name: 'backoffice-no-app',
+      severity: 'error',
+      to: { path: String.raw`^packages/app/src/` },
+    },
+
+    // ── R5: Ports must not import application ──────────────────────────────
+    {
+      comment:
+        'Port interfaces are contracts — they must not import application services. ' +
+        'Application depends on ports; ports depend only on domain (L2.14).',
+      from: { path: String.raw`^packages/host/src/ports/` },
+      name: 'host-ports-no-application',
+      severity: 'error',
+      to: { path: String.raw`^packages/host/src/application/` },
     },
   ],
 
