@@ -71,6 +71,37 @@ interface WorkspaceDef {
   extra?: ReturnType<typeof ban>[]
 }
 
+// ── Driven-adapter sub-layer rule (extracted to stay within max-depth) ────────
+const compileDrivenAdapter = (
+  hexName: string,
+  topNames: string[],
+  layers: Record<string, unknown>,
+  paths: Record<string, string>,
+  layerName: string,
+  fullPath: string,
+  subRole: { _role: string; layers?: string[] },
+): Forbidden[] => {
+  const allowed = new Set([...(subRole.layers ?? []), 'domain'])
+  const compRoots = new Set(
+    topNames.filter(n => isRole(layers[n]) && (layers[n] as { _role: string })._role === 'composition-root'),
+  )
+  const targets = topNames
+    .filter(n => !allowed.has(n) && n !== layerName && !compRoots.has(n))
+    .map(n => paths[n] as string)
+  if (targets.length === 0) {
+    return []
+  }
+  return [
+    {
+      comment: `Driven adapters implement outbound ports — must not import application services or the composition root.`,
+      from: { path: fullPath },
+      name: `${hexName}-driven-adapter-no-application`,
+      severity: 'error',
+      to: { path: targets.length === 1 ? (targets[0] as string) : targets },
+    },
+  ]
+}
+
 // ── Hexagon compiler ──────────────────────────────────────────────────────────
 const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
   const { root, layers } = hex
@@ -104,14 +135,14 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
           },
           name: `${hexName}-no-adapter-import`,
           severity: 'error',
-          to: { path: paths['adapters']! },
+          to: { path: paths['adapters'] as string },
         })
       } else if (role._role === 'pure-leaf') {
         // Forbidden: all other top-level layers
-        const targets = topNames.filter(n => n !== layerName).map(n => paths[n]!)
+        const targets = topNames.filter(n => n !== layerName).map(n => paths[n] as string)
         forbidden.push({
           comment: `${layerName} is a pure leaf — imports nothing from the ${hexName} hexagon (L2.14).`,
-          from: { path: paths[layerName]! },
+          from: { path: paths[layerName] as string },
           name: `${hexName}-${layerName}-pure`,
           severity: 'error',
           to: { path: targets },
@@ -119,14 +150,14 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
       } else if (role._role === 'depends-on') {
         // Forbidden: top-level layers that are not declared deps and not domain
         const allowed = new Set([...(role.layers ?? []), 'domain', layerName])
-        const targets = topNames.filter(n => !allowed.has(n)).map(n => paths[n]!)
+        const targets = topNames.filter(n => !allowed.has(n)).map(n => paths[n] as string)
         if (targets.length > 0) {
           forbidden.push({
             comment: `${layerName} depends on ${role.layers?.join(', ')} only — never adapters or runtime (L2.14).`,
-            from: { path: paths[layerName]! },
+            from: { path: paths[layerName] as string },
             name: `${hexName}-${layerName}-pure`,
             severity: 'error',
-            to: { path: targets.length === 1 ? targets[0]! : targets },
+            to: { path: targets.length === 1 ? (targets[0] as string) : targets },
           })
         }
       }
@@ -136,13 +167,13 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
 
       // Port direction: driven never imports driving (ports only — adapters use separate cross-direction rule)
       if (layerName === 'ports' && 'driven' in group && 'driving' in group) {
-        const s = layerName.replace(/s$/, '')
+        const s = layerName.replace(/s$/u, '')
         forbidden.push({
           comment: `Driven ${layerName} (outbound contracts) must not import driving ${layerName} (inbound contracts).`,
-          from: { path: paths[`${layerName}.driven`]! },
+          from: { path: paths[`${layerName}.driven`] as string },
           name: `${hexName}-driven-${s}-no-driving-${s}`,
           severity: 'error',
-          to: { path: paths[`${layerName}.driving`]! },
+          to: { path: paths[`${layerName}.driving`] as string },
         })
       }
 
@@ -150,41 +181,25 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
       if (layerName === 'adapters' && 'driving' in group && 'driven' in group) {
         forbidden.push({
           comment: `Driving adapters must not import driven adapters — cross-adapter wiring belongs in the composition root.`,
-          from: { path: paths['adapters.driving']! },
+          from: { path: paths['adapters.driving'] as string },
           name: `${hexName}-driving-no-driven-adapter`,
           severity: 'error',
-          to: { path: paths['adapters.driven']! },
+          to: { path: paths['adapters.driven'] as string },
         })
       }
 
       // Per-sub-layer rules
       for (const [subName, subRole] of Object.entries(group)) {
-        const fullPath = paths[`${layerName}.${subName}`]!
+        const fullPath = paths[`${layerName}.${subName}`] as string
 
         // dependsOn → no-application for driven adapters
         if (subRole._role === 'depends-on' && layerName === 'adapters' && subName === 'driven') {
-          const allowed = new Set([...(subRole.layers ?? []), 'domain'])
-          // Exclude compositionRoot layers (e.g. runtime) — adapters may use infrastructure
-          const compRoots = new Set(
-            topNames.filter(n => isRole(layers[n]) && (layers[n] as { _role: string })._role === 'composition-root'),
-          )
-          const targets = topNames
-            .filter(n => !allowed.has(n) && n !== layerName && !compRoots.has(n))
-            .map(n => paths[n]!)
-          if (targets.length > 0) {
-            forbidden.push({
-              comment: `Driven adapters implement outbound ports — must not import application services or the composition root.`,
-              from: { path: fullPath },
-              name: `${hexName}-driven-adapter-no-application`,
-              severity: 'error',
-              to: { path: targets.length === 1 ? targets[0]! : targets },
-            })
-          }
+          forbidden.push(...compileDrivenAdapter(hexName, topNames, layers, paths, layerName, fullPath, subRole))
         }
 
         // siblingsIsolated → cross-sibling rule ($1 backref); parent is the sub-layer dir
         if (subRole._siblingsIsolated) {
-          const parentPath = paths[`${layerName}.${subName}`]!
+          const parentPath = paths[`${layerName}.${subName}`] as string
           forbidden.push({
             comment: `${layerName}.${subName} siblings must not import each other — compose through the composition root.`,
             from: { path: `${parentPath}([^/]+)/` },
@@ -200,17 +215,17 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
         forbidden.push(
           {
             comment: `Port interfaces declare contracts — must not import any adapter (L2.14).`,
-            from: { path: paths['ports']! },
+            from: { path: paths['ports'] as string },
             name: `${hexName}-ports-no-adapters`,
             severity: 'error',
-            to: { path: paths['adapters']! },
+            to: { path: paths['adapters'] as string },
           },
           {
             comment: `Port interfaces declare contracts — must not import application services (L2.14).`,
-            from: { path: paths['ports']! },
+            from: { path: paths['ports'] as string },
             name: `${hexName}-ports-no-application`,
             severity: 'error',
-            to: { path: paths['application']! },
+            to: { path: paths['application'] as string },
           },
         )
       }
@@ -226,7 +241,7 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
       from: { path: filePath },
       name: `${hexName}-main-only-${only.split('/').at(-1)}-guards`,
       severity: 'error',
-      to: { path: paths['adapters']!, pathNot: [`^${root}/${only}/`] },
+      to: { path: paths['adapters'] as string, pathNot: [`^${root}/${only}/`] },
     })
   }
 
@@ -238,7 +253,7 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
       from: { path: [String.raw`\.unit\.test\.ts$`] },
       name: `${hexName}-unit-tests-no-${neverImport}`,
       severity: 'error',
-      to: { path: paths[neverImport]! },
+      to: { path: paths[neverImport] as string },
     })
   }
 
@@ -344,10 +359,10 @@ const compileLayers = (entry: LayeredPackageEntry): Forbidden[] => {
     for (const [layerName, role] of Object.entries(layers)) {
       let targets: string[]
       if (role._role === 'pure-leaf') {
-        targets = layerNames.filter(n => n !== layerName).map(n => paths[n]!)
+        targets = layerNames.filter(n => n !== layerName).map(n => paths[n] as string)
       } else if (role._role === 'depends-on') {
         const allowed = new Set([...(role.layers ?? []), layerName])
-        targets = layerNames.filter(n => !allowed.has(n)).map(n => paths[n]!)
+        targets = layerNames.filter(n => !allowed.has(n)).map(n => paths[n] as string)
       } else {
         continue
       }
@@ -356,10 +371,10 @@ const compileLayers = (entry: LayeredPackageEntry): Forbidden[] => {
       }
       forbidden.push({
         comment: `${pkgName}/${layerName} must not import above its layer.`,
-        from: { path: paths[layerName]! },
+        from: { path: paths[layerName] as string },
         name: `${pkgName}-${layerName}-pure`,
         severity: 'error',
-        to: { path: targets.length === 1 ? targets[0]! : targets },
+        to: { path: targets.length === 1 ? (targets[0] as string) : targets },
       })
     }
   }
@@ -378,7 +393,7 @@ const compileTrustDomain = (entry: TrustDomainEntry): Forbidden[] => {
       },
       name: `${name}-trust-domain`,
       severity: 'error',
-      to: { path: mustNotReach.length === 1 ? mustNotReach[0]! : mustNotReach },
+      to: { path: mustNotReach.length === 1 ? (mustNotReach[0] as string) : mustNotReach },
     },
   ]
 }

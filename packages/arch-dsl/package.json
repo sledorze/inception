@@ -1,0 +1,9 @@
+{
+  "name": "@app/arch-dsl",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Declarative architecture eDSL — compiles to dependency-cruiser config.",
+  "exports": {
+    ".": "./src/model.ts"
+  }
+}

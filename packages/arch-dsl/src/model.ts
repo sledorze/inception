@@ -10,9 +10,20 @@ import {
   purePackage,
   siblingsIsolated,
   trustDomain,
-} from './hexagon2.ts'
+} from './hexagon.ts'
 
 export const architecture = defineWorkspace({
+  // Irreducible rules — no hexagonal abstraction maps cleanly to these
+  extra: [
+    // Retained for broad-alternation coverage; narrower per-pkg rules are also generated
+    ban('^packages/(app|backoffice)/src/components/', '^packages/(app|backoffice)/src/api/', {
+      name: 'no-frontend-component-api-import',
+    }),
+    ban('^packages/(app|backoffice)/src/', 'useAsyncFetch', { name: 'no-useAsyncFetch-import' }),
+    ban('^packages/shared-api/', '^packages/(app|backoffice|design-system|host)/', { name: 'shared-api-pure' }),
+    ban('^packages/host/src/', '^packages/host/tests/', { name: 'host-src-no-tests' }),
+  ],
+
   hexagons: {
     host: {
       entrypoint: { file: 'main.ts', only: 'adapters/driving/http' },
@@ -39,13 +50,15 @@ export const architecture = defineWorkspace({
       files: { atoms: 'atoms.ts' },
       layers: {
         api: pureLeaf,
-        atoms: dependsOn('api'),
+        atoms: dependsOn('api', 'hooks'), // atoms.ts imports hooks/ facade as well as api/ directly
         components: dependsOn('hooks', 'atoms'),
         hooks: dependsOn('api'),
       },
       root: 'packages/{name}/src',
     }),
   ],
+
+  packages: ['app', 'backoffice', 'design-system'],
 
   trustDomains: [
     trustDomain('monitor', {
@@ -55,18 +68,5 @@ export const architecture = defineWorkspace({
     }),
   ],
 
-  packages: ['app', 'backoffice', 'design-system'],
-
   workspaceRules: [noCircular(), purePackage('design-system'), mutuallyIsolated('app', 'backoffice')],
-
-  // Irreducible rules — no hexagonal abstraction maps cleanly to these
-  extra: [
-    // Retained for compatibility with verify2 (semantically covered by app/backoffice-components-pure)
-    ban('^packages/(app|backoffice)/src/components/', '^packages/(app|backoffice)/src/api/', {
-      name: 'no-frontend-component-api-import',
-    }),
-    ban('^packages/(app|backoffice)/src/', 'useAsyncFetch', { name: 'no-useAsyncFetch-import' }),
-    ban('^packages/shared-api/', '^packages/(app|backoffice|design-system|host)/', { name: 'shared-api-pure' }),
-    ban('^packages/host/src/', '^packages/host/tests/', { name: 'host-src-no-tests' }),
-  ],
 })
