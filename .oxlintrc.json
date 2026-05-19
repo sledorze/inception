@@ -21,16 +21,6 @@
       "rules": {
         "import/no-nodejs-modules": "off"
       }
-    },
-    {
-      "files": ["spike/**/*.ts"],
-      "rules": {
-        "import/no-nodejs-modules": "off",
-        "max-depth": "off",
-        "require-unicode-regexp": "off",
-        "sort-keys": "off",
-        "typescript/no-non-null-assertion": "off"
-      }
     }
   ],
   "plugins": ["unicorn", "typescript", "oxc", "vitest", "import", "react", "react-perf"],

@@ -44,8 +44,14 @@ describe('L2.14 — Ports over Implementations', () => {
   it('.dependency-cruiser.cjs exists with deny rules (enforced in CI)', () => {
     const dcrc = path.join(REPO, '.dependency-cruiser.cjs')
     expect(fs.existsSync(dcrc), `Expected ${dcrc} to exist — dep-cruiser enforces L2.14 hex boundary`).toBe(true)
-    const content = fs.readFileSync(dcrc, 'utf-8')
-    expect(content, 'Expected deny rules in .dependency-cruiser.cjs').toContain('deny')
-    expect(content, 'Expected adapters/ boundary in .dependency-cruiser.cjs').toContain('adapters')
+    // The .cjs file is a shim that loads the declarative arch-dsl model.
+    // Verify it delegates to the model package; the model file holds the actual rules.
+    const shim = fs.readFileSync(dcrc, 'utf-8')
+    expect(shim, 'Expected .dependency-cruiser.cjs to require the arch-dsl model').toContain('arch-dsl')
+    // The arch-dsl model file is the source of truth for all forbidden[] rules.
+    const model = path.join(REPO, 'packages', 'arch-dsl', 'src', 'model.ts')
+    expect(fs.existsSync(model), `Expected ${model} to exist — arch-dsl is the rules source`).toBe(true)
+    const modelContent = fs.readFileSync(model, 'utf-8')
+    expect(modelContent, 'Expected adapters/ boundary rule in arch-dsl model').toContain('adapters')
   })
 })
