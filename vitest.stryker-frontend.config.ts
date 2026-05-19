@@ -11,6 +11,11 @@ export default defineConfig({
   },
   test: {
     environment: 'happy-dom',
-    include: ['packages/app/src/**/*.test.ts', 'packages/app/src/**/*.test.tsx'],
+    include: [
+      'packages/app/src/**/*.test.ts',
+      'packages/app/src/**/*.test.tsx',
+      'packages/design-system/src/**/*.test.ts',
+      'packages/design-system/src/**/*.test.tsx',
+    ],
   },
 })

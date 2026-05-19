@@ -10,7 +10,11 @@
     "!packages/app/src/**/*.test.ts",
     "!packages/app/src/**/*.test.tsx",
     "!packages/app/src/**/*.d.ts",
-    "!packages/app/src/main.tsx"
+    "!packages/app/src/main.tsx",
+    "packages/design-system/src/**/*.{ts,tsx}",
+    "!packages/design-system/src/**/*.test.ts",
+    "!packages/design-system/src/**/*.test.tsx",
+    "!packages/design-system/src/**/*.d.ts"
   ],
   "packageManager": "pnpm",
   "plugins": ["@stryker-mutator/vitest-runner"],
