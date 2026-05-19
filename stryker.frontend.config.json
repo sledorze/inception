@@ -14,7 +14,12 @@
     "packages/design-system/src/**/*.{ts,tsx}",
     "!packages/design-system/src/**/*.test.ts",
     "!packages/design-system/src/**/*.test.tsx",
-    "!packages/design-system/src/**/*.d.ts"
+    "!packages/design-system/src/**/*.d.ts",
+    "packages/backoffice/src/**/*.{ts,tsx}",
+    "!packages/backoffice/src/**/*.test.ts",
+    "!packages/backoffice/src/**/*.test.tsx",
+    "!packages/backoffice/src/**/*.d.ts",
+    "!packages/backoffice/src/main.tsx"
   ],
   "packageManager": "pnpm",
   "plugins": ["@stryker-mutator/vitest-runner"],

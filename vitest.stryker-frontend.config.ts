@@ -16,6 +16,8 @@ export default defineConfig({
       'packages/app/src/**/*.test.tsx',
       'packages/design-system/src/**/*.test.ts',
       'packages/design-system/src/**/*.test.tsx',
+      'packages/backoffice/src/**/*.test.ts',
+      'packages/backoffice/src/**/*.test.tsx',
     ],
   },
 })
