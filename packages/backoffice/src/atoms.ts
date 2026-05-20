@@ -3,6 +3,7 @@ import * as AsyncResult from 'effect/unstable/reactivity/AsyncResult'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
+import { approveDocumentEdit, listDocumentEdits, rejectDocumentEdit, triggerIdleCycle } from './api/admin.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
 
@@ -60,3 +61,39 @@ export const promoteProposalAtom = atomRuntime.fn(
   { reactivityKeys: ['proposals'] },
 )
 export const promoteProposalView = Atom.map(promoteProposalAtom, toView) // AsyncView<string>
+
+// ── Document edits (S4) ──────────────────────────────────────────────────────
+
+export const documentEditsAtom = Atom.withReactivity(['document-edits'])(fetchAtom(listDocumentEdits))
+export const documentEditsView = Atom.map(documentEditsAtom, toView)
+
+export const approveDocumentEditAtom = atomRuntime.fn(
+  (proposalId: string) =>
+    Effect.tryPromise({
+      catch: e => String(e),
+      try: () => approveDocumentEdit(proposalId),
+    }),
+  { reactivityKeys: ['document-edits'] },
+)
+
+export const rejectDocumentEditAtom = atomRuntime.fn(
+  ([proposalId, reason]: [string, string?]) =>
+    Effect.tryPromise({
+      catch: e => String(e),
+      try: () => rejectDocumentEdit(proposalId, reason),
+    }),
+  { reactivityKeys: ['document-edits'] },
+)
+
+export const approveDocumentEditView = Atom.map(approveDocumentEditAtom, toView)
+export const rejectDocumentEditView = Atom.map(rejectDocumentEditAtom, toView)
+
+export const idleCycleAtom = atomRuntime.fn(
+  () =>
+    Effect.tryPromise({
+      catch: e => String(e),
+      try: () => triggerIdleCycle(),
+    }),
+  {},
+)
+export const idleCycleView = Atom.map(idleCycleAtom, toView)

@@ -130,3 +130,37 @@ export const patchSettings = (updates: Partial<AppSettings>): Promise<AppSetting
   })
     .then(handleErr)
     .then(r => r.json() as Promise<AppSettings>)
+
+// ─── Document edits (S4) ──────────────────────────────────────────────────────
+
+export interface DocumentEditProposal {
+  contentHash: string
+  occurredAt: string
+  payload: {
+    content: string
+    docPath: string
+    evidenceCorrelationIds: readonly string[]
+    rationale: string
+  }
+}
+
+export const listDocumentEdits = (): Promise<readonly DocumentEditProposal[]> =>
+  getJson<readonly DocumentEditProposal[]>('/api/document-edits')
+
+export const approveDocumentEdit = (proposalId: string): Promise<{ prevHash: string; newHash: string }> =>
+  authedFetch(`/api/document-edits/${encodeURIComponent(proposalId)}/approve`, { method: 'POST' })
+    .then(handleErr)
+    .then(r => r.json() as Promise<{ prevHash: string; newHash: string }>)
+
+export const rejectDocumentEdit = (proposalId: string, reason?: string): Promise<{ status: string }> =>
+  authedFetch(`/api/document-edits/${encodeURIComponent(proposalId)}/reject`, {
+    body: JSON.stringify({ reason: reason ?? 'rejected by admin' }),
+    method: 'POST',
+  })
+    .then(handleErr)
+    .then(r => r.json() as Promise<{ status: string }>)
+
+export const triggerIdleCycle = (): Promise<{ sessionId: string; eventId: string }> =>
+  authedFetch('/api/admin/idle', { method: 'POST' })
+    .then(handleErr)
+    .then(r => r.json() as Promise<{ sessionId: string; eventId: string }>)

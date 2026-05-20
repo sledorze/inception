@@ -14,7 +14,7 @@ import { EventStore } from '../../ports/driven/EventStore.ts'
 import { PolicyGate } from '../../ports/driven/PolicyGate.ts'
 import { ToolRegistry } from '../../ports/driven/ToolRegistry.ts'
 import { WorkspaceMount } from '../../ports/driven/WorkspaceMount.ts'
-import { EventKind, WorkingMethodEditProposedPayload } from '../../domain/events.ts'
+import { EventKind } from '../../domain/events.ts'
 import { bootstrapSessionId, HandleId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
 import {
@@ -403,14 +403,12 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
         yield* checkPolicy('read-traces')
         const events = yield* store.query({}).pipe(Effect.orDie)
         const n = limit ?? 20
-        const stripped = events
-          .slice(-n)
-          .map(e => ({
-            actor: String(e.actor),
-            correlationId: String(e.correlationId),
-            kind: e.kind,
-            occurredAt: e.occurredAt,
-          }))
+        const stripped = events.slice(-n).map(e => ({
+          actor: String(e.actor),
+          correlationId: String(e.correlationId),
+          kind: e.kind,
+          occurredAt: e.occurredAt,
+        }))
         yield* emitCorroborator('read-traces', { count: stripped.length })
         return stripped
       }),

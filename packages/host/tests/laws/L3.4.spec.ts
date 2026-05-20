@@ -9,15 +9,13 @@
  *  1. BudgetLedger supports a 'session' scope (idle ticks are budgeted per session).
  *  2. EventStore records events even from idle-mode operations (all mutations are traced).
  *  3. BudgetVectorSchema includes mutations dimension (idle mutations are tracked).
- *
- * NOTE: The idle scheduler (L3.4) is aspirational — the Host does not yet have a
- * scheduled idle-tick runner. These tests verify the budgeting and tracing primitives
- * are in place for when the scheduler is wired.
+ *  4. triggerIdleCycle emits an IdleTick event (S4, structural — closes aspirational gap).
  */
 import { Effect, Layer } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 import { InMemoryBudgetLedger } from '../../src/adapters/driven/InMemoryBudgetLedger.ts'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
+import { triggerIdleCycle } from '../../src/application/triggerIdleCycle.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { BudgetLedger, BudgetVectorSchema } from '../../src/ports/driven/BudgetLedger.ts'
@@ -56,6 +54,17 @@ describe('L3.4 — Bounded Idle Productivity', () => {
       })
       const events = yield* store.query({ sessionId: 'idle-session-1' })
       expect(events.some(e => e.kind === EventKind.AgentMdAmended)).toBe(true)
+    }).pipe(Effect.provide(testLayer)),
+  )
+
+  it.effect('triggerIdleCycle emits an IdleTick event (S4 structural enforcement)', () =>
+    Effect.gen(function* () {
+      yield* triggerIdleCycle('idle-test-session')
+      const store = yield* EventStore
+      const events = yield* store.query({}).pipe(Effect.orDie)
+      const tick = events.find(e => e.kind === EventKind.IdleTick)
+      expect(tick).toBeDefined()
+      expect(tick?.actor).toBe('host')
     }).pipe(Effect.provide(testLayer)),
   )
 })

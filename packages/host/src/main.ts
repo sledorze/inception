@@ -79,6 +79,7 @@ import { recordRejection } from './application/rejectionPattern.ts'
 import { registerCapability } from './application/registerCapability.ts'
 import { listPendingProposals, promoteProposal } from './application/reviewProposals.ts'
 import { approveDocumentEdit, listPendingDocumentEdits, rejectDocumentEdit } from './application/reviewDocumentEdits.ts'
+import { triggerIdleCycle } from './application/triggerIdleCycle.ts'
 import { login } from './application/login.ts'
 import { makeLoginRateLimiter } from './application/loginRateLimiter.ts'
 import { AGENT_MD_PATH } from './application/session.ts'
@@ -390,6 +391,17 @@ const rejectDocumentEditRoute = HttpRouter.add(
       const body = yield* parseBody(ApproveRejectBody)
       yield* rejectDocumentEdit(proposalId, body?.reason ?? 'rejected by admin')
       return jsonOk({ status: 'rejected' })
+    }),
+  ),
+)
+
+const idleRoute = HttpRouter.add(
+  'POST',
+  '/api/admin/idle',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const result = yield* triggerIdleCycle('idle')
+      return jsonOk(result)
     }),
   ),
 )
@@ -719,6 +731,7 @@ const allRoutes = Layer.mergeAll(
   listDocumentEditsRoute,
   approveDocumentEditRoute,
   rejectDocumentEditRoute,
+  idleRoute,
   adminMetricsRoute,
   adminPainRoute,
   adminWorkRoute,
