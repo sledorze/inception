@@ -9,6 +9,57 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
+## P76 — Goal failure exposes raw stack traces in `GoalFailed` event payload and HTTP 500 response
+
+**Severity:** slows (confusing to callers; leaks implementation paths)
+
+**Symptom:** When `makeSubmitGoal` fails (e.g. `ToolParameterValidationError` after exhausted
+retries), two things happen:
+
+1. The `GoalFailed` event's `detail` field = `Cause.pretty(cause)`, which includes full stack frames
+   with `node_modules/.pnpm/…` file paths and Effect-internal type names (`effect/ai/AiError/AiError`).
+2. The `POST /api/goals` route propagates the Effect failure to the global handler, which returns
+   `500 {"error":"internal_error","detail":"<same stack>"}` — exposes internals; caller can't
+   distinguish a logical goal failure from a server bug; the `GoalFailed` event's `correlationId`
+   is not surfaced.
+
+Observed live: submitting "compute the fibonnaci of 113" (misspelled) caused LMStudio to call
+`list-tools` without the required `role` parameter on every recovery round.
+
+**Candidate fix:**
+
+- `submitGoal.ts`: replace `Cause.pretty(cause)` in the `GoalFailed` payload with just the
+  top-level error message (strip stack frames). `Cause.pretty()` → `Cause.failureOption(cause).pipe(Option.map(String), Option.getOrElse(() => 'unknown'))` or similar.
+- `main.ts` `submitGoalRoute`: add `Effect.catchAll` after `makeSubmitGoal(...)` to query the
+  emitted `GoalFailed` event and return `jsonErr({error:"goal_failed", correlationId, sessionId}, 422)`.
+
+**Acceptance test (RED):**
+`packages/host/tests/integration/goalFailureResponse.integration.test.ts`
+— `it.fails` "P76 RED — GoalFailed detail must not contain node_modules paths"
+
+---
+
+## P77 — No dataset browser UI for registered handles
+
+**Severity:** annoys (users must ask Georges to inspect available data)
+
+**Symptom:** There is no way for a user (or admin) to browse the list of registered `DataHandle`
+entries and inspect their schema / redacted sample without going through Georges via the chat
+interface. The back-office has no handle inspector; the app has no dataset overview.
+
+Observed live: after Georges ran "fibonacci of 113" on `synthetic-001`, the user had no way to
+verify what columns/types `synthetic-001` exposes without re-asking Georges or reading source.
+
+**Candidate fix:**
+
+- Add `GET /api/admin/handles` (admin-guarded) — returns registered handle IDs + schema + redacted
+  sample (payload already available via `DataHandleRegistry.get`; no new data exposed).
+- Add a `Handles.tsx` panel in `packages/backoffice/` showing the list with expandable schema view.
+- Protocol test: `DataHandleRegistry.spec.ts` (already exists?) parametrised assertion on the
+  registry contents matches what the HTTP route returns.
+
+---
+
 <!-- Hunt log 2026-05-17
 Triggers that fired: explicit /hunt invocation + 5 open PAIN items (≥3 threshold)
 Hunt start time: 13:58
