@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { Clock, Effect, Layer } from 'effect'
 import type { AuthSession, Role } from '../../ports/driving/AuthGateway.ts'
-import { AuthGateway, InvalidCredentials, SessionExpired, SessionNotFound } from '../../ports/driving/AuthGateway.ts'
+import {
+  AuthGateway,
+  InvalidCredentials,
+  SessionExpired,
+  SessionNotFound,
+  buildRequireRole,
+} from '../../ports/driving/AuthGateway.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import { makeTenantGrantsResolver } from './tenantGrantsResolver.ts'
 
@@ -33,6 +39,21 @@ export const FakeAuthGateway = {
           filter => store.query(filter),
         )
 
+        const verify = (token: string) =>
+          Effect.gen(function* () {
+            const session = sessions.get(token)
+            if (session === undefined) {
+              return yield* new SessionNotFound()
+            }
+            const now = yield* Clock.currentTimeMillis
+            if (now > session.expiresAtMs) {
+              return yield* new SessionExpired()
+            }
+            // EventStoreError → die: EventStore is always present inside this layer.
+            const tenantIds = yield* getTenantIds(session.subject).pipe(Effect.orDie)
+            return { role: session.role, subject: session.subject, tenantIds: [...tenantIds] }
+          })
+
         return AuthGateway.of({
           login: (username, password) =>
             Effect.gen(function* () {
@@ -61,20 +82,8 @@ export const FakeAuthGateway = {
               sessions.delete(token)
             }),
 
-          verify: token =>
-            Effect.gen(function* () {
-              const session = sessions.get(token)
-              if (session === undefined) {
-                return yield* new SessionNotFound()
-              }
-              const now = yield* Clock.currentTimeMillis
-              if (now > session.expiresAtMs) {
-                return yield* new SessionExpired()
-              }
-              // EventStoreError → die: EventStore is always present inside this layer.
-              const tenantIds = yield* getTenantIds(session.subject).pipe(Effect.orDie)
-              return { role: session.role, subject: session.subject, tenantIds: [...tenantIds] }
-            }),
+          requireRole: buildRequireRole(verify),
+          verify,
         })
       }),
     ),

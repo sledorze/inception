@@ -5,11 +5,9 @@
 import { Effect, Option, Schema } from 'effect'
 import * as HttpServerRequest from 'effect/unstable/http/HttpServerRequest'
 import * as HttpServerResponse from 'effect/unstable/http/HttpServerResponse'
-import { requireRole } from '../../../application/authorize.ts'
 import { CurrentTenantId } from '../../../domain/tracing.ts'
 import type { Principal } from '../../../ports/driving/AuthGateway.ts'
-import type { AuthGateway } from '../../../ports/driving/AuthGateway.ts'
-import { SessionExpiredTag, SessionNotFoundTag } from '../../../ports/driving/AuthGateway.ts'
+import { AuthGateway, SessionExpiredTag, SessionNotFoundTag } from '../../../ports/driving/AuthGateway.ts'
 
 const extractBearer = Effect.gen(function* () {
   const req = yield* HttpServerRequest.HttpServerRequest
@@ -28,7 +26,8 @@ export const withPrincipal =
   ): Effect.Effect<HttpServerResponse.HttpServerResponse, E, R | HttpServerRequest.HttpServerRequest | AuthGateway> =>
     Effect.gen(function* () {
       const token = yield* extractBearer
-      return yield* requireRole(token, role).pipe(
+      const auth = yield* AuthGateway
+      return yield* auth.requireRole(token, role).pipe(
         Effect.matchEffect({
           onFailure: err =>
             Effect.succeed(

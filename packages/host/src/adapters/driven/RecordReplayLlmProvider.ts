@@ -30,8 +30,9 @@ const LLM_MODEL = Config.string('LLM_MODEL').pipe(Config.withDefault('local-mode
 
 export type RecordReplayMode = 'record' | 'replay' | 'fake'
 
-/** Seed phrase that triggers a clarify tool call in fake mode. Import in e2e tests to keep in sync. */
-export const FAKE_CLARIFY_TRIGGER = 'help me'
+// Canonical value lives in packages/shared-api/src/contract.ts FAKE_CLARIFY_TRIGGER.
+// Keep in sync if changed.
+const FAKE_CLARIFY_TRIGGER = 'help me'
 
 // Schema for the subset of the LLM request body we access structurally (P27: no blind as-casts).
 const LlmRequestMessage = Schema.Struct({

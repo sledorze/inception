@@ -71,13 +71,14 @@ interface WorkspaceDef {
   extra?: ReturnType<typeof ban>[]
 }
 
-// ── Driven-adapter sub-layer rule (extracted to stay within max-depth) ────────
-const compileDrivenAdapter = (
+// ── Adapter sub-layer no-application rule (extracted to stay within max-depth) ─
+const compileAdapterNoApplication = (
   hexName: string,
   topNames: string[],
   layers: Record<string, unknown>,
   paths: Record<string, string>,
   layerName: string,
+  subName: string,
   fullPath: string,
   subRole: { _role: string; layers?: string[] },
 ): Forbidden[] => {
@@ -91,11 +92,12 @@ const compileDrivenAdapter = (
   if (targets.length === 0) {
     return []
   }
+  const dir = subName === 'driven' ? 'Driven' : 'Driving'
   return [
     {
-      comment: `Driven adapters implement outbound ports — must not import application services or the composition root.`,
+      comment: `${dir} adapters implement ports — must not import application services or the composition root.`,
       from: { path: fullPath },
-      name: `${hexName}-driven-adapter-no-application`,
+      name: `${hexName}-${subName}-adapter-no-application`,
       severity: 'error',
       to: { path: targets.length === 1 ? (targets[0] as string) : targets },
     },
@@ -192,9 +194,15 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
       for (const [subName, subRole] of Object.entries(group)) {
         const fullPath = paths[`${layerName}.${subName}`] as string
 
-        // dependsOn → no-application for driven adapters
-        if (subRole._role === 'depends-on' && layerName === 'adapters' && subName === 'driven') {
-          forbidden.push(...compileDrivenAdapter(hexName, topNames, layers, paths, layerName, fullPath, subRole))
+        // dependsOn → no-application for driven and driving adapters
+        if (
+          subRole._role === 'depends-on' &&
+          layerName === 'adapters' &&
+          (subName === 'driven' || subName === 'driving')
+        ) {
+          forbidden.push(
+            ...compileAdapterNoApplication(hexName, topNames, layers, paths, layerName, subName, fullPath, subRole),
+          )
         }
 
         // siblingsIsolated → cross-sibling rule ($1 backref); parent is the sub-layer dir

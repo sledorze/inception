@@ -22,6 +22,9 @@ export const architecture = defineWorkspace({
     ban('^packages/(app|backoffice)/src/', 'useAsyncFetch', { name: 'no-useAsyncFetch-import' }),
     ban('^packages/shared-api/', '^packages/(app|backoffice|design-system|host)/', { name: 'shared-api-pure' }),
     ban('^packages/host/src/', '^packages/host/tests/', { name: 'host-src-no-tests' }),
+    // e2e tests are black-box — protocol constants belong in @app/shared-api, not host internals (M2)
+    ban('^e2e/', '^packages/host/src/adapters/', { name: 'e2e-no-host-adapters' }),
+    ban('^e2e/', '^packages/host/src/', { name: 'e2e-no-host-src' }),
   ],
 
   hexagons: {
