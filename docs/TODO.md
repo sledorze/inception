@@ -497,7 +497,7 @@ Enforcement decisions (L3.9 assessment frame):
 
 - [done] **15.3** **Review routes + application services**: `application/reviewDocumentEdits.ts` (`listPendingDocumentEdits`, `approveDocumentEdit`, `rejectDocumentEdit`); `approveDocumentEdit` writes new content to `WorkspaceMount` + emits `AgentMdAmended`; `rejectDocumentEdit` emits `WorkingMethodEditRejected`; HTTP routes `GET /api/document-edits`, `POST /api/document-edits/:id/approve`, `POST /api/document-edits/:id/reject` (admin-guarded); `reviewDocumentEdits.integration.test.ts` (7 tests) covers list/approve/reject paths.
 
-- [todo] **15.4** **Idle trigger + L3.4 + back-office UI**: `POST /api/admin/idle` emits `IdleTick` + submits a structured idle goal to Georges (fake-mode exercisable); `L3.4.spec.ts` updated to cover `IdleTick` emission (closes aspirational gap); `WorkingMethodEdits.tsx` back-office tab showing pending edits queue with approve/reject buttons.
+- [done] **15.4** **Idle trigger + L3.4 + back-office UI**: `POST /api/admin/idle` emits `IdleTick` + submits a structured idle goal to Georges (fake-mode exercisable); `L3.4.spec.ts` updated to cover `IdleTick` emission (closes aspirational gap); `WorkingMethodEdits.tsx` back-office tab showing pending edits queue with approve/reject buttons.
 
 **Exit:** `L2.8.spec.ts` and `L3.4.spec.ts` pass structurally (not aspirationally); a unit test traces the full propose→approve cycle; pending edits visible in back-office; SPEC Appendix A has `WorkingMethodEdit` entry.
 
