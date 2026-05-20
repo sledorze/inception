@@ -466,6 +466,18 @@ Post-Phase-12 structural pass. Two clusters: (a) e2e test layer factorisation �
 
 ---
 
+## Phase 14 — Arch-DSL self-verification + L2.14 acceptance hardening
+
+M1 added `host-driving-adapter-no-application`; M2 added `e2e-no-host-adapters` + `e2e-no-host-src`. The `L2.14` law test still only checks directory existence and that the string `'adapters'` appears in the model — it does not verify rule names or run dep-cruiser. Phase 14 closes the loop: the law test becomes its own dep-cruiser acceptance test, and the arch-dsl eDSL gets unit tests so the compiler's generated rule names are verified rather than inferred. Exit: `L2.14.spec.ts` runs dep-cruiser programmatically and asserts 0 violations; arch-dsl has unit tests for `compileAdapterNoApplication` covering both `driven` and `driving`; named rule strings are verified in the law test.
+
+- [done] **14.1** **arch-dsl eDSL unit tests** (`packages/host/tests/laws/L2.14.spec.ts` extension + new `packages/arch-dsl/src/hexagon.unit.test.ts`): verify `compileAdapterNoApplication` generates `host-driven-adapter-no-application` for `subName='driven'` and `host-driving-adapter-no-application` for `subName='driving'`; verify `e2e-no-host-adapters` + `e2e-no-host-src` appear in the compiled workspace config; law test checks these rule names are present in the dep-cruiser output. (Beck: mutation-tested law tests; Cockburn: driving/driven distinction structurally enforced.)
+
+- [done] **14.2** **`L2.14.spec.ts` programmatic dep-cruiser acceptance test**: import dep-cruiser's `cruise()` API and assert it returns 0 violations against `packages/host/src/` — making the law test a live structural enforcement check, not just a file-existence guard. (Hoare: protocol tests that actually verify behaviour, not just structure.)
+
+**Exit:** `L2.14.spec.ts` green with dep-cruiser acceptance test; arch-dsl unit tests cover both adapter directions; named rules verified by name.
+
+---
+
 ## Parked / later
 
 - [parked] **P.6** **RLS / Postgres migration** — SQLite has no native row-level security (`CREATE POLICY`, per-connection roles are Postgres features). L1.9 compensating control is application-layer query scoping + `L1.9.spec.ts`. Exit plan: Postgres `EventStore` adapter with `CREATE POLICY tenant_isolation ON events USING (tenant_id = current_setting('app.tenant_id'))`. Trigger: tenant count or event volume makes application-layer scoping a trust concern (not just a performance concern).

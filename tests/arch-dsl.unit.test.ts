@@ -1,0 +1,101 @@
+/**
+ * Unit tests for the arch-dsl eDSL compiler.
+ * Verifies that compileAdapterNoApplication generates correct rule names for both
+ * driven and driving sub-layers (M1: generalisation adding driving coverage).
+ * Also verifies the e2e boundary rules (M2) are present in the compiled config.
+ *
+ * Beck: law tests must be mutation-tested, not just existence checks.
+ * Cockburn: driving/driven distinction must be structurally enforced by name.
+ */
+import { describe, expect, it } from 'vitest'
+import { architecture } from '../packages/arch-dsl/src/model.ts'
+
+const ruleNames = architecture.forbidden.map((r: { name: string }) => r.name)
+
+describe('arch-dsl eDSL — compileAdapterNoApplication (M1)', () => {
+  it('generates host-driven-adapter-no-application for driven sub-layer', () => {
+    expect(ruleNames).toContain('host-driven-adapter-no-application')
+  })
+
+  it('generates host-driving-adapter-no-application for driving sub-layer', () => {
+    expect(ruleNames).toContain('host-driving-adapter-no-application')
+  })
+
+  it('driven rule from-path covers adapters/driven/', () => {
+    const rule = architecture.forbidden.find((r: { name: string }) => r.name === 'host-driven-adapter-no-application')
+    expect(rule).toBeDefined()
+    if (!rule) {
+      return
+    }
+    expect((rule.from as { path: string }).path).toContain('adapters/driven')
+  })
+
+  it('driving rule from-path covers adapters/driving/', () => {
+    const rule = architecture.forbidden.find((r: { name: string }) => r.name === 'host-driving-adapter-no-application')
+    expect(rule).toBeDefined()
+    if (!rule) {
+      return
+    }
+    expect((rule.from as { path: string }).path).toContain('adapters/driving')
+  })
+
+  it('both rules forbid the application/ layer as a to-path', () => {
+    for (const name of ['host-driven-adapter-no-application', 'host-driving-adapter-no-application']) {
+      const rule = architecture.forbidden.find((r: { name: string }) => r.name === name)
+      expect(rule).toBeDefined()
+      if (!rule) {
+        continue
+      }
+      const toPath = (rule.to as { path: string | string[] }).path
+      const paths = Array.isArray(toPath) ? toPath : [toPath]
+      expect(
+        paths.some((p: string) => p.includes('application')),
+        `${name} should forbid application/`,
+      ).toBe(true)
+    }
+  })
+})
+
+describe('arch-dsl eDSL — e2e boundary rules (M2)', () => {
+  it('generates e2e-no-host-adapters rule', () => {
+    expect(ruleNames).toContain('e2e-no-host-adapters')
+  })
+
+  it('generates e2e-no-host-src rule', () => {
+    expect(ruleNames).toContain('e2e-no-host-src')
+  })
+
+  it('e2e-no-host-adapters forbids e2e/ → host adapters/', () => {
+    const rule = architecture.forbidden.find((r: { name: string }) => r.name === 'e2e-no-host-adapters')
+    expect(rule).toBeDefined()
+    if (!rule) {
+      return
+    }
+    expect((rule.from as { path: string }).path).toContain('e2e/')
+    expect((rule.to as { path: string }).path).toContain('adapters/')
+  })
+
+  it('e2e-no-host-src forbids e2e/ → packages/host/src/', () => {
+    const rule = architecture.forbidden.find((r: { name: string }) => r.name === 'e2e-no-host-src')
+    expect(rule).toBeDefined()
+    if (!rule) {
+      return
+    }
+    expect((rule.from as { path: string }).path).toContain('e2e/')
+    expect((rule.to as { path: string }).path).toContain('host/src/')
+  })
+})
+
+describe('arch-dsl eDSL — cross-direction isolation', () => {
+  it('generates host-driving-no-driven-adapter rule', () => {
+    expect(ruleNames).toContain('host-driving-no-driven-adapter')
+  })
+
+  it('generates host-no-adapter-import rule (composition root isolation)', () => {
+    expect(ruleNames).toContain('host-no-adapter-import')
+  })
+
+  it('total rule count is at least 31 (baseline after M1+M2)', () => {
+    expect(architecture.forbidden.length).toBeGreaterThanOrEqual(31)
+  })
+})
