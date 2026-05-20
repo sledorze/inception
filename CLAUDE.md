@@ -239,6 +239,7 @@ Annotated code patterns for the codebase's recurring constructs. Check here **be
 | `breakdown-strategy.md`         | Planning a multi-slice task — when to spike, how to map blast radius, when to trigger a strategic refactor            |
 | `schema-decode.md`              | Decoding `unknown` data at any boundary — which API (`decodeUnknownEffect` / `Result` / generics) and why             |
 | `self-improvement-cycle.md`     | Adding a new allowed document type or extending the S4 idle→propose→review→approve/reject loop                        |
+| `alfred-coach.md`               | Adding a new Coach actor, extending Alfred's tool surface, or debugging per-actor cooldown isolation                  |
 
 ## When in doubt
 
@@ -258,6 +259,7 @@ Annotated code patterns for the codebase's recurring constructs. Check here **be
 - "Is there waste I'm not seeing?" → `/hunt`
 - "Where do Georges' behavioral instructions live?" → `packages/host/src/bootstrap/agent.md` (never in `.claude/`)
 - "How does the S4 self-improvement cycle work (idle → read-traces → propose-working-method-edit → review)?" → `.claude/patterns/self-improvement-cycle.md` (policy gate, cooldown, allowed paths, event flow)
+- "How does Alfred (S5 Coach) work, how is its PolicyGate restricted, and why are cooldowns per-actor?" → `.claude/patterns/alfred-coach.md` (trigger flow, identity separation, restricted toolkit rebuild pattern)
 - "Are the self-improving loops healthy?" → `docs/META-LOOPS.md` (metrics + degradation signals for L1–L7)
 
 ## Feedback

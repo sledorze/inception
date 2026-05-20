@@ -1,6 +1,9 @@
 import { Schema } from 'effect'
 import { CorrelationId, HandleId, SessionId } from './ids.ts'
 
+// §9 — actor taxonomy. Defined here (domain vocabulary) and re-exported from EventStore for convenience.
+export type Actor = 'user' | 'georges' | 'host' | 'claude' | 'supervisor' | 'monitor' | 'witness' | 'alfred'
+
 // Canonical event kind strings for the EventStore (§9).
 // All `store.append({ kind: ... })` and `e.kind === ...` comparisons must use
 // these constants so renaming a kind is one change, not a grep hunt.
@@ -37,6 +40,11 @@ export const EventKind = {
   IdleTick: 'IdleTick',
   WorkingMethodEditProposed: 'WorkingMethodEditProposed',
   WorkingMethodEditRejected: 'WorkingMethodEditRejected',
+  // S5: Alfred Coach analysis cycle
+  AlfredAnalysisRequested: 'AlfredAnalysisRequested',
+  AlfredAnalysisStarted: 'AlfredAnalysisStarted',
+  AlfredAnalysisCompleted: 'AlfredAnalysisCompleted',
+  AlfredAnalysisFailed: 'AlfredAnalysisFailed',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -178,4 +186,35 @@ export const WorkingMethodEditRejectedPayload = Schema.Struct({
 export const IdleTickPayload = Schema.Struct({
   budget: Schema.Struct({ mutations: Schema.Number, tokens: Schema.Number }),
   sessionId: Schema.String,
+})
+
+// S5: Alfred Coach analysis lifecycle payloads.
+export const AlfredAnalysisRequestedPayload = Schema.Struct({
+  analysisId: Schema.String,
+  hint: Schema.optional(Schema.String),
+  sessionId: Schema.String,
+})
+
+export const AlfredAnalysisStartedPayload = Schema.Struct({
+  analysisId: Schema.String,
+  sessionId: Schema.String,
+})
+
+export const AlfredAnalysisCompletedPayload = Schema.Struct({
+  analysisId: Schema.String,
+  durationMs: Schema.Number,
+  proposalCount: Schema.Number,
+  sessionId: Schema.String,
+})
+
+export const AlfredAnalysisFailedPayload = Schema.Struct({
+  analysisId: Schema.String,
+  detail: Schema.String,
+  error: Schema.String,
+  sessionId: Schema.String,
+})
+
+// S5: Request body for POST /api/admin/alfred/analyze.
+export const AlfredAnalyzeBody = Schema.Struct({
+  hint: Schema.optional(Schema.String),
 })

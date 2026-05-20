@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@effect/vitest'
-import { buildInitialMessages } from '../../src/application/submitGoal.ts'
+import { buildInitialMessages } from '../../src/application/runAgentLoop.ts'
 
 // ── P42 green-step acceptance tests ──────────────────────────────────────────
 // Verifies that buildInitialMessages produces a correctly-split prompt:

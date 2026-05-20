@@ -51,7 +51,7 @@ const loader = SqliteMigrator.fromRecord({
 })
 
 const StoredEventRow = Schema.Struct({
-  actor: Schema.Literals(['user', 'georges', 'host', 'claude', 'supervisor', 'monitor', 'witness']),
+  actor: Schema.Literals(['user', 'georges', 'host', 'claude', 'supervisor', 'monitor', 'witness', 'alfred']),
   content_hash: Schema.String,
   correlation_id: Schema.String,
   id: Schema.String,

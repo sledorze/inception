@@ -2,9 +2,8 @@ import { createHash } from 'node:crypto'
 import type { Effect } from 'effect'
 import { Context, Schema } from 'effect'
 import type { CorrelationId, SessionId } from '../../domain/ids.ts'
-
-// §9 — actor taxonomy
-export type Actor = 'user' | 'georges' | 'host' | 'claude' | 'supervisor' | 'monitor' | 'witness'
+import type { Actor } from '../../domain/events.ts'
+export type { Actor }
 
 export interface StoredEvent {
   readonly id: string

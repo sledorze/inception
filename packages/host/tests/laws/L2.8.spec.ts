@@ -10,6 +10,8 @@
  *  2. rejectProposal records the decision — the state machine has a rejected terminal state.
  *  3. WorkingMethodEditRejected within 24h structurally blocks re-proposal (S4, closes aspirational gap).
  *  4. Policy gate structurally rejects content that removes safety keywords.
+ *  5. Cooldown is per-(docPath, actor): Georges rejected ≠ Alfred blocked (C4 §4 of Alfred plan).
+ *  6. Alfred rejection blocks Alfred but not Georges.
  */
 import { DateTime, Effect, Layer, Option, Stream } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
@@ -17,6 +19,7 @@ import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore
 import { GeorgesToolkit } from '../../src/adapters/driving/GeorgesToolkit.ts'
 import { rejectProposal } from '../../src/application/reviewProposals.ts'
 import { EventKind } from '../../src/domain/events.ts'
+import { CurrentSessionActor } from '../../src/domain/tracing.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { makeToolkitComponents } from '../helpers/toolkitLayer.ts'
 
@@ -146,6 +149,160 @@ describe('L2.8 — WorkingMethodEdit cooldown + policy gate (S4)', () => {
 
       expect(result.isFailure).toBeTruthy()
       expect((result.result as { message: string }).message).toContain('must not')
+    }).pipe(Effect.provide(toolkitTestLayer)),
+  )
+})
+
+describe('L2.8 — Per-actor cooldown isolation (C4, Alfred plan §4)', () => {
+  // Alfred and Georges have independent cooldowns on the same docPath (per-actor).
+
+  it.effect('Georges rejection does NOT block Alfred on the same docPath', () =>
+    Effect.gen(function* () {
+      const store = yield* EventStore
+      const toolkit = yield* GeorgesToolkit
+      const now = DateTime.formatIso(yield* DateTime.now)
+
+      // Seed a Georges proposal + rejection on agent.md.
+      const georgesProposal = yield* store.append({
+        actor: 'georges' as const,
+        correlationId: 'corr-geo-1',
+        kind: EventKind.WorkingMethodEditProposed,
+        occurredAt: now,
+        payload: {
+          content: AGENT_MD_CONTENT,
+          docPath: 'agent.md',
+          evidenceCorrelationIds: ['corr-geo-1'],
+          rationale: 'georges proposal',
+        },
+        schemaV: 1,
+        sessionId: 'bootstrap',
+        storyRef: 'S4',
+      })
+      yield* store.append({
+        actor: 'claude' as const,
+        correlationId: 'corr-geo-2',
+        kind: EventKind.WorkingMethodEditRejected,
+        occurredAt: now,
+        payload: { proposalId: georgesProposal.contentHash, reason: 'rejected' },
+        schemaV: 1,
+        sessionId: 'bootstrap',
+        storyRef: 'S4',
+      })
+
+      // Alfred tries to propose on the same docPath — should NOT be blocked.
+      const stream = yield* toolkit.handle('propose-working-method-edit', {
+        content: AGENT_MD_CONTENT,
+        docPath: 'agent.md',
+        evidenceCorrelationIds: ['corr-geo-1'],
+        rationale: 'alfred independent proposal',
+      })
+      const last = yield* Stream.runLast(stream)
+      const result = Option.getOrThrow(last)
+
+      // Alfred is not in Georges' cooldown → proposal should succeed (isFailure = false).
+      expect(result.isFailure).toBe(false)
+    }).pipe(
+      Effect.provide(toolkitTestLayer),
+      // Run as Alfred actor so the cooldown check uses actor='alfred'.
+      Effect.provideService(CurrentSessionActor, 'alfred'),
+    ),
+  )
+
+  it.effect(
+    'Alfred rejection does NOT block Georges on the same docPath',
+    () =>
+      Effect.gen(function* () {
+        const store = yield* EventStore
+        const toolkit = yield* GeorgesToolkit
+        const now = DateTime.formatIso(yield* DateTime.now)
+
+        // Seed an Alfred proposal + rejection on agent.md.
+        const alfredProposal = yield* store.append({
+          actor: 'alfred' as const,
+          correlationId: 'corr-alf-1',
+          kind: EventKind.WorkingMethodEditProposed,
+          occurredAt: now,
+          payload: {
+            content: AGENT_MD_CONTENT,
+            docPath: 'agent.md',
+            evidenceCorrelationIds: ['corr-alf-1'],
+            rationale: 'alfred proposal',
+          },
+          schemaV: 1,
+          sessionId: 'bootstrap',
+          storyRef: 'S4',
+        })
+        yield* store.append({
+          actor: 'claude' as const,
+          correlationId: 'corr-alf-2',
+          kind: EventKind.WorkingMethodEditRejected,
+          occurredAt: now,
+          payload: { proposalId: alfredProposal.contentHash, reason: 'rejected' },
+          schemaV: 1,
+          sessionId: 'bootstrap',
+          storyRef: 'S4',
+        })
+
+        // Georges tries to propose on the same docPath — should NOT be blocked by Alfred's cooldown.
+        const stream = yield* toolkit.handle('propose-working-method-edit', {
+          content: AGENT_MD_CONTENT,
+          docPath: 'agent.md',
+          evidenceCorrelationIds: ['corr-alf-1'],
+          rationale: 'georges independent proposal',
+        })
+        const last = yield* Stream.runLast(stream)
+        const result = Option.getOrThrow(last)
+
+        // Georges is not in Alfred's cooldown → proposal should succeed (isFailure = false).
+        expect(result.isFailure).toBe(false)
+      }).pipe(Effect.provide(toolkitTestLayer)),
+    // Default CurrentSessionActor is 'georges', so no override needed.
+  )
+
+  it.effect('Same actor (Georges) re-propose within 24h remains blocked', () =>
+    Effect.gen(function* () {
+      const store = yield* EventStore
+      const toolkit = yield* GeorgesToolkit
+      const now = DateTime.formatIso(yield* DateTime.now)
+
+      const georgesProposal = yield* store.append({
+        actor: 'georges' as const,
+        correlationId: 'corr-same-1',
+        kind: EventKind.WorkingMethodEditProposed,
+        occurredAt: now,
+        payload: {
+          content: AGENT_MD_CONTENT,
+          docPath: 'agent.md',
+          evidenceCorrelationIds: ['corr-same-1'],
+          rationale: 'first proposal',
+        },
+        schemaV: 1,
+        sessionId: 'bootstrap',
+        storyRef: 'S4',
+      })
+      yield* store.append({
+        actor: 'claude' as const,
+        correlationId: 'corr-same-2',
+        kind: EventKind.WorkingMethodEditRejected,
+        occurredAt: now,
+        payload: { proposalId: georgesProposal.contentHash, reason: 'rejected' },
+        schemaV: 1,
+        sessionId: 'bootstrap',
+        storyRef: 'S4',
+      })
+
+      // Georges re-proposes within 24h → must still be blocked.
+      const stream = yield* toolkit.handle('propose-working-method-edit', {
+        content: AGENT_MD_CONTENT,
+        docPath: 'agent.md',
+        evidenceCorrelationIds: ['corr-same-1'],
+        rationale: 'trying again as georges',
+      })
+      const last = yield* Stream.runLast(stream)
+      const result = Option.getOrThrow(last)
+
+      expect(result.isFailure).toBeTruthy()
+      expect((result.result as { message: string }).message).toContain('cooldown')
     }).pipe(Effect.provide(toolkitTestLayer)),
   )
 })

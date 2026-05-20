@@ -6,6 +6,7 @@
  *       L2.1 (self-description), L2.2 (role-scoped mutability), L2.6 (single promoter per scope).
  */
 import { DateTime, Effect, FileSystem, Path, Schema } from 'effect'
+import { CurrentSessionActor } from '../../domain/tracing.ts'
 import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner'
 import { Tool, Toolkit } from 'effect/unstable/ai'
 import { CapabilityRegistry } from '../../ports/driven/CapabilityRegistry.ts'
@@ -174,7 +175,6 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
     const store = yield* EventStore
     const workspace = yield* WorkspaceMount
     const handleRegistry = yield* DataHandleRegistry
-    const policyGate = yield* PolicyGate
     const capabilityRegistry = yield* CapabilityRegistry
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -189,6 +189,9 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
       )
 
     // L1.5: first gate on every tool call — deny by default if no active policy.
+    // Captured at layer build time; Alfred gets a restricted gate by rebuilding the toolkit
+    // layer with InMemoryPolicyGate.layer(restricted) in alfredLayer.ts (see §5c plan).
+    const policyGate = yield* PolicyGate
     const checkPolicy = (toolName: string) =>
       policyGate.check(toolName).pipe(Effect.mapError(e => ({ message: e.reason })))
 
@@ -336,7 +339,9 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
           Effect.mapError(() => ({ message: `'${docPath}' is not an allowed working-method document` })),
         )
 
-        // L2.8: check cooldown — block re-proposal within 24 h of a rejection on the same docPath.
+        // L2.8: check cooldown — block re-proposal within 24 h of a rejection on the same
+        // (docPath, actor) pair. Cooldowns are per-actor so Alfred and Georges are independent.
+        const sessionActor = yield* CurrentSessionActor
         const allEvents = yield* store.query({}).pipe(Effect.orDie)
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now)
         const recentRejection = allEvents.find(e => {
@@ -344,7 +349,7 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
             return false
           }
           const p = e.payload as { proposalId?: string }
-          // We need the original proposal's docPath — find the proposal event by its contentHash.
+          // We need the original proposal's docPath and actor — find the proposal by contentHash.
           const proposalEvent = allEvents.find(
             pe => pe.kind === EventKind.WorkingMethodEditProposed && pe.contentHash === p.proposalId,
           )
@@ -354,6 +359,7 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
           const proposalPayload = proposalEvent.payload as { docPath?: string }
           return (
             proposalPayload.docPath === allowedPath &&
+            proposalEvent.actor === sessionActor &&
             nowMs - DateTime.toEpochMillis(DateTime.makeUnsafe(e.occurredAt)) < WORKING_METHOD_COOLDOWN_MS
           )
         })
@@ -384,7 +390,7 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
         const tenantId = yield* CurrentTenantId
         const stored = yield* store
           .append({
-            actor: 'georges',
+            actor: sessionActor, // 'georges' by default; 'alfred' when called from Alfred's daemon
             correlationId,
             kind: EventKind.WorkingMethodEditProposed,
             occurredAt: DateTime.formatIso(yield* DateTime.now),

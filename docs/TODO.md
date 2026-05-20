@@ -503,6 +503,40 @@ Enforcement decisions (L3.9 assessment frame):
 
 ---
 
+## Phase 16 — S5 Alfred Coach actor
+
+Adds Alfred — an in-substrate Coach actor with an independent perspective on Georges'
+operating method. Alfred is manually triggered by an admin, reads recent traces via
+`read-traces`, proposes `agent.md` amendments via `propose-working-method-edit`, and has
+a structurally restricted PolicyGate (exactly two tools permitted). All Alfred proposals
+land in the same review queue as Georges' S4 proposals; cooldown is per-(docPath, actor)
+so Georges' rejections don't block Alfred and vice versa. Event lifecycle:
+`AlfredAnalysisRequested` → `AlfredAnalysisStarted` → tool calls → `AlfredAnalysisCompleted|Failed`.
+Exit: Alfred proposals appear in back-office with Author badge; per-actor L2.8 cooldown
+tests green; alfredAnalysis.integration.test.ts green.
+
+- [done] **16.1** **Domain events + Actor taxonomy**: `Actor` union += `'alfred'`; 4 new EventKinds (`AlfredAnalysisRequested/Started/Completed/Failed`) + payload schemas in `domain/events.ts`; `AlfredAnalyzeBody` request schema.
+
+- [done] **16.2** **`CurrentSessionActor` FiberRef + per-actor L2.8 cooldown**: `AgentActor` type + `CurrentSessionActor = Context.Reference` in `domain/tracing.ts`; `propose-working-method-edit` handler uses `yield* CurrentSessionActor` for event `actor` field and cooldown key; `L2.8.spec.ts` extended with 3 per-actor isolation tests.
+
+- [done] **16.3** **`runAgentLoop` extraction**: shared agentic loop extracted from `submitGoal.ts` to `application/runAgentLoop.ts`; `submitGoal.ts` re-exports `AgentBrief` + `buildInitialMessages` for backward compat; `submitGoal-brief.unit.test.ts` updated to import from `runAgentLoop.ts` directly.
+
+- [done] **16.4** **`alfred.md` system prompt**: `packages/host/src/bootstrap/alfred.md` — Alfred's identity, 2-tool surface, evidence-based posture, no-op-is-valid constraint.
+
+- [done] **16.5** **`runAlfredAnalysis` application service** + **`session.ts` additions**: `ALFRED_MD_PATH` constant + `readAlfredMd` helper in `session.ts`; `application/runAlfredAnalysis.ts` — emits `AlfredAnalysisStarted`, builds coach brief (role='coach', no handles/priorTurns), calls `runAgentLoop`, counts `WorkingMethodEditProposed` events, emits `AlfredAnalysisCompleted|Failed` (scrubbed error, no `Cause.pretty`).
+
+- [done] **16.6** **`alfredLayer.ts` composition override**: `src/runtime/alfredLayer.ts` — rebuilds `GeorgesToolkitLive` with `InMemoryPolicyGate.layer(['read-traces','propose-working-method-edit'])` + `Layer.succeed(CurrentSessionActor,'alfred')`; used via `Effect.provide(alfredOverrideLayer)` on the daemon fiber.
+
+- [done] **16.7** **`POST /api/admin/alfred/analyze` route**: `main.ts` — admin-gated; emits `AlfredAnalysisRequested`, forks daemon via `Effect.forkDetach` with `alfredOverrideLayer`; returns `{ analysisId, sessionId }` immediately (HTTP 202-style).
+
+- [done] **16.8** **Back-office UI**: `admin.ts` += `actor` field on `DocumentEditProposal` + `triggerAlfred` function; `atoms.ts` += `triggerAlfredAtom` + `triggerAlfredView`; `WorkingMethodEdits.tsx` += Trigger Alfred action bar (hint input + button + status) + Author badge on proposal cards.
+
+- [done] **16.9** **`alfredAnalysis.integration.test.ts`**: event-chain integration test — `AlfredAnalysisStarted` + `AlfredAnalysisCompleted` with `actor='alfred'`; stub LLM (no tool calls → one-round completion).
+
+**Exit:** Alfred proposals appear in back-office with Author badge ("alfred"/"georges"); admin can trigger Alfred via button; per-actor L2.8 cooldown tests green; alfredAnalysis.integration.test.ts green; typecheck clean.
+
+---
+
 ## Parked / later
 
 - [parked] **P.6** **RLS / Postgres migration** — SQLite has no native row-level security (`CREATE POLICY`, per-connection roles are Postgres features). L1.9 compensating control is application-layer query scoping + `L1.9.spec.ts`. Exit plan: Postgres `EventStore` adapter with `CREATE POLICY tenant_isolation ON events USING (tenant_id = current_setting('app.tenant_id'))`. Trigger: tenant count or event volume makes application-layer scoping a trust concern (not just a performance concern).

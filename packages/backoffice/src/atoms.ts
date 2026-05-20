@@ -3,7 +3,13 @@ import * as AsyncResult from 'effect/unstable/reactivity/AsyncResult'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
-import { approveDocumentEdit, listDocumentEdits, rejectDocumentEdit, triggerIdleCycle } from './api/admin.ts'
+import {
+  approveDocumentEdit,
+  listDocumentEdits,
+  rejectDocumentEdit,
+  triggerAlfred,
+  triggerIdleCycle,
+} from './api/admin.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
 
@@ -97,3 +103,15 @@ export const idleCycleAtom = atomRuntime.fn(
   {},
 )
 export const idleCycleView = Atom.map(idleCycleAtom, toView)
+
+// ── Alfred Coach (S5) ────────────────────────────────────────────────────────
+
+export const triggerAlfredAtom = atomRuntime.fn(
+  (hint: string | undefined) =>
+    Effect.tryPromise({
+      catch: e => String(e),
+      try: () => triggerAlfred(hint),
+    }),
+  { reactivityKeys: ['document-edits'] },
+)
+export const triggerAlfredView = Atom.map(triggerAlfredAtom, toView)

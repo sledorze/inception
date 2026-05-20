@@ -131,6 +131,19 @@ if command -v sqlite3 >/dev/null 2>&1 && [ -f "$DB_PATH" ]; then
     PROMO_PCT=$(( PROMOTED * 100 / PROPOSED ))
     pass "L5: ${PROMOTED}/${PROPOSED} proposals promoted (${PROMO_PCT}% acceptance)"
   fi
+
+  # ── S4/S5 working-method improvement loops ──────────────────────────────
+  CUTOFF_24H=$(date -d '24 hours ago' '+%Y-%m-%dT%H:%M:%S' 2>/dev/null || date -v-24H '+%Y-%m-%dT%H:%M:%S' 2>/dev/null || echo "")
+  if [ -n "$CUTOFF_24H" ]; then
+    for ACTOR in georges alfred claude; do
+      ACTIVE=$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM events WHERE kind='WorkingMethodEditProposed' AND actor='${ACTOR}' AND json_extract(payload,'$.status') IS NULL;" 2>/dev/null || echo 0)
+      APPROVED=$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM events WHERE kind='AgentMdAmended' AND actor='${ACTOR}' AND occurredAt > '${CUTOFF_24H}';" 2>/dev/null || echo 0)
+      PROPOSED_24H=$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM events WHERE kind='WorkingMethodEditProposed' AND actor='${ACTOR}' AND occurredAt > '${CUTOFF_24H}';" 2>/dev/null || echo 0)
+      info "L5  ${ACTOR}:active=${ACTIVE}  proposals_24h=${PROPOSED_24H}  approved_24h=${APPROVED}"
+    done
+  else
+    info "L5  per-actor breakdown: date arithmetic unavailable in this env"
+  fi
 else
   info "L5 active (Phase 4 complete) — event store not available in this env"
 fi

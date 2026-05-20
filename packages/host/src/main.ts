@@ -27,6 +27,7 @@
  *   GET  /api/settings                         — admin: read runtime settings
  *   PATCH /api/settings                        — admin: patch runtime settings
  *   DELETE /api/sessions/:id                 — enduser: tombstone (soft-delete) a session (S8)
+ *   POST /api/admin/alfred/analyze           — admin: trigger Alfred coach analysis (S5)
  *   GET  /events                              — 404 (leak closed)
  *   GET  /*                                   — static SPA (spa:true makes refresh work)
  */
@@ -52,6 +53,7 @@ import * as HttpServerRequest from 'effect/unstable/http/HttpServerRequest'
 import * as HttpServerResponse from 'effect/unstable/http/HttpServerResponse'
 import * as HttpStaticServer from 'effect/unstable/http/HttpStaticServer'
 import {
+  AlfredAnalyzeBody,
   AmendAgentMdBody,
   ClarifyRequestedPayload,
   EventKind,
@@ -83,6 +85,8 @@ import { triggerIdleCycle } from './application/triggerIdleCycle.ts'
 import { login } from './application/login.ts'
 import { makeLoginRateLimiter } from './application/loginRateLimiter.ts'
 import { AGENT_MD_PATH } from './application/session.ts'
+import { makeRunAlfredAnalysis } from './application/runAlfredAnalysis.ts'
+import { alfredOverrideLayer } from './runtime/alfredLayer.ts'
 import { listTenants } from './application/listTenants.ts'
 import { createTenant } from './application/createTenant.ts'
 import { grantTenant, TenantNotFoundTag } from './application/grantTenant.ts'
@@ -402,6 +406,51 @@ const idleRoute = HttpRouter.add(
     Effect.gen(function* () {
       const result = yield* triggerIdleCycle('idle')
       return jsonOk(result)
+    }),
+  ),
+)
+
+// S5: POST /api/admin/alfred/analyze — stamps AlfredAnalysisRequested, forks daemon, returns immediately.
+// The daemon fiber owns the full lifecycle: AlfredAnalysisStarted → tools → AlfredAnalysisCompleted|Failed.
+const alfredAnalyzeRoute = HttpRouter.add(
+  'POST',
+  '/api/admin/alfred/analyze',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const body = yield* parseBody(AlfredAnalyzeBody)
+      const hint = body?.hint
+      const analysisId = yield* nextCorrelationId
+      const sessionId = `alfred-${analysisId}`
+      const store = yield* EventStore
+      const tenantId = yield* CurrentTenantId
+
+      yield* store.append({
+        actor: 'alfred',
+        correlationId: analysisId,
+        kind: EventKind.AlfredAnalysisRequested,
+        occurredAt: DateTime.formatIso(yield* DateTime.now),
+        payload: { analysisId, ...(hint !== undefined ? { hint } : {}), sessionId },
+        schemaV: 1,
+        sessionId: makeSessionId(sessionId),
+        storyRef: 'S5',
+        tenantId,
+      })
+
+      // Daemon fiber: gets Alfred's restricted toolkit from alfredOverrideLayer context,
+      // then runs the full analysis lifecycle. forkDetach survives the HTTP request fiber.
+      const input = { analysisId, sessionId, ...(hint !== undefined ? { hint } : {}) }
+      yield* Effect.forkDetach(
+        Effect.gen(function* () {
+          const alfredToolkit = yield* GeorgesToolkit
+          yield* makeRunAlfredAnalysis(alfredToolkit)(input)
+        }).pipe(
+          // @effect-diagnostics-next-line strictEffectProvide:off
+          Effect.provide(alfredOverrideLayer),
+          Effect.orDie,
+        ),
+      )
+
+      return jsonOk({ analysisId, sessionId })
     }),
   ),
 )
@@ -732,6 +781,7 @@ const allRoutes = Layer.mergeAll(
   approveDocumentEditRoute,
   rejectDocumentEditRoute,
   idleRoute,
+  alfredAnalyzeRoute,
   adminMetricsRoute,
   adminPainRoute,
   adminWorkRoute,

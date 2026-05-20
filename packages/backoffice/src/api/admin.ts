@@ -134,6 +134,7 @@ export const patchSettings = (updates: Partial<AppSettings>): Promise<AppSetting
 // ─── Document edits (S4) ──────────────────────────────────────────────────────
 
 export interface DocumentEditProposal {
+  actor: string
   contentHash: string
   occurredAt: string
   payload: {
@@ -143,6 +144,19 @@ export interface DocumentEditProposal {
     rationale: string
   }
 }
+
+export interface AlfredAnalysisResult {
+  analysisId: string
+  sessionId: string
+}
+
+export const triggerAlfred = (hint?: string): Promise<AlfredAnalysisResult> =>
+  authedFetch('/api/admin/alfred/analyze', {
+    body: JSON.stringify(hint !== undefined ? { hint } : {}),
+    method: 'POST',
+  })
+    .then(handleErr)
+    .then(r => r.json() as Promise<AlfredAnalysisResult>)
 
 export const listDocumentEdits = (): Promise<readonly DocumentEditProposal[]> =>
   getJson<readonly DocumentEditProposal[]>('/api/document-edits')

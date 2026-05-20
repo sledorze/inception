@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAtomRefresh, useAtomSet, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
+import { Input } from '@app/design-system/input'
 import { Textarea } from '@app/design-system/textarea'
 import {
   approveDocumentEditAtom,
@@ -12,6 +13,8 @@ import {
   idleCycleView,
   rejectDocumentEditAtom,
   rejectDocumentEditView,
+  triggerAlfredAtom,
+  triggerAlfredView,
 } from '../../atoms.ts'
 
 export function WorkingMethodEdits() {
@@ -20,12 +23,15 @@ export function WorkingMethodEdits() {
   const approve = useAtomSet(approveDocumentEditAtom)
   const reject = useAtomSet(rejectDocumentEditAtom)
   const triggerIdle = useAtomSet(idleCycleAtom)
+  const triggerAlfred = useAtomSet(triggerAlfredAtom)
   const approveView = useAtomValue(approveDocumentEditView)
   const rejectView = useAtomValue(rejectDocumentEditView)
   const idleView = useAtomValue(idleCycleView)
+  const alfredView = useAtomValue(triggerAlfredView)
 
   const [rejectingId, setRejectingId] = useState<string | null>(null)
   const [rejectReason, setRejectReason] = useState('')
+  const [alfredHint, setAlfredHint] = useState('')
 
   const edits = listView._tag === 'Ready' ? listView.value : []
   const listError = listView._tag === 'Error' ? listView.message : null
@@ -35,6 +41,10 @@ export function WorkingMethodEdits() {
     : null
   const idleMsg = idleView._tag === 'Ready' ? `Idle cycle started (event ${idleView.value?.eventId ?? ''})` : null
   const idleError = idleView._tag === 'Error' ? idleView.message : null
+  const alfredMsg =
+    alfredView._tag === 'Ready' ? `Alfred started (${alfredView.value?.analysisId ?? ''})`
+    : alfredView._tag === 'Error' ? alfredView.message
+    : null
   const waiting = approveView.waiting || rejectView.waiting
 
   function handleReject(proposalId: string) {
@@ -68,15 +78,36 @@ export function WorkingMethodEdits() {
         </div>
       </div>
 
+      <div className="flex items-center gap-2 rounded border border-dashed p-2">
+        <Input
+          className="h-7 flex-1 text-xs"
+          onChange={e => setAlfredHint(e.target.value)}
+          placeholder="Alfred hint (optional, e.g. 'tool failures last 24h')"
+          value={alfredHint}
+        />
+        <Button
+          data-testid="trigger-alfred"
+          disabled={alfredView.waiting}
+          onClick={() => triggerAlfred(alfredHint.trim() !== '' ? alfredHint : undefined)}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          {alfredView.waiting ? 'Analyzing…' : 'Trigger Alfred'}
+        </Button>
+        {alfredMsg && <span className="text-xs text-muted-foreground">{alfredMsg}</span>}
+      </div>
+
       {edits.length === 0 && <p className="text-sm text-muted-foreground">No pending working-method edits.</p>}
 
       {edits.map(edit => (
         <Card className="space-y-2 p-3 text-sm" key={edit.contentHash}>
           <div className="flex items-start justify-between gap-2">
             <div className="space-y-1">
-              <div>
+              <div className="flex items-center gap-2">
                 <span className="font-medium">Doc:</span>{' '}
                 <span className="font-mono text-xs">{edit.payload.docPath}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium capitalize">{edit.actor}</span>
               </div>
               <div>
                 <span className="font-medium">ID:</span> <span className="font-mono text-xs">{edit.contentHash}</span>
