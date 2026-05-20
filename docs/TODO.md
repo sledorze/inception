@@ -150,6 +150,25 @@ Advances S6 (parked P.2) and S8 (placeholder) to _demonstrated_. Exit: determini
      Deferred (unchanged): append-only multi-turn LLM e2e cassette (LMStudio, `LLM_MODE=record`, temperature=0+seed=42 per 6.3 decision) — recorded human-gated, same pattern as 6.6/6.9.
 - [done] **6.9** Slice 3 — S8 `respond(clarify)`: all code shipped + cassettes recorded (`0138c778...json` seed for "help me" → request-clarification, `0b75a4a6...json` for post-answer LLM call) + `LLM_MODE=replay pnpm e2e` green (2026-05-16). Both fake and replay modes verified.
 
+- [done] **6.11** **Auto-inferred conversation titles (S6)** (2026-05-20).
+  LLM summary of first turn inferred as session title; user-editable via inline rename.
+  Numbered breakdown (all steps GREEN):
+  1. Domain: `ConversationTitled` + `ConversationRenamed` `EventKind`s + payload schemas
+     (`ConversationTitledPayload`, `ConversationRenamedPayload`, `RenameConversationBody`).
+  2. `application/inferConversationTitle.ts`: idempotent; bails if `ConversationTitled` exists;
+     calls `LanguageModel.generateText` (no toolkit); 20s timeout; appends with `actor:'host'`.
+  3. `application/renameConversation.ts`: emits `ConversationRenamed` with `actor:'user'` +
+     `prevTitle` from latest title event (empty string if none).
+  4. `application/submitGoal.ts`: after first `GoalCompleted`, `Effect.forkDetach` daemon
+     fires `inferConversationTitle`; first-turn guard (`GoalSubmitted` count === 1).
+  5. `application/listSessions.ts`: projects `title?` from `ConversationTitled`/`ConversationRenamed`.
+  6. `main.ts`: `POST /api/sessions/:id/rename` route guarded with `withRole('enduser')`.
+  7. Frontend: `api/chat.ts` + `atoms.ts` (`renameSessionAtom`); `SessionList.tsx` shows
+     inferred title or sessionId-slice fallback + inline ✎ rename form.
+  8. Tests: `inferConversationTitle.unit.test.ts` (idempotency) + `conversationTitle.integration.test.ts`
+     (LLM→event chain) + `renameConversation.integration.test.ts` (rename chain) +
+     `listSessions.unit.test.ts` (+3 title projection cases) + `SessionList.test.tsx` (+1 title render).
+
 - [done] **6.10** **Persistent, switchable chat sessions (`packages/app`)** (2026-05-17).
   Consumer chat had no session lifecycle (`Conversation` minted `crypto.randomUUID()` per
   mount — reload silently orphaned the transcript). This is the prerequisite for the

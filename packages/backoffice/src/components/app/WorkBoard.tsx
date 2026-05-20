@@ -2,6 +2,9 @@ import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
 import Markdown from 'react-markdown'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
+import { EmptyState } from '@app/design-system/empty-state'
+import { ErrorAlert } from '@app/design-system/error-alert'
+import { SectionHeader } from '@app/design-system/section-header'
 import { workAtom, workView } from '../../atoms.ts'
 
 const inlineP = ({ children }: { children?: React.ReactNode }) => <>{children}</>
@@ -22,13 +25,23 @@ export function WorkBoard() {
 
   return (
     <Card className="p-6">
-      <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
-        <h2 className="text-base font-semibold tracking-tight">Work Board (TODO)</h2>
-        <Button data-testid="work-refresh" onClick={refresh} size="sm" type="button" variant="secondary">
-          Refresh
-        </Button>
-      </div>
-      {(items === null || items.length === 0) && <p className="text-sm text-muted-foreground">No TODO items loaded.</p>}
+      <SectionHeader
+        action={
+          <Button
+            data-testid="work-refresh"
+            onClick={refresh}
+            size="sm"
+            tooltip="Reload work board"
+            tooltipDetail="Fetches the latest TODO items from docs/TODO.md."
+            type="button"
+            variant="secondary"
+          >
+            Refresh
+          </Button>
+        }
+        title="Work Board (TODO)"
+      />
+      {(items === null || items.length === 0) && <EmptyState message="No TODO items loaded." />}
       {items !== null && (
         <div className="divide-y divide-border">
           {items.map(item => (
@@ -37,14 +50,16 @@ export function WorkBoard() {
               <span className="flex-1">
                 <Markdown components={{ p: inlineP }}>{item.title}</Markdown>
               </span>
-              <span className={`px-1 text-xs ${STATUS_COLOR[item.status] ?? 'bg-secondary text-secondary-foreground'}`}>
+              <span
+                className={`rounded-sm px-1.5 text-xs ${STATUS_COLOR[item.status] ?? 'bg-secondary text-secondary-foreground'}`}
+              >
                 {item.status}
               </span>
             </div>
           ))}
         </div>
       )}
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      <ErrorAlert message={error} />
     </Card>
   )
 }

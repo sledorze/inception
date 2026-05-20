@@ -11,6 +11,7 @@ import {
   getTurns,
   listSessions,
   listTenants,
+  renameSession,
   renameTenant,
   respondToGoal,
   sendMessage,
@@ -101,6 +102,15 @@ export const deleteSessionAtom = atomRuntime.fn(({ sessionId }: { sessionId: str
   }),
 )
 export const deleteSessionView = Atom.map(deleteSessionAtom, toView)
+
+export const renameSessionAtom = atomRuntime.fn(({ sessionId, title }: { sessionId: string; title: string }) =>
+  Effect.gen(function* () {
+    const tenantId = getTenantId() ?? 'default'
+    yield* Effect.tryPromise({ catch: e => String(e), try: () => renameSession(sessionId, title) })
+    yield* Reactivity.invalidate([sessionsKey(tenantId)])
+  }),
+)
+export const renameSessionView = Atom.map(renameSessionAtom, toView)
 
 export const createTenantAtom = atomRuntime.fn(({ id, name }: { id: string; name: string }) =>
   Effect.gen(function* () {

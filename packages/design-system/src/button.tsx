@@ -4,9 +4,10 @@ import { cva } from 'class-variance-authority'
 import type { VariantProps } from 'class-variance-authority'
 
 import { cn } from './utils'
+import { Tooltip } from './tooltip'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 hover:brightness-105 hover:scale-[1.015] active:scale-[0.97] active:brightness-95 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   {
     defaultVariants: {
       size: 'default',
@@ -33,12 +34,23 @@ const buttonVariants = cva(
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean
+  tooltip?: string
+  tooltipDetail?: string
+  tooltipSide?: 'top' | 'bottom' | 'left' | 'right'
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, tooltip, tooltipDetail, tooltipSide, ...props }, ref) => {
     const Comp = asChild ? Slot : 'button'
-    return <Comp className={cn(buttonVariants({ className, size, variant }))} ref={ref} {...props} />
+    const btn = <Comp className={cn(buttonVariants({ className, size, variant }))} ref={ref} {...props} />
+    if (!tooltip) {
+      return btn
+    }
+    return (
+      <Tooltip long={tooltipDetail ?? undefined} short={tooltip} side={tooltipSide}>
+        {btn}
+      </Tooltip>
+    )
   },
 )
 Button.displayName = 'Button'

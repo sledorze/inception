@@ -109,6 +109,7 @@ tools:
     roles:
       - Architect
       - Reviewer
+      - coach
     inputSchema:
       type: object
       properties:
@@ -121,10 +122,11 @@ tools:
     description: >
       Proposes a full-replacement edit to a working-method document (currently only agent.md).
       The edit is queued for Claude review and does not take effect immediately.
-      Rejected proposals enter a 24-hour cooldown per document (L2.8).
+      Rejected proposals enter a 24-hour cooldown per document per actor (L2.8).
       Requires at least one evidenceCorrelationId grounding the rationale.
     roles:
       - Architect
+      - coach
     inputSchema:
       type: object
       properties:

@@ -45,6 +45,9 @@ export const EventKind = {
   AlfredAnalysisStarted: 'AlfredAnalysisStarted',
   AlfredAnalysisCompleted: 'AlfredAnalysisCompleted',
   AlfredAnalysisFailed: 'AlfredAnalysisFailed',
+  // S6: Conversation title events
+  ConversationTitled: 'ConversationTitled',
+  ConversationRenamed: 'ConversationRenamed',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -217,4 +220,22 @@ export const AlfredAnalysisFailedPayload = Schema.Struct({
 // S5: Request body for POST /api/admin/alfred/analyze.
 export const AlfredAnalyzeBody = Schema.Struct({
   hint: Schema.optional(Schema.String),
+})
+
+// S6: Conversation title payloads.
+export const ConversationTitledPayload = Schema.Struct({
+  sessionId: SessionId,
+  source: Schema.Literals(['llm', 'user']),
+  title: Schema.String,
+})
+
+export const ConversationRenamedPayload = Schema.Struct({
+  prevTitle: Schema.String,
+  sessionId: SessionId,
+  title: Schema.String,
+})
+
+// S6: Request body for POST /api/sessions/:id/rename.
+export const RenameConversationBody = Schema.Struct({
+  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
 })

@@ -20,6 +20,7 @@ export interface SessionSummary {
   readonly eventCount: number
   readonly goalCount: number
   readonly lastActivity: string
+  readonly title?: string
 }
 
 /** All sessions with event/goal counts and lastActivity, sorted by lastActivity descending. */
@@ -29,7 +30,7 @@ export const listSessions: Effect.Effect<readonly SessionSummary[], never, Event
   const events = yield* store.query({ tenantId }).pipe(Effect.orDie)
   const sessions = new Map<
     SessionId,
-    { sessionId: SessionId; eventCount: number; goalCount: number; lastActivity: string }
+    { sessionId: SessionId; eventCount: number; goalCount: number; lastActivity: string; title?: string }
   >()
   const deleted = new Set<string>()
   for (const e of events) {
@@ -37,6 +38,7 @@ export const listSessions: Effect.Effect<readonly SessionSummary[], never, Event
       deleted.add(e.sessionId)
       continue
     }
+    const isTitleEvent = e.kind === EventKind.ConversationTitled || e.kind === EventKind.ConversationRenamed
     const s = sessions.get(e.sessionId)
     if (s === undefined) {
       sessions.set(e.sessionId, {
@@ -44,6 +46,7 @@ export const listSessions: Effect.Effect<readonly SessionSummary[], never, Event
         goalCount: e.kind === EventKind.GoalSubmitted ? 1 : 0,
         lastActivity: e.occurredAt,
         sessionId: e.sessionId,
+        ...(isTitleEvent ? { title: (e.payload as { title: string }).title } : {}),
       })
     } else {
       s.eventCount++
@@ -52,6 +55,9 @@ export const listSessions: Effect.Effect<readonly SessionSummary[], never, Event
       }
       if (e.kind === EventKind.GoalSubmitted) {
         s.goalCount++
+      }
+      if (isTitleEvent) {
+        s.title = (e.payload as { title: string }).title
       }
     }
   }

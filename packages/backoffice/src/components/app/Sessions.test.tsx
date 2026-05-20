@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from '@app/design-system/tooltip'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
@@ -32,9 +33,11 @@ const { Sessions } = await import('./Sessions.tsx')
 
 const renderSessions = () =>
   render(
-    <MemoryRouter>
-      <Sessions />
-    </MemoryRouter>,
+    <TooltipProvider>
+      <MemoryRouter>
+        <Sessions />
+      </MemoryRouter>
+    </TooltipProvider>,
   )
 
 describe(Sessions, () => {

@@ -2,16 +2,69 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import rehypeHighlight from 'rehype-highlight'
+import { Check, Copy } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
 import { useAtomSet, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@app/design-system/collapsible'
 import { Input } from '@app/design-system/input'
 import { Textarea } from '@app/design-system/textarea'
+import { GeorgesLogo } from '@app/design-system/logos'
 import { copyLinkAtom, respondAtom, respondView, sendGoalAtom, sendGoalView, turnsView } from '../../atoms.ts'
+import 'highlight.js/styles/atom-one-dark.css'
+
+function CodeBlock({ children }: { children: React.ReactNode }) {
+  const [copied, setCopied] = useState(false)
+  const preRef = useRef<HTMLPreElement>(null)
+
+  useEffect(() => {
+    if (!copied) {
+      return
+    }
+    const id = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(id)
+  }, [copied])
+
+  return (
+    <div className="group relative mb-2 overflow-hidden rounded-lg shadow-md">
+      <pre ref={preRef} className="overflow-x-auto p-4 font-mono text-sm leading-relaxed">
+        {children}
+      </pre>
+      <Button
+        aria-label={copied ? 'Copied' : 'Copy code'}
+        className="code-copy-btn absolute right-2 top-2 z-10 h-auto w-auto rounded-md p-1.5 opacity-0 transition-all group-hover:opacity-100"
+        onClick={() => {
+          void navigator.clipboard.writeText(preRef.current?.innerText ?? '')
+          setCopied(true)
+        }}
+        size="icon"
+        type="button"
+        variant="ghost"
+      >
+        {copied ?
+          <Check className="size-3.5" />
+        : <Copy className="size-3.5" />}
+      </Button>
+    </div>
+  )
+}
 
 const mdComponents: Components = {
-  code: ({ children }) => <code className="rounded bg-background px-1 py-0.5 font-mono text-xs">{children}</code>,
+  code({ className, children, ...props }) {
+    if (className) {
+      return (
+        <code className={className} {...props}>
+          {children}
+        </code>
+      )
+    }
+    return (
+      <code className="rounded-sm bg-muted/80 px-1 py-0.5 font-mono text-[0.82em]" {...props}>
+        {children}
+      </code>
+    )
+  },
   em: ({ children }) => <em className="italic">{children}</em>,
   h1: ({ children }) => <h1 className="mb-2 text-base font-bold">{children}</h1>,
   h2: ({ children }) => <h2 className="mb-1.5 text-sm font-bold">{children}</h2>,
@@ -19,9 +72,7 @@ const mdComponents: Components = {
   li: ({ children }) => <li className="mb-0.5">{children}</li>,
   ol: ({ children }) => <ol className="mb-2 list-decimal pl-4">{children}</ol>,
   p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
-  pre: ({ children }) => (
-    <pre className="mb-2 overflow-x-auto rounded bg-background p-2 font-mono text-xs">{children}</pre>
-  ),
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
   table: ({ children }) => (
     <div className="mb-2 overflow-x-auto">
@@ -193,7 +244,7 @@ export function Conversation() {
 
         {turns.map((t, i) => (
           <div className="flex flex-col gap-1" key={t.correlationId}>
-            <p className="ml-auto max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
+            <p className="ml-auto max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground shadow-sm">
               {t.goal}
             </p>
             {t.scripts !== undefined &&
@@ -208,29 +259,43 @@ export function Conversation() {
                     Georges ran code (exit {s.exitCode}) on {s.handleId}
                   </CollapsibleTrigger>
                   <CollapsibleContent>
-                    <Markdown components={mdComponents} remarkPlugins={[remarkGfm]}>
+                    <Markdown
+                      components={mdComponents}
+                      rehypePlugins={[[rehypeHighlight, { detect: true }]]}
+                      remarkPlugins={[remarkGfm]}
+                    >
                       {`\`\`\`\n${s.script}\n\`\`\``}
                     </Markdown>
                   </CollapsibleContent>
                 </Collapsible>
               ))}
             {t.reply !== undefined && (
-              <div
-                className="mr-auto max-w-[80%] rounded-lg bg-muted px-3 py-2 text-sm text-foreground"
-                data-testid={`conv-reply-${i}`}
-              >
-                <Markdown components={mdComponents} remarkPlugins={[remarkGfm]}>
-                  {t.reply}
-                </Markdown>
+              <div className="mr-auto flex max-w-[80%] items-start gap-2">
+                <GeorgesLogo className="mt-0.5 shrink-0" size={24} />
+                <div
+                  className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground shadow-sm"
+                  data-testid={`conv-reply-${i}`}
+                >
+                  <Markdown
+                    components={mdComponents}
+                    rehypePlugins={[[rehypeHighlight, { detect: true }]]}
+                    remarkPlugins={[remarkGfm]}
+                  >
+                    {t.reply}
+                  </Markdown>
+                </div>
               </div>
             )}
             {t.clarifyQuestion !== undefined && t.reply === undefined && (
-              <p
-                className="mr-auto max-w-[80%] rounded-lg bg-muted px-3 py-2 text-sm italic text-muted-foreground"
-                data-testid={`conv-clarify-${i}`}
-              >
-                Georges asks: {t.clarifyQuestion}
-              </p>
+              <div className="mr-auto flex max-w-[80%] items-start gap-2">
+                <GeorgesLogo className="mt-0.5 shrink-0" size={24} />
+                <p
+                  className="rounded-lg bg-muted px-3 py-2 text-sm italic text-muted-foreground"
+                  data-testid={`conv-clarify-${i}`}
+                >
+                  Georges asks: {t.clarifyQuestion}
+                </p>
+              </div>
             )}
             {t.clarifyAnswer !== undefined && (
               <p className="ml-auto text-right text-xs text-muted-foreground">You answered: {t.clarifyAnswer}</p>
@@ -240,7 +305,7 @@ export function Conversation() {
 
         {pendingGoal !== null && (
           <p
-            className="ml-auto max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground opacity-70"
+            className="ml-auto max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground shadow-sm opacity-70"
             data-testid="conv-pending-goal"
           >
             {pendingGoal}

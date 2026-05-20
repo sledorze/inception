@@ -27,6 +27,7 @@
  *   GET  /api/settings                         — admin: read runtime settings
  *   PATCH /api/settings                        — admin: patch runtime settings
  *   DELETE /api/sessions/:id                 — enduser: tombstone (soft-delete) a session (S8)
+ *   POST /api/sessions/:id/rename           — enduser: rename a conversation (S6)
  *   POST /api/admin/alfred/analyze           — admin: trigger Alfred coach analysis (S5)
  *   GET  /events                              — 404 (leak closed)
  *   GET  /*                                   — static SPA (spa:true makes refresh work)
@@ -61,6 +62,7 @@ import {
   GoalCompletedPayload,
   GoalSubmittedPayload,
   RejectGoalBody,
+  RenameConversationBody,
   RespondBody,
   SubmitGoalBody,
 } from './domain/events.ts'
@@ -81,6 +83,7 @@ import { recordRejection } from './application/rejectionPattern.ts'
 import { registerCapability } from './application/registerCapability.ts'
 import { listPendingProposals, promoteProposal } from './application/reviewProposals.ts'
 import { approveDocumentEdit, listPendingDocumentEdits, rejectDocumentEdit } from './application/reviewDocumentEdits.ts'
+import { renameConversation } from './application/renameConversation.ts'
 import { triggerIdleCycle } from './application/triggerIdleCycle.ts'
 import { login } from './application/login.ts'
 import { makeLoginRateLimiter } from './application/loginRateLimiter.ts'
@@ -324,6 +327,22 @@ const sessionRespondRoute = HttpRouter.add(
       const toolkit = yield* GeorgesToolkit
       const result = yield* makeRespondToGoal(toolkit)(correlationId, answer, sessionId)
       return jsonOk(result)
+    }),
+  ),
+)
+
+const sessionRenameRoute = HttpRouter.add(
+  'POST',
+  '/api/sessions/:sessionId/rename',
+  withRole('enduser')(
+    Effect.gen(function* () {
+      const { sessionId } = yield* HttpRouter.schemaPathParams(Schema.Struct({ sessionId: SessionId }))
+      const body = yield* parseBody(RenameConversationBody)
+      if (body === null) {
+        return textErr('missing title', 422)
+      }
+      yield* renameConversation(sessionId, body.title)
+      return HttpServerResponse.empty({ status: 204 })
     }),
   ),
 )
@@ -774,6 +793,7 @@ const allRoutes = Layer.mergeAll(
   rejectGoalRoute,
   sessionTurnsRoute,
   sessionRespondRoute,
+  sessionRenameRoute,
   sessionDeleteRoute,
   listProposalsRoute,
   promoteProposalRoute,

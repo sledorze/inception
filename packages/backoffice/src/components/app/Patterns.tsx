@@ -1,5 +1,7 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
+import { EmptyState } from '@app/design-system/empty-state'
+import { ErrorAlert } from '@app/design-system/error-alert'
 import { patternsAtom, patternsView } from '../../atoms.ts'
 
 export function Patterns() {
@@ -16,15 +18,15 @@ export function Patterns() {
           Refresh
         </Button>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      {patterns !== null && patterns.length === 0 && <p className="text-sm text-muted-foreground">No patterns yet.</p>}
+      <ErrorAlert message={error} />
+      {patterns !== null && patterns.length === 0 && <EmptyState message="No patterns yet." />}
       {patterns !== null && patterns.length > 0 && (
         <div className="divide-y divide-border">
           {patterns.map(p => (
             <div className="py-2 text-xs" key={p.key}>
               <div className="flex items-center justify-between">
                 <span className="font-mono">{p.key || '(empty)'}</span>
-                <span className="bg-muted px-1 font-semibold">{p.count}×</span>
+                <span className="rounded-sm bg-muted px-1.5 font-semibold">{p.count}×</span>
               </div>
               <p className="text-muted-foreground">
                 {p.firstSeen.slice(0, 10)} – {p.lastSeen.slice(0, 10)}

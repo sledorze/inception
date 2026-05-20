@@ -2,6 +2,9 @@ import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
 import { useNavigate, useParams } from 'react-router'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
+import { EmptyState } from '@app/design-system/empty-state'
+import { ErrorAlert } from '@app/design-system/error-alert'
+import { SectionHeader } from '@app/design-system/section-header'
 import { sessionsAtom, sessionsView } from '../../atoms.ts'
 import { SessionDetail } from './SessionDetail.tsx'
 import { Patterns } from './Patterns.tsx'
@@ -25,21 +28,25 @@ export function Sessions() {
 
   return (
     <Card className="p-6">
-      <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
-        <h2 className="text-base font-semibold tracking-tight">Exchange Viewer</h2>
-        <Button
-          data-testid="sessions-refresh"
-          disabled={loading}
-          onClick={refresh}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          {loading ? 'Loading…' : 'Refresh'}
-        </Button>
-      </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      {sessions !== null && sessions.length === 0 && <p className="text-sm text-muted-foreground">No sessions yet.</p>}
+      <SectionHeader
+        action={
+          <Button
+            data-testid="sessions-refresh"
+            disabled={loading}
+            onClick={refresh}
+            size="sm"
+            tooltip="Reload sessions"
+            tooltipDetail="Fetches all agent sessions and their event counts from the event store."
+            type="button"
+            variant="secondary"
+          >
+            {loading ? 'Loading…' : 'Refresh'}
+          </Button>
+        }
+        title="Exchange Viewer"
+      />
+      <ErrorAlert message={error} />
+      {sessions !== null && sessions.length === 0 && <EmptyState message="No sessions yet." />}
       {sessions !== null && (
         <div className="divide-y divide-border">
           {sessions.map(s => (

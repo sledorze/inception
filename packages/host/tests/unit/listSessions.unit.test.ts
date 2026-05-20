@@ -93,4 +93,91 @@ describe('listSessions', () => {
       expect(sessions.map(s => s.sessionId)).toContain('s2')
     }).pipe(Effect.provide(InMemoryEventStore.layer), Effect.provide(DateTime.layerCurrentZoneLocal)),
   )
+
+  it.effect('title is undefined when no title events exist', () =>
+    Effect.gen(function* () {
+      const store = yield* EventStore
+      yield* store.append({
+        actor: 'user',
+        correlationId: 'c10',
+        kind: EventKind.GoalSubmitted,
+        occurredAt: T1,
+        payload: { goal: 'g1', handleId: 'h1' },
+        schemaV: 1,
+        sessionId: 's10',
+        storyRef: 'S6',
+      })
+      const sessions = yield* listSessions
+      const s = sessions.find(s => s.sessionId === 's10')
+      expect(s?.title).toBeUndefined()
+    }).pipe(Effect.provide(InMemoryEventStore.layer)),
+  )
+
+  it.effect('projects title from ConversationTitled', () =>
+    Effect.gen(function* () {
+      const store = yield* EventStore
+      yield* store.append({
+        actor: 'user',
+        correlationId: 'c11',
+        kind: EventKind.GoalSubmitted,
+        occurredAt: T1,
+        payload: { goal: 'g1', handleId: 'h1' },
+        schemaV: 1,
+        sessionId: 's11',
+        storyRef: 'S6',
+      })
+      yield* store.append({
+        actor: 'host',
+        correlationId: 'c11',
+        kind: EventKind.ConversationTitled,
+        occurredAt: T2,
+        payload: { sessionId: 's11', source: 'llm', title: 'Auto title' },
+        schemaV: 1,
+        sessionId: 's11',
+        storyRef: 'S6',
+      })
+      const sessions = yield* listSessions
+      const s = sessions.find(s => s.sessionId === 's11')
+      expect(s?.title).toBe('Auto title')
+    }).pipe(Effect.provide(InMemoryEventStore.layer)),
+  )
+
+  it.effect('ConversationRenamed overwrites the title from ConversationTitled', () =>
+    Effect.gen(function* () {
+      const store = yield* EventStore
+      yield* store.append({
+        actor: 'user',
+        correlationId: 'c12',
+        kind: EventKind.GoalSubmitted,
+        occurredAt: T1,
+        payload: { goal: 'g1', handleId: 'h1' },
+        schemaV: 1,
+        sessionId: 's12',
+        storyRef: 'S6',
+      })
+      yield* store.append({
+        actor: 'host',
+        correlationId: 'c12',
+        kind: EventKind.ConversationTitled,
+        occurredAt: T2,
+        payload: { sessionId: 's12', source: 'llm', title: 'Auto title' },
+        schemaV: 1,
+        sessionId: 's12',
+        storyRef: 'S6',
+      })
+      yield* store.append({
+        actor: 'user',
+        correlationId: 'c13',
+        kind: EventKind.ConversationRenamed,
+        occurredAt: T3,
+        payload: { prevTitle: 'Auto title', sessionId: 's12', title: 'My custom title' },
+        schemaV: 1,
+        sessionId: 's12',
+        storyRef: 'S6',
+      })
+      const sessions = yield* listSessions
+      const s = sessions.find(s => s.sessionId === 's12')
+      expect(s?.title).toBe('My custom title')
+    }).pipe(Effect.provide(InMemoryEventStore.layer)),
+  )
 })

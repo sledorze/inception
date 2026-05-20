@@ -23,6 +23,7 @@ export interface SessionSummary {
   eventCount: number
   goalCount: number
   lastActivity: string
+  title?: string
 }
 
 export interface SendResult {
@@ -65,6 +66,14 @@ export const respondToGoal = (sessionId: string, correlationId: string, answer: 
 
 export const deleteSession = (sessionId: string): Promise<void> =>
   authedFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })
+    .then(handleErr)
+    .then(() => undefined)
+
+export const renameSession = (sessionId: string, title: string): Promise<void> =>
+  authedFetch(`/api/sessions/${encodeURIComponent(sessionId)}/rename`, {
+    body: JSON.stringify({ title }),
+    method: 'POST',
+  })
     .then(handleErr)
     .then(() => undefined)
 

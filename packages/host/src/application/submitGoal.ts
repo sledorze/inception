@@ -10,6 +10,7 @@ import { ToolRegistry } from '../ports/driven/ToolRegistry.ts'
 import type { GoalSubmission } from '../ports/driving/UserGateway.ts'
 import { checkQuarantine } from './quarantine.ts'
 import { checkSessionDeleted } from './deleteSession.ts'
+import { inferConversationTitle } from './inferConversationTitle.ts'
 import { AGENT_MD_PATH, readAgentMd } from './session.ts'
 import { projectSessionTurns } from './sessionTurns.ts'
 export { type AgentBrief, buildInitialMessages } from './runAgentLoop.ts'
@@ -119,6 +120,18 @@ export const makeSubmitGoal = <Tools extends Record<string, Tool.Any>>(
         storyRef: 'S1',
         tenantId,
       })
+
+      // S6: infer a title from the first turn only.
+      // priorEvents (queried after GoalSubmitted append) contains the current goal;
+      // length === 1 means this is the session's very first goal.
+      const isFirstTurn = priorEvents.filter(e => e.kind === EventKind.GoalSubmitted).length === 1
+      if (isFirstTurn) {
+        yield* Effect.forkDetach(
+          inferConversationTitle({ correlationId, goal: s.goal, response: response.text, sessionId }).pipe(
+            Effect.ignoreCause,
+          ),
+        )
+      }
     }
 
     return { correlationId, sessionId }
