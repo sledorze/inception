@@ -7,6 +7,7 @@ import {
   InvalidCredentials,
   SessionExpired,
   SessionNotFound,
+  buildRequireRole,
 } from '../../ports/driving/AuthGateway.ts'
 import type { EventStoreError } from '../../ports/driven/EventStore.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
@@ -150,10 +151,12 @@ export const ScryptAuthGateway = {
           filter => store.query(filter),
         )
 
+        const verify = buildVerify(credentials, sessions, persist, getTenantIds)
         return AuthGateway.of({
           login: buildLogin(credentials, sessions, persist, getTenantIds),
           logout: buildLogout(sessions, persist),
-          verify: buildVerify(credentials, sessions, persist, getTenantIds),
+          requireRole: buildRequireRole(verify),
+          verify,
         })
       }),
     ),
@@ -175,10 +178,12 @@ export const ScryptAuthGateway = {
           },
           filter => store.query(filter),
         )
+        const verify = buildVerify(credentials, sessions, noPersist, getTenantIds)
         return AuthGateway.of({
           login: buildLogin(credentials, sessions, noPersist, getTenantIds),
           logout: buildLogout(sessions, noPersist),
-          verify: buildVerify(credentials, sessions, noPersist, getTenantIds),
+          requireRole: buildRequireRole(verify),
+          verify,
         })
       }),
     ),

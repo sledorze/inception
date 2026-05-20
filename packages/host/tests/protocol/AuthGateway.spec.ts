@@ -12,6 +12,7 @@ import { generateSalt, hashPassword, ScryptAuthGateway } from '../../src/adapter
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import {
   AuthGateway,
+  ForbiddenTag,
   InvalidCredentialsTag,
   SessionExpiredTag,
   SessionNotFoundTag,
@@ -114,6 +115,50 @@ function runContract(name: string, makeLayer: () => Layer.Layer<AuthGateway | Ev
       ),
     )
 
+    it.effect('requireRole with undefined token fails with SessionNotFound', () =>
+      run(
+        Effect.gen(function* () {
+          const auth = yield* AuthGateway
+          const err = yield* Effect.flip(auth.requireRole(undefined, 'admin'))
+          expect(err._tag).toBe(SessionNotFoundTag)
+        }),
+      ),
+    )
+
+    it.effect('requireRole: enduser token on admin route fails with Forbidden', () =>
+      run(
+        Effect.gen(function* () {
+          const auth = yield* AuthGateway
+          const session = yield* auth.login('bob', 'bobpass')
+          const err = yield* Effect.flip(auth.requireRole(session.token, 'admin'))
+          expect(err._tag).toBe(ForbiddenTag)
+        }),
+      ),
+    )
+
+    it.effect('requireRole: admin token on admin route succeeds', () =>
+      run(
+        Effect.gen(function* () {
+          const auth = yield* AuthGateway
+          const session = yield* auth.login('alice', 'secret')
+          const principal = yield* auth.requireRole(session.token, 'admin')
+          expect(principal.subject).toBe('alice')
+          expect(principal.role).toBe('admin')
+        }),
+      ),
+    )
+
+    it.effect('requireRole: admin token satisfies enduser route (admin ⊃ enduser)', () =>
+      run(
+        Effect.gen(function* () {
+          const auth = yield* AuthGateway
+          const session = yield* auth.login('alice', 'secret')
+          const principal = yield* auth.requireRole(session.token, 'enduser')
+          expect(principal.subject).toBe('alice')
+        }),
+      ),
+    )
+
     // P63 acceptance test: verify reflects TenantGranted events written directly to EventStore.
     it.effect('verify reflects TenantGranted events from EventStore (P63 green)', () =>
       run(
@@ -145,11 +190,18 @@ function runContract(name: string, makeLayer: () => Layer.Layer<AuthGateway | Ev
 
 // ─── adapter configurations ───────────────────────────────────────────────────
 
-const fakeCreds: readonly FakeCred[] = [{ password: 'secret', role: 'admin', username: 'alice' }]
+const fakeCreds: readonly FakeCred[] = [
+  { password: 'secret', role: 'admin', username: 'alice' },
+  { password: 'bobpass', role: 'enduser', username: 'bob' },
+]
 
 runContract('FakeAuthGateway', () => FakeAuthGateway.layer(fakeCreds).pipe(Layer.provideMerge(eventStoreLayer)))
 
 const salt = generateSalt()
-const scryptCreds = [{ role: 'admin' as const, salt, scryptHash: hashPassword('secret', salt), subject: 'alice' }]
+const bobSalt = generateSalt()
+const scryptCreds = [
+  { role: 'admin' as const, salt, scryptHash: hashPassword('secret', salt), subject: 'alice' },
+  { role: 'enduser' as const, salt: bobSalt, scryptHash: hashPassword('bobpass', bobSalt), subject: 'bob' },
+]
 
 runContract('ScryptAuthGateway', () => ScryptAuthGateway.layer(scryptCreds).pipe(Layer.provideMerge(eventStoreLayer)))

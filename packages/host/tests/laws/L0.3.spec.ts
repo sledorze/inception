@@ -14,7 +14,6 @@ import { describe, expect, it } from '@effect/vitest'
 import { FakeAuthGateway } from '../../src/adapters/driving/FakeAuthGateway.ts'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { login } from '../../src/application/login.ts'
-import { requireRole } from '../../src/application/authorize.ts'
 import { AuthenticatedPayload, EventKind } from '../../src/domain/events.ts'
 import { AuthGateway, ForbiddenTag, SessionNotFoundTag } from '../../src/ports/driving/AuthGateway.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
@@ -30,7 +29,7 @@ describe('L0.3 — Asymmetry Disclosure', () => {
     Effect.gen(function* () {
       const auth = yield* AuthGateway
       const session = yield* auth.login('enduser', 'userpass')
-      const err = yield* Effect.flip(requireRole(session.token, 'admin'))
+      const err = yield* Effect.flip(auth.requireRole(session.token, 'admin'))
       expect(err._tag).toBe(ForbiddenTag)
     }).pipe(
       Effect.provide(
@@ -43,7 +42,8 @@ describe('L0.3 — Asymmetry Disclosure', () => {
 
   it.effect('missing token on admin-required call is rejected with SessionNotFound', () =>
     Effect.gen(function* () {
-      const err = yield* Effect.flip(requireRole(undefined, 'admin'))
+      const auth = yield* AuthGateway
+      const err = yield* Effect.flip(auth.requireRole(undefined, 'admin'))
       expect(err._tag).toBe(SessionNotFoundTag)
     }).pipe(
       Effect.provide(
@@ -86,7 +86,7 @@ describe('L0.3 — Asymmetry Disclosure', () => {
     Effect.gen(function* () {
       const auth = yield* AuthGateway
       const session = yield* auth.login('admin', 'adminpass')
-      const principal = yield* requireRole(session.token, 'admin')
+      const principal = yield* auth.requireRole(session.token, 'admin')
       expect(principal.role).toBe('admin')
       expect(principal.subject).toBe('admin')
     }).pipe(

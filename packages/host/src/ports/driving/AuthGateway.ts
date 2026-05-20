@@ -40,11 +40,32 @@ export class Forbidden extends Schema.TaggedErrorClass<Forbidden>()(ForbiddenTag
   subject: Schema.String,
 }) {}
 
+// Adapter-impl combinator — builds requireRole in terms of an adapter's own verify.
+// Exported here so ScryptAuthGateway and FakeAuthGateway share one implementation.
+export const buildRequireRole =
+  (verify: (token: string) => Effect.Effect<Principal, SessionExpired | SessionNotFound>) =>
+  (token: string | undefined, role: Role): Effect.Effect<Principal, Forbidden | SessionExpired | SessionNotFound> =>
+    Effect.gen(function* () {
+      if (token === undefined) {
+        return yield* new SessionNotFound()
+      }
+      const principal = yield* verify(token)
+      // admin ⊃ enduser: an admin token satisfies any withRole('enduser') guard.
+      if (role === 'admin' && principal.role !== 'admin') {
+        return yield* new Forbidden({ required: role, subject: principal.subject })
+      }
+      return principal
+    })
+
 export class AuthGateway extends Context.Service<
   AuthGateway,
   {
     readonly login: (username: string, password: string) => Effect.Effect<AuthSession, InvalidCredentials>
     readonly logout: (token: string) => Effect.Effect<void>
     readonly verify: (token: string) => Effect.Effect<Principal, SessionExpired | SessionNotFound>
+    readonly requireRole: (
+      token: string | undefined,
+      role: Role,
+    ) => Effect.Effect<Principal, Forbidden | SessionExpired | SessionNotFound>
   }
 >()('@app/host/ports/driving/AuthGateway') {}
