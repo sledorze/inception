@@ -78,6 +78,7 @@ import { makeRespondToGoal } from './application/respondToGoal.ts'
 import { recordRejection } from './application/rejectionPattern.ts'
 import { registerCapability } from './application/registerCapability.ts'
 import { listPendingProposals, promoteProposal } from './application/reviewProposals.ts'
+import { approveDocumentEdit, listPendingDocumentEdits, rejectDocumentEdit } from './application/reviewDocumentEdits.ts'
 import { login } from './application/login.ts'
 import { makeLoginRateLimiter } from './application/loginRateLimiter.ts'
 import { AGENT_MD_PATH } from './application/session.ts'
@@ -354,6 +355,41 @@ const promoteProposalRoute = HttpRouter.add(
       yield* promoteProposal(proposalId, undefined)
       const version = yield* registerCapability(proposalId)
       return jsonOk({ version })
+    }),
+  ),
+)
+
+// ─── S4: Working-method document edit review routes ───────────────────────────
+
+const listDocumentEditsRoute = HttpRouter.add(
+  'GET',
+  '/api/document-edits',
+  withRole('admin')(Effect.map(listPendingDocumentEdits, jsonOk)),
+)
+
+const ApproveRejectBody = Schema.Struct({ reason: Schema.optionalKey(Schema.String) })
+
+const approveDocumentEditRoute = HttpRouter.add(
+  'POST',
+  '/api/document-edits/:proposalId/approve',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const { proposalId } = yield* HttpRouter.schemaPathParams(Schema.Struct({ proposalId: Schema.String }))
+      const result = yield* approveDocumentEdit(proposalId)
+      return jsonOk(result)
+    }),
+  ),
+)
+
+const rejectDocumentEditRoute = HttpRouter.add(
+  'POST',
+  '/api/document-edits/:proposalId/reject',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const { proposalId } = yield* HttpRouter.schemaPathParams(Schema.Struct({ proposalId: Schema.String }))
+      const body = yield* parseBody(ApproveRejectBody)
+      yield* rejectDocumentEdit(proposalId, body?.reason ?? 'rejected by admin')
+      return jsonOk({ status: 'rejected' })
     }),
   ),
 )
@@ -680,6 +716,9 @@ const allRoutes = Layer.mergeAll(
   sessionDeleteRoute,
   listProposalsRoute,
   promoteProposalRoute,
+  listDocumentEditsRoute,
+  approveDocumentEditRoute,
+  rejectDocumentEditRoute,
   adminMetricsRoute,
   adminPainRoute,
   adminWorkRoute,
