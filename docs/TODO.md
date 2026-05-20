@@ -478,6 +478,31 @@ M1 added `host-driving-adapter-no-application`; M2 added `e2e-no-host-adapters` 
 
 ---
 
+## Phase 15 — S4 self-improvement cycle (idle-time)
+
+Advances S4 from "described" to "demonstrated." Georges reads recent traces (curated, payload-stripped per L1.3), proposes edits to `agent.md` from within his session, the Host policy gate rejects safety-weakening diffs (structural, AL.3), accepted edits queue in the back-office for Claude promotion, and a rejection triggers a 24-hour per-docPath cooldown (closing the L2.8 aspirational gap). Exit: unit + integration tests cover the full propose → reject/approve cycle; L2.8 cooldown enforcement is structural (not aspirational); L3.4 `IdleTick` event emitted; back-office shows pending working-method edits.
+
+Enforcement decisions (L3.9 assessment frame):
+
+- `WorkingMethodAllowedPath = Schema.Literal('agent.md')` — type-level whitelist in `domain/workingMethodPolicy.ts` (Bengio/Russell: structural, not prompt-only)
+- `checkWorkingMethodEditPolicy(old, new)` — pure domain fn; keyword-occurrence guard; false negatives impossible at this layer, false positives override-able at approval
+- Cooldown: `WorkingMethodEditRejected` events within `WORKING_METHOD_COOLDOWN_MS` block re-proposal on the same `docPath`; L2.8.spec.ts updated from aspirational → structural
+- `WorkingMethodEdit` ≠ `Capability` — separate event kinds, payloads, and routes (Evans: don't conflate code proposals with document edits)
+
+- [done] **15.0** **SPEC amendment + domain events**: `WorkingMethodEdit` added to SPEC Appendix A; `WorkingMethodEditProposed`, `WorkingMethodEditRejected`, `IdleTick` event kinds + payload schemas + `domain/workingMethodPolicy.ts` (pure whitelist + policy check + `WORKING_METHOD_COOLDOWN_MS`). `workingMethodPolicy.unit.test.ts` (11 tests, all green).
+
+- [done] **15.1** **`read-traces` tool**: Georges calls it with optional `limit` (default 20); returns last-N events stripped of payload bytes (actor, kind, occurredAt, correlationId only — L1.3); corroborator event emitted; added to `tools.yaml` + `GeorgesToolkit.ts`. `Schema.optionalKey` used (not `Schema.optional`) for OpenAI structured-output compatibility.
+
+- [done] **15.2** **`propose-working-method-edit` tool + L2.8 structural cooldown**: tool added to `tools.yaml` + `GeorgesToolkit.ts`; handler runs `checkWorkingMethodEditPolicy` (domain pure) + cooldown check (query `WorkingMethodEditRejected` events for same `docPath` within 24 h); emits `WorkingMethodEditProposed`; `L2.8.spec.ts` red→green — 4 tests (2 existing CapabilityRejected + 2 new structural: cooldown blocks re-proposal + policy gate rejects safety-keyword removal).
+
+- [todo] **15.3** **Review routes + application services**: `application/reviewDocumentEdits.ts` (`listPendingDocumentEdits`, `approveDocumentEdit`, `rejectDocumentEdit`); `approveDocumentEdit` writes new content to workspace + emits `AgentMdAmended`; `rejectDocumentEdit` emits `WorkingMethodEditRejected`; HTTP routes `GET /api/document-edits`, `POST /api/document-edits/:id/approve`, `POST /api/document-edits/:id/reject` (admin-guarded); integration test covers approve + reject paths.
+
+- [todo] **15.4** **Idle trigger + L3.4 + back-office UI**: `POST /api/admin/idle` emits `IdleTick` + submits a structured idle goal to Georges (fake-mode exercisable); `L3.4.spec.ts` updated to cover `IdleTick` emission (closes aspirational gap); `WorkingMethodEdits.tsx` back-office tab showing pending edits queue with approve/reject buttons.
+
+**Exit:** `L2.8.spec.ts` and `L3.4.spec.ts` pass structurally (not aspirationally); a unit test traces the full propose→approve cycle; pending edits visible in back-office; SPEC Appendix A has `WorkingMethodEdit` entry.
+
+---
+
 ## Parked / later
 
 - [parked] **P.6** **RLS / Postgres migration** — SQLite has no native row-level security (`CREATE POLICY`, per-connection roles are Postgres features). L1.9 compensating control is application-layer query scoping + `L1.9.spec.ts`. Exit plan: Postgres `EventStore` adapter with `CREATE POLICY tenant_isolation ON events USING (tenant_id = current_setting('app.tenant_id'))`. Trigger: tenant count or event volume makes application-layer scoping a trust concern (not just a performance concern).

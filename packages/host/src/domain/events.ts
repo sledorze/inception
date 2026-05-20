@@ -33,6 +33,10 @@ export const EventKind = {
   ToolResultObserved: 'ToolResultObserved',
   UnknownShapeObserved: 'UnknownShapeObserved',
   UserRejected: 'UserRejected',
+  // S4: self-improvement cycle events
+  IdleTick: 'IdleTick',
+  WorkingMethodEditProposed: 'WorkingMethodEditProposed',
+  WorkingMethodEditRejected: 'WorkingMethodEditRejected',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -153,4 +157,25 @@ export const AmendAgentMdBody = Schema.Struct({
   content: Schema.String,
   patternIds: Schema.optional(Schema.Array(Schema.String)),
   rationale: Schema.String,
+})
+
+// S4: Georges-proposed working-method document edit (distinct from capability proposals).
+export const WorkingMethodEditProposedPayload = Schema.Struct({
+  // Full replacement content (not a diff — simpler and unambiguous for agent.md sized docs).
+  content: Schema.String,
+  // Constrained to WorkingMethodAllowedPath whitelist; validated at proposal time in GeorgesToolkit.
+  docPath: Schema.String,
+  evidenceCorrelationIds: Schema.Array(Schema.String),
+  rationale: Schema.String,
+})
+
+export const WorkingMethodEditRejectedPayload = Schema.Struct({
+  proposalId: Schema.String,
+  reason: Schema.String,
+})
+
+// S4: emitted when the Host triggers an idle self-improvement cycle (L3.4).
+export const IdleTickPayload = Schema.Struct({
+  budget: Schema.Struct({ mutations: Schema.Number, tokens: Schema.Number }),
+  sessionId: Schema.String,
 })

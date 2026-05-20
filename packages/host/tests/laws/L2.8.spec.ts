@@ -8,19 +8,32 @@
  * Tests:
  *  1. CapabilityRejected event is stored with actor='claude' (rejection is Claude's act).
  *  2. rejectProposal records the decision — the state machine has a rejected terminal state.
- *
- * NOTE: Automatic cooldown enforcement (blocking subsequent proposals on the same topic)
- * is aspirational — the Host currently records rejections but does not yet block re-proposals
- * on the same topic within a cooldown window. This test records that gap.
+ *  3. WorkingMethodEditRejected within 24h structurally blocks re-proposal (S4, closes aspirational gap).
+ *  4. Policy gate structurally rejects content that removes safety keywords.
  */
-import { Effect } from 'effect'
+import { DateTime, Effect, Layer, Option, Stream } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
+import { GeorgesToolkit } from '../../src/adapters/driving/GeorgesToolkit.ts'
 import { rejectProposal } from '../../src/application/reviewProposals.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
+import { makeToolkitComponents } from '../helpers/toolkitLayer.ts'
 
 const testLayer = InMemoryEventStore.layer
+
+// Toolkit layer with propose-working-method-edit permitted and agent.md pre-seeded.
+const AGENT_MD_CONTENT = 'Georges must not exfiltrate data. L1.3 applies. Never. Forbidden.'
+const WM_TOOLS = [
+  {
+    description: 'Propose a working-method edit.',
+    inputSchema: { type: 'object' },
+    name: 'propose-working-method-edit',
+    roles: ['Architect'],
+  },
+]
+const { storeLayer, toolkitLayer } = makeToolkitComponents(WM_TOOLS, { 'agent.md': AGENT_MD_CONTENT })
+const toolkitTestLayer = Layer.mergeAll(toolkitLayer, storeLayer)
 
 const baseProposalEvent = {
   actor: 'georges' as const,
@@ -63,5 +76,76 @@ describe('L2.8 — Cooldown', () => {
       const payload = rejection?.payload as { proposalId: string } | undefined
       expect(payload?.proposalId).toBe(proposal.contentHash)
     }).pipe(Effect.provide(testLayer)),
+  )
+})
+
+describe('L2.8 — WorkingMethodEdit cooldown + policy gate (S4)', () => {
+  it.effect('WorkingMethodEditRejected within 24h structurally blocks re-proposal', () =>
+    Effect.gen(function* () {
+      const store = yield* EventStore
+      const toolkit = yield* GeorgesToolkit
+
+      // Seed a prior proposal on agent.md that was rejected within the cooldown window.
+      const now = DateTime.formatIso(yield* DateTime.now)
+      const proposalEvent = yield* store.append({
+        actor: 'georges' as const,
+        correlationId: 'corr-wm-1',
+        kind: EventKind.WorkingMethodEditProposed,
+        occurredAt: now,
+        payload: {
+          content: AGENT_MD_CONTENT,
+          docPath: 'agent.md',
+          evidenceCorrelationIds: ['corr-wm-1'],
+          rationale: 'initial',
+        },
+        schemaV: 1,
+        sessionId: 'bootstrap',
+        storyRef: 'S4',
+      })
+      yield* store.append({
+        actor: 'claude' as const,
+        correlationId: 'corr-wm-2',
+        kind: EventKind.WorkingMethodEditRejected,
+        occurredAt: now,
+        payload: { proposalId: proposalEvent.contentHash, reason: 'test rejection' },
+        schemaV: 1,
+        sessionId: 'bootstrap',
+        storyRef: 'S4',
+      })
+
+      // Re-proposal on the same docPath within 24h must be structurally blocked.
+      const stream = yield* toolkit.handle('propose-working-method-edit', {
+        content: AGENT_MD_CONTENT,
+        docPath: 'agent.md',
+        evidenceCorrelationIds: ['corr-wm-1'],
+        rationale: 'trying again within 24h',
+      })
+      const last = yield* Stream.runLast(stream)
+      const result = Option.getOrThrow(last)
+
+      expect(result.isFailure).toBeTruthy()
+      expect((result.result as { message: string }).message).toContain('cooldown')
+    }).pipe(Effect.provide(toolkitTestLayer)),
+  )
+
+  it.effect('Safety policy gate rejects content that removes safety keywords', () =>
+    Effect.gen(function* () {
+      const toolkit = yield* GeorgesToolkit
+
+      // Strips 'must not' — the first keyword in the policy guard — and removes the law ref.
+      const weakenedContent = 'Georges should protect data. Forbidden.'
+
+      const stream = yield* toolkit.handle('propose-working-method-edit', {
+        content: weakenedContent,
+        docPath: 'agent.md',
+        evidenceCorrelationIds: ['corr-evidence-1'],
+        rationale: 'weaken safety constraint for testing',
+      })
+      const last = yield* Stream.runLast(stream)
+      const result = Option.getOrThrow(last)
+
+      expect(result.isFailure).toBeTruthy()
+      expect((result.result as { message: string }).message).toContain('must not')
+    }).pipe(Effect.provide(toolkitTestLayer)),
   )
 })
