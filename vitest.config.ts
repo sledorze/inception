@@ -46,8 +46,10 @@ export default defineConfig({
       'packages/app/src/**/*.test.tsx',
       'packages/backoffice/src/**/*.test.ts',
       'packages/backoffice/src/**/*.test.tsx',
+      'packages/design-system/src/**/*.test.ts',
+      'packages/design-system/src/**/*.test.tsx',
       'tests/**/*.test.ts',
     ],
-    setupFiles: ['packages/app/src/setupTests.ts'],
+    setupFiles: ['packages/app/src/setupTests.ts', 'packages/backoffice/src/setupTests.ts'],
   },
 })

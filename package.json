@@ -9,7 +9,7 @@
     "build:backoffice": "cd packages/backoffice && vite build",
     "check:file-structure": "node --import tsx packages/host/src/checks/check-file-structure.ts",
     "check:test-conventions": "node --import tsx packages/host/src/checks/check-test-conventions.ts",
-    "deps:check": "depcruise --validate .dependency-cruiser.cjs packages/host/src/ packages/app/src/ packages/backoffice/src/",
+    "deps:check": "depcruise --validate .dependency-cruiser.cjs packages/host/src/ packages/app/src/ packages/backoffice/src/ packages/monitor/src/ packages/shared-api/src/",
     "dev": "tsx watch packages/host/src/main.ts",
     "dev:all": "pnpm --parallel '/^dev(:app|:backoffice)?$/'",
     "dev:app": "cd packages/app && vite --host",

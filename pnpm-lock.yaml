@@ -162,6 +162,8 @@ importers:
         specifier: ^3.5.0
         version: 3.5.0
 
+  packages/arch-dsl: {}
+
   packages/backoffice:
     dependencies:
       '@app/design-system':
