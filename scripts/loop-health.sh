@@ -119,7 +119,21 @@ pending "Signal coverage, divergence rate, resolution time" "production event st
 echo ""
 echo "L5  Capability Proposal → Promotion"
 
-info "N/A — Phase 4 not yet started"
+# Count ProposalSubmitted and Promoted events in the SQLite event store (if available).
+# Falls back to info when the DB doesn't exist yet (test/CI environment).
+DB_PATH="packages/host/data/events.db"
+if command -v sqlite3 >/dev/null 2>&1 && [ -f "$DB_PATH" ]; then
+  PROPOSED=$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM events WHERE kind='ProposalSubmitted';" 2>/dev/null || echo 0)
+  PROMOTED=$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM events WHERE kind='Promoted';" 2>/dev/null || echo 0)
+  if [ "$PROPOSED" -eq 0 ]; then
+    info "L5 active (Phase 4 complete) — 0 proposals in event store yet"
+  else
+    PROMO_PCT=$(( PROMOTED * 100 / PROPOSED ))
+    pass "L5: ${PROMOTED}/${PROPOSED} proposals promoted (${PROMO_PCT}% acceptance)"
+  fi
+else
+  info "L5 active (Phase 4 complete) — event store not available in this env"
+fi
 
 # ── L6: Session Context → Orientation ────────────────────────────────────────
 echo ""
@@ -129,7 +143,7 @@ PAIN_TOP=$(grep -m1 "^## P[0-9]" docs/PAIN.md 2>/dev/null | sed 's/^## //' || ec
 if [ -n "$PAIN_TOP" ]; then
   pass "Top PAIN surfaceable: '${PAIN_TOP}'"
 else
-  warn "PAIN.md has no open items — session hook surfaces nothing"
+  info "PAIN.md: 0 open items — inter-phase healthy state (session hook prompts /hunt)"
 fi
 
 TODO_LINE=$(grep -m1 "\[todo\]\|\[in-progress\]" docs/TODO.md 2>/dev/null || echo "")
@@ -137,7 +151,7 @@ if [ -n "$TODO_LINE" ]; then
   TODO_LABEL=$(echo "$TODO_LINE" | sed 's/.*\(\[todo\]\|\[in-progress\]\) *//' | cut -c1-60)
   pass "Next TODO/in-progress: '${TODO_LABEL}'"
 else
-  warn "No [todo] or [in-progress] items found in docs/TODO.md"
+  info "TODO.md: no [todo]/[in-progress] — inter-phase healthy state (open next phase to proceed)"
 fi
 
 pending "Priming token cost per session" "session token instrumentation"

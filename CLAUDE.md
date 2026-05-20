@@ -238,6 +238,7 @@ Annotated code patterns for the codebase's recurring constructs. Check here **be
 | `frontend-llm-ui-generation.md` | Prompting any LLM to generate UI in `packages/app/` or `packages/backoffice/` — constraints, checklist, anti-patterns |
 | `breakdown-strategy.md`         | Planning a multi-slice task — when to spike, how to map blast radius, when to trigger a strategic refactor            |
 | `schema-decode.md`              | Decoding `unknown` data at any boundary — which API (`decodeUnknownEffect` / `Result` / generics) and why             |
+| `self-improvement-cycle.md`     | Adding a new allowed document type or extending the S4 idle→propose→review→approve/reject loop                        |
 
 ## When in doubt
 
@@ -256,6 +257,7 @@ Annotated code patterns for the codebase's recurring constructs. Check here **be
 - "How do I prompt an LLM to generate UI that won't fail the lint gate?" → `.claude/patterns/frontend-llm-ui-generation.md` (constraints, checklist, anti-patterns, workflow)
 - "Is there waste I'm not seeing?" → `/hunt`
 - "Where do Georges' behavioral instructions live?" → `packages/host/src/bootstrap/agent.md` (never in `.claude/`)
+- "How does the S4 self-improvement cycle work (idle → read-traces → propose-working-method-edit → review)?" → `.claude/patterns/self-improvement-cycle.md` (policy gate, cooldown, allowed paths, event flow)
 - "Are the self-improving loops healthy?" → `docs/META-LOOPS.md` (metrics + degradation signals for L1–L7)
 
 ## Feedback

@@ -135,7 +135,7 @@ Georges calls propose-capability (manifest + code + tests)
   → capability active (or not) in next session
 ```
 
-**Measured by.** Event store queries once Phase 4 starts. Currently `ℹ N/A`.
+**Measured by.** `ProposalSubmitted` + `Promoted` event counts from the event store (Phase 4 complete — `loop-health.sh` L5 queries `data/events.db` when available).
 
 **Judgement questions** (once active):
 
