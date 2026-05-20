@@ -39,24 +39,50 @@ Observed live: submitting "compute the fibonnaci of 113" (misspelled) caused LMS
 
 ---
 
-## P77 — No dataset browser UI for registered handles
+## P77 — No back-office "Data" section: handles, content store, and memory are invisible
 
-**Severity:** annoys (users must ask Georges to inspect available data)
+**Severity:** annoys (users must ask Georges to inspect available data; operators can't verify what's registered)
 
-**Symptom:** There is no way for a user (or admin) to browse the list of registered `DataHandle`
-entries and inspect their schema / redacted sample without going through Georges via the chat
-interface. The back-office has no handle inspector; the app has no dataset overview.
+**Symptom:** Four stores exist in the Host; only the EventStore is partially browsable. The other
+three are invisible to admin users in the back-office:
 
-Observed live: after Georges ran "fibonacci of 113" on `synthetic-001`, the user had no way to
-verify what columns/types `synthetic-001` exposes without re-asking Georges or reading source.
+| Store                     | Port                 | Existing UI                      | Gap                                                             |
+| ------------------------- | -------------------- | -------------------------------- | --------------------------------------------------------------- |
+| **Handles**               | `DataHandleRegistry` | None                             | Can't list registered handles or inspect schema/redacted-sample |
+| **Workspace**             | `WorkspaceMount`     | `ReadWorkspace` in Dev tools     | Hard to discover; no directory listing                          |
+| **Memory / ContentStore** | `ContentStore`       | None                             | CAS refs (capabilities, method blobs, snapshots) are invisible  |
+| **EventStore**            | `EventStore`         | `/observability` sessions+events | No kind/actor filter; no raw event JSON view                    |
 
-**Candidate fix:**
+Observed live: after Georges ran fibonacci on `synthetic-001`, the operator had no way to verify
+what schema/columns the handle exposes, what named refs exist in the ContentStore, or which workspace
+files are currently present — without asking Georges or reading source code.
 
-- Add `GET /api/admin/handles` (admin-guarded) — returns registered handle IDs + schema + redacted
-  sample (payload already available via `DataHandleRegistry.get`; no new data exposed).
-- Add a `Handles.tsx` panel in `packages/backoffice/` showing the list with expandable schema view.
-- Protocol test: `DataHandleRegistry.spec.ts` (already exists?) parametrised assertion on the
-  registry contents matches what the HTTP route returns.
+**Note (L1.3):** Handle and ContentStore routes must NOT expose raw data bytes. `HandleShape`
+(`schema` + `redactedSample`) and ContentStore ref names + hashes are safe to show; actual blob
+content must stay behind `runScript` (code-over-data wall).
+
+**Candidate fix — new "Data" back-office section (three subsections):**
+
+A. **Handles** (`DataHandleRegistry`)
+
+- Add `list: () => Effect.Effect<readonly string[]>` to `DataHandleRegistry` port + adapters.
+- `GET /api/admin/handles` → `[{ id, schema, redactedSample, isAlive }]`.
+- `Handles.tsx`: table of handle IDs; click to expand schema + redacted sample as JSON.
+- Protocol test update: parametrised `list()` assertion over InMemory + FileBackedRegistry.
+
+B. **Content store refs** (`ContentStore`)
+
+- `GET /api/admin/content-refs` → `refList('')` output mapped to `[{ ref, hash }]`.
+- `ContentRefs.tsx`: sortable table; no byte content (L1.3 — hashes only).
+
+C. **Workspace tree** (`WorkspaceMount`)
+
+- Add `list: () => Effect.Effect<readonly string[]>` to `WorkspaceMount` port + adapters.
+- `GET /api/admin/workspace` → file list.
+- `WorkspaceTree.tsx` in the Data section (or promote existing `ReadWorkspace` into it).
+
+All three routes admin-guarded. No new data exposed — all payloads already derivable from existing
+port APIs without touching raw data bytes.
 
 ---
 
