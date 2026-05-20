@@ -11,7 +11,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
-import { FAKE_CLARIFY_TRIGGER } from '../packages/host/src/adapters/driven/RecordReplayLlmProvider.ts'
+import { FAKE_CLARIFY_TRIGGER } from '../packages/shared-api/src/contract.ts'
 import { loginViaUi } from './helpers/auth.ts'
 import { sendGoal } from './helpers/conversation.ts'
 
