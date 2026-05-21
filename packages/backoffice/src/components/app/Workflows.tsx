@@ -5,7 +5,7 @@ import { Card } from '@app/design-system/card'
 import type { WorkflowSummary } from '../../atoms.ts'
 import { triggerWorkflowAtom, triggerWorkflowView, workflowsAtom, workflowsView } from '../../atoms.ts'
 
-function WorkflowRow({ workflow }: { workflow: WorkflowSummary }) {
+const WorkflowRow = ({ workflow }: { workflow: WorkflowSummary }) => {
   const trigger = useAtomSet(triggerWorkflowAtom)
   const triggerView = useAtomValue(triggerWorkflowView)
   const waiting = triggerView.waiting

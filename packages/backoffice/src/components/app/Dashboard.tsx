@@ -30,39 +30,39 @@ import type { WorkflowSummary } from '../../atoms.ts'
 
 // ─── small building blocks ────────────────────────────────────────────────────
 
-function Hint({ children }: { children: string }) {
-  return <p className="mb-3 text-xs text-muted-foreground">{children}</p>
-}
+const Hint = ({ children }: { children: string }) => <p className="mb-3 text-xs text-muted-foreground">{children}</p>
 
-function Stat({ label, value, alert }: { label: string; value: number | string; alert?: boolean }) {
-  return (
-    <div className="flex items-baseline gap-1.5">
-      <span className={cn('font-mono text-lg font-semibold tabular-nums', alert && 'text-destructive')}>{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </div>
-  )
-}
+const Stat = ({ label, value, alert }: { label: string; value: number | string; alert?: boolean }) => (
+  <div className="flex items-baseline gap-1.5">
+    <span className={cn('font-mono text-lg font-semibold tabular-nums', alert && 'text-destructive')}>{value}</span>
+    <span className="text-xs text-muted-foreground">{label}</span>
+  </div>
+)
 
-function DiveLink({ to, label = 'View →' }: { to: string; label?: string }) {
-  return (
-    <Link className="mt-3 block text-xs font-medium text-ring hover:underline" to={to}>
-      {label}
-    </Link>
-  )
-}
+const DiveLink = ({ to, label = 'View →' }: { to: string; label?: string }) => (
+  <Link className="mt-3 block text-xs font-medium text-ring hover:underline" to={to}>
+    {label}
+  </Link>
+)
 
-function SectionCard({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
-  return (
-    <Card className={cn('flex flex-col space-y-1 p-5', className)}>
-      <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-foreground">{title}</h2>
-      {children}
-    </Card>
-  )
-}
+const SectionCard = ({
+  title,
+  children,
+  className,
+}: {
+  title: string
+  children: React.ReactNode
+  className?: string
+}) => (
+  <Card className={cn('flex flex-col space-y-1 p-5', className)}>
+    <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-foreground">{title}</h2>
+    {children}
+  </Card>
+)
 
 // ─── subject cards ────────────────────────────────────────────────────────────
 
-function HealthCard() {
+const HealthCard = () => {
   const view = useAtomValue(metricsView)
   const refresh = useAtomRefresh(metricsAtom)
   const h = view._tag === 'Ready' ? view.value : null
@@ -89,7 +89,7 @@ function HealthCard() {
   )
 }
 
-function PainCard() {
+const PainCard = () => {
   const view = useAtomValue(painView)
   const items = view._tag === 'Ready' ? view.value : []
   const blockers = items.filter(p => p.severity === 'blocks work')
@@ -140,7 +140,7 @@ function PainCard() {
   )
 }
 
-function GovernanceCard() {
+const GovernanceCard = () => {
   const proposalsView_ = useAtomValue(proposalsView)
   const editsView = useAtomValue(documentEditsView)
   const refresh = useAtomRefresh(documentEditsAtom)
@@ -177,7 +177,7 @@ function GovernanceCard() {
   )
 }
 
-function WorkflowsCard() {
+const WorkflowsCard = () => {
   const listView = useAtomValue(workflowsView)
   const refresh = useAtomRefresh(workflowsAtom)
   const trigger = useAtomSet(triggerWorkflowAtom)
@@ -225,7 +225,7 @@ function WorkflowsCard() {
   )
 }
 
-function CurrentWorkCard() {
+const CurrentWorkCard = () => {
   const view = useAtomValue(workView)
   const inProgress = view._tag === 'Ready' ? view.value.filter(t => t.status === 'in-progress') : []
   const next = view._tag === 'Ready' ? view.value.filter(t => t.status === 'todo') : []
