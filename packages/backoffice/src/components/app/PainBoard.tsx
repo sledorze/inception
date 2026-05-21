@@ -5,6 +5,7 @@ import { Card } from '@app/design-system/card'
 import { EmptyState } from '@app/design-system/empty-state'
 import { ErrorAlert } from '@app/design-system/error-alert'
 import { SectionHeader } from '@app/design-system/section-header'
+import { VirtualList } from '@app/design-system/virtual-list'
 import { painAtom, painView } from '../../atoms.ts'
 
 const inlineP = ({ children }: { children?: React.ReactNode }) => <>{children}</>
@@ -35,17 +36,20 @@ export function PainBoard() {
       />
       {(items === null || items.length === 0) && <EmptyState message="No open PAIN items." />}
       {items !== null && (
-        <div className="divide-y divide-border">
-          {items.map(item => (
-            <div className="flex items-start gap-2 py-3 text-sm" key={item.id}>
+        <VirtualList
+          estimateSize={48}
+          getKey={item => item.id}
+          items={items}
+          renderItem={item => (
+            <div className="flex items-start gap-2 border-b border-border py-3 text-sm">
               <span className="font-mono font-medium">{item.id}</span>
               <span className="flex-1">
                 <Markdown components={{ p: inlineP }}>{item.title}</Markdown>
               </span>
               <span className="rounded-sm bg-secondary px-1.5 text-xs text-secondary-foreground">{item.severity}</span>
             </div>
-          ))}
-        </div>
+          )}
+        />
       )}
       <ErrorAlert message={error} />
     </Card>

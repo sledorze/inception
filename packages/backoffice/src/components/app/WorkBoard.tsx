@@ -5,6 +5,7 @@ import { Card } from '@app/design-system/card'
 import { EmptyState } from '@app/design-system/empty-state'
 import { ErrorAlert } from '@app/design-system/error-alert'
 import { SectionHeader } from '@app/design-system/section-header'
+import { VirtualList } from '@app/design-system/virtual-list'
 import { workAtom, workView } from '../../atoms.ts'
 
 const inlineP = ({ children }: { children?: React.ReactNode }) => <>{children}</>
@@ -43,9 +44,12 @@ export function WorkBoard() {
       />
       {(items === null || items.length === 0) && <EmptyState message="No TODO items loaded." />}
       {items !== null && (
-        <div className="divide-y divide-border">
-          {items.map(item => (
-            <div className="flex items-start gap-2 py-3 text-sm" key={item.id}>
+        <VirtualList
+          estimateSize={48}
+          getKey={item => item.id}
+          items={items}
+          renderItem={item => (
+            <div className="flex items-start gap-2 border-b border-border py-3 text-sm">
               <span className="font-mono font-medium">{item.id}</span>
               <span className="flex-1">
                 <Markdown components={{ p: inlineP }}>{item.title}</Markdown>
@@ -56,8 +60,8 @@ export function WorkBoard() {
                 {item.status}
               </span>
             </div>
-          ))}
-        </div>
+          )}
+        />
       )}
       <ErrorAlert message={error} />
     </Card>

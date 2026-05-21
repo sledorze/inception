@@ -9,21 +9,6 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
-## P80 — `VirtualList` design-system component untracked and untested
-
-**Severity:** annoys (5 backoffice components import `@app/design-system/virtual-list` but the file is not committed; CI will pass locally but break on a fresh checkout)
-
-**Symptom:** `packages/design-system/src/virtual-list.tsx` is untracked in git (`??` in `git status`). The component is exported in `package.json` (`"./virtual-list": "./src/virtual-list.tsx"`) and depends on `@tanstack/react-virtual` (declared). 5 backoffice components (`PainBoard.tsx`, `Patterns.tsx`, `Sessions.tsx`, `SessionDetail.tsx`, `WorkBoard.tsx`) have staged changes importing it. There is no `virtual-list.test.tsx` — every other design-system component has one (`button`, `card`, `collapsible`, `input`, `textarea`).
-
-**Candidate fix:**
-
-1. Write `packages/design-system/src/virtual-list.test.tsx` (render test: given N items, renders N virtualised rows; empty list renders empty container).
-2. Commit `virtual-list.tsx` + `virtual-list.test.tsx` together with the 5 backoffice components.
-
-**Acceptance test:** A vitest + jsdom test asserting `VirtualList` renders `items.length` elements when the container has a non-zero height.
-
----
-
 ## P77 — No back-office "Data" section: handles, content store, and memory are invisible
 
 **Severity:** annoys (users must ask Georges to inspect available data; operators can't verify what's registered)

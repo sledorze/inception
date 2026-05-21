@@ -5,6 +5,16 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 
 ---
 
+## P80 — `VirtualList` design-system component untracked and untested
+
+**Severity:** annoys (5 backoffice components import `@app/design-system/virtual-list` but the file is not committed; CI will pass locally but break on a fresh checkout)
+
+**Symptom:** `packages/design-system/src/virtual-list.tsx` is untracked in git (`??` in `git status`). The component is exported in `package.json` (`"./virtual-list": "./src/virtual-list.tsx"`) and depends on `@tanstack/react-virtual` (declared). 5 backoffice components (`PainBoard.tsx`, `Patterns.tsx`, `Sessions.tsx`, `SessionDetail.tsx`, `WorkBoard.tsx`) have staged changes importing it. There is no `virtual-list.test.tsx` — every other design-system component has one (`button`, `card`, `collapsible`, `input`, `textarea`).
+
+FIXED 2026-05-21 in feat/s4-self-improvement-cycle — test: `packages/design-system/src/virtual-list.test.tsx` (4 tests: empty list renders null, N items render N rows, item+index passed to renderItem, getKey used for wrapper key; mocks `@tanstack/react-virtual` for jsdom compatibility; all GREEN).
+
+---
+
 ## P76 — Goal failure exposes raw stack traces in `GoalFailed` event payload and HTTP 500 response
 
 **Severity:** slows (confusing to callers; leaks implementation paths)

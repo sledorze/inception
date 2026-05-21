@@ -5,6 +5,7 @@ import { Card } from '@app/design-system/card'
 import { EmptyState } from '@app/design-system/empty-state'
 import { ErrorAlert } from '@app/design-system/error-alert'
 import { SectionHeader } from '@app/design-system/section-header'
+import { VirtualList } from '@app/design-system/virtual-list'
 import { sessionsAtom, sessionsView } from '../../atoms.ts'
 import { SessionDetail } from './SessionDetail.tsx'
 import { Patterns } from './Patterns.tsx'
@@ -48,11 +49,13 @@ export function Sessions() {
       <ErrorAlert message={error} />
       {sessions !== null && sessions.length === 0 && <EmptyState message="No sessions yet." />}
       {sessions !== null && (
-        <div className="divide-y divide-border">
-          {sessions.map(s => (
+        <VirtualList
+          estimateSize={60}
+          getKey={s => s.sessionId}
+          items={sessions}
+          renderItem={s => (
             <Button
-              className="h-auto w-full flex-col items-start gap-0 border-0 p-3 text-left text-xs"
-              key={s.sessionId}
+              className="h-auto w-full flex-col items-start gap-0 rounded-none border-0 border-b border-border p-3 text-left text-xs"
               onClick={() => navigate(`/observability/sessions/${s.sessionId}`)}
               type="button"
               variant="ghost"
@@ -65,8 +68,8 @@ export function Sessions() {
               </div>
               <p className="text-muted-foreground">{s.lastActivity.slice(0, 19)}</p>
             </Button>
-          ))}
-        </div>
+          )}
+        />
       )}
       <div className="mt-6 border-t border-border pt-4">
         <Patterns />

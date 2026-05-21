@@ -2,6 +2,7 @@ import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
 import { EmptyState } from '@app/design-system/empty-state'
 import { ErrorAlert } from '@app/design-system/error-alert'
+import { VirtualList } from '@app/design-system/virtual-list'
 import { patternsAtom, patternsView } from '../../atoms.ts'
 
 export function Patterns() {
@@ -21,9 +22,12 @@ export function Patterns() {
       <ErrorAlert message={error} />
       {patterns !== null && patterns.length === 0 && <EmptyState message="No patterns yet." />}
       {patterns !== null && patterns.length > 0 && (
-        <div className="divide-y divide-border">
-          {patterns.map(p => (
-            <div className="py-2 text-xs" key={p.key}>
+        <VirtualList
+          estimateSize={52}
+          getKey={(p, i) => p.key || i}
+          items={patterns}
+          renderItem={p => (
+            <div className="border-b border-border py-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-mono">{p.key || '(empty)'}</span>
                 <span className="rounded-sm bg-muted px-1.5 font-semibold">{p.count}×</span>
@@ -32,8 +36,8 @@ export function Patterns() {
                 {p.firstSeen.slice(0, 10)} – {p.lastSeen.slice(0, 10)}
               </p>
             </div>
-          ))}
-        </div>
+          )}
+        />
       )}
     </div>
   )
