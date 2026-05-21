@@ -191,7 +191,7 @@ export const EffectWorkflowRunner = {
       const ensureRegistered = (def: DomainWorkflow): Effect.Effect<CompiledWf> =>
         Effect.gen(function* () {
           const cached = wfCache.get(def.id)
-          if (cached) {
+          if (cached !== undefined) {
             return cached
           }
           const wf = compileDefinition(def)

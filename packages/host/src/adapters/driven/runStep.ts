@@ -62,15 +62,13 @@ const runAutoStep = (
   _ctx: RunStepCtx,
 ): Effect.Effect<void, RunStepError | SandboxError, SandboxExecutor> =>
   Effect.gen(function* () {
-    if (!step.command) {
+    if (step.command === undefined) {
       return
     }
     const exec = yield* SandboxExecutor
     const result = yield* exec.run(step.command, { cpuMs: 30_000, memoryMb: 512, wallMs: 60_000 })
     if (result.exitCode !== 0) {
-      return yield* Effect.fail(
-        new RunStepError({ detail: `exit ${result.exitCode}`, stepId: step.id, stepType: step.type }),
-      )
+      return yield* new RunStepError({ detail: `exit ${result.exitCode}`, stepId: step.id, stepType: step.type })
     }
   })
 
