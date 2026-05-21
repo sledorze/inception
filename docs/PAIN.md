@@ -9,6 +9,56 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
+## P84 — L1 workflow AUTO steps use shell-command syntax but `OsProcessSandboxExecutor` executes Node.js
+
+**Severity:** slows (AUTO steps always fail in any environment that uses `OsProcessSandboxExecutor`; the production adapter is effectively broken for the L1 workflow)
+
+**Symptom:** `l1FrictionFixWorkflow.ts` defines two AUTO steps with shell-command values:
+
+- `command: 'pnpm run check-pain-archive-format'`
+- `command: 'scripts/loop-health.sh --l1-open-count'`
+
+`OsProcessSandboxExecutor` writes the command string to a temp `.js` file and runs it via `node`. Shell commands are not valid JavaScript — Node.js throws a SyntaxError, exits with code 1, and `runAutoStep` fails with `RunStepError({ detail: 'exit 1', ... })`. Both AUTO steps are dead-on-arrival in production.
+
+`InMemorySandboxExecutor` (used in all current tests) ignores the command and returns `exitCode: 0`, masking the mismatch. The E2E test (`e2e/workflow-trigger.spec.ts`) deliberately does not assert on workflow completion for this reason.
+
+**Candidate fix:** Two viable options:
+
+(a) **Wrap in child_process**: Change the L1 AUTO step `command` values to inline Node.js that spawns a child process, e.g.:
+
+```js
+import { execSync } from 'node:child_process'
+const r = execSync('pnpm run check-pain-archive-format', { cwd: '/workspaces/inception', encoding: 'utf8' })
+process.exit(0)
+```
+
+(b) **Shell passthrough in OsProcessSandboxExecutor**: Detect non-`.js` / non-`.mjs` commands and spawn them via `bash -c "..."` instead of `node <scriptPath>`. Simpler for workflow authors, but weakens the Node.js sandbox boundary.
+
+Option (a) preserves the JS-sandbox contract. Option (b) is more ergonomic for workflow authors.
+
+**Acceptance test:** `packages/host/tests/integration/workflowsAdminRoute.integration.test.ts` (already exists) — once the fix lands the test should pass with `OsProcessSandboxExecutor` instead of `InMemorySandboxExecutor`.
+
+---
+
+## P85 — `Sessions.test.tsx` and `WorkBoard.test.tsx` mock atoms via `vi.mock` — should use `RegistryProvider`
+
+**Severity:** annoys (`vi.mock` at module level is fragile, bypasses Effect atom machinery, and can silently pass when the real atom shape diverges from the mock)
+
+**Symptom:** `packages/backoffice/src/components/app/Sessions.test.tsx` and `WorkBoard.test.tsx` use:
+
+```ts
+vi.mock('@effect/atom-react', async importOriginal => { ... })
+vi.mock('../../atoms.ts', () => ({ ... }))
+```
+
+This intercepts the entire atom library and replaces atoms with plain React state, losing all `AsyncResult` typing guarantees. `Workflows.test.tsx` (added in 17.exec.10) shows the correct pattern: `RegistryProvider` with `initialValues` seeds atoms to specific `AsyncResult` states without mocking the library. The tests still run against real Effect atom machinery.
+
+**Candidate fix:** Migrate `Sessions.test.tsx` and `WorkBoard.test.tsx` to the `RegistryProvider` + `initialValues` pattern from `Workflows.test.tsx`. Replace the module-level `vi.mock` blocks with `renderWithValues([[someAtom, AsyncResult.success(data)]])`. Child-component mocks (`./Patterns.tsx`, `./SessionDetail.tsx`) are acceptable as-is — they mock rendering boundaries, not data infrastructure.
+
+**Acceptance test:** After migration, remove `vi.mock('@effect/atom-react', ...)` and `vi.mock('../../atoms.ts', ...)` from both files; all existing tests continue to pass with only `RegistryProvider`-based seeding.
+
+---
+
 ## P83 — Backoffice and app components are largely untested
 
 **Severity:** annoys (regressions in UI components land silently; only 3/22 backoffice and 3/12 app components have unit tests)

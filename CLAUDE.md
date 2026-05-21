@@ -4,23 +4,27 @@ This is your primary context for working in this codebase. Read it fully before 
 
 ## What This Project Is
 
-A self-hosted "factory": an application where an AI inhabitant (**Georges**) and external **Users** gradually build and improve it together, under outer-loop oversight from **Claude**. Stories drive design; architecture is residue.
+A self-hosted "factory" with a three-tier AI enabling chain: **Claude → Alfred → Georges**.
+
+- **Claude** (you) builds and hardens the substrate — `packages/host/` — that both Alfred and Georges run inside.
+- **Alfred** is the back-office operator. His domain is `packages/backoffice/`. He observes system health, reviews proposals, curates Georges' operating context, and surfaces insights. Back-office content should be Alfred-generated, not Claude-hardcoded.
+- **Georges** is the end-user AI. His domain is `packages/app/`. He serves Users on all subjects using the tools Alfred maintains.
 
 - Design source of truth → `docs/SPEC.md`
 - Execution log → `docs/TODO.md`
 - Cross-field expert critique → `docs/EXPERTS.md`
-- The substrate Georges inhabits → `packages/host/`
 
 > **Note on "Claude" in this project.** In `docs/SPEC.md`, "Claude" is the constitutional outer-observer role. You (Claude Code editing this repo) and that role are the same model in practice but in different invocation contexts; SPEC's "Claude" cannot speak to Users in-session and can only act via the substrate. See `docs/SPEC.md` §1 footnote.
 
 ## Actors
 
-| Actor                                               | Role                                                | Cannot                                                                                                            |
-| --------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Claude**                                          | Outer observer + substrate builder                  | Speak to Users in-session; act as Georges; bypass the trace/policy substrate                                      |
-| **Georges**                                         | AI inhabitant (LMStudio via OpenAI-compatible HTTP) | Read Host source; reach network beyond LLM endpoint; persist outside managed workspace; invoke unregistered tools |
-| **User**                                            | External requester                                  | Modify the Host directly; reach Georges except via Host                                                           |
-| **External Witness pool** (3 humans, 2-of-3 quorum) | Constitutional third party                          | Hold a production role; co-signs Tier-1 amendments + Kernel rotations                                             |
+| Actor                                               | Domain         | Role                                                                                   | Cannot                                                                                                            |
+| --------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Claude**                                          | Host substrate | Outer observer + substrate builder. Enables Alfred.                                    | Speak to Users in-session; act as Alfred or Georges; bypass the trace/policy substrate                            |
+| **Alfred**                                          | Back-office    | In-substrate operator. Observes, curates, reports. Enabled by Claude; enables Georges. | Reach the end-user app directly; widen his own tool surface without Claude's gate; act as Georges                 |
+| **Georges**                                         | End-user app   | AI inhabitant (LMStudio via OpenAI-compatible HTTP). Enabled by Alfred.                | Read Host source; reach network beyond LLM endpoint; persist outside managed workspace; invoke unregistered tools |
+| **User**                                            | —              | External requester                                                                     | Modify the Host directly; reach Georges except via Host                                                           |
+| **External Witness pool** (3 humans, 2-of-3 quorum) | —              | Constitutional third party                                                             | Hold a production role; co-signs Tier-1 amendments + Kernel rotations                                             |
 
 Plus Host-side tracing identities: **Supervisor** (in-process risk monitor) and **Monitor** (out-of-process cross-check of the Supervisor).
 

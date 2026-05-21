@@ -1,15 +1,19 @@
 import { Config, ConfigProvider, Effect, FileSystem, Layer, Logger, Schema } from 'effect'
+import { WorkflowEngine } from 'effect/unstable/workflow'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { SessionError } from '../application/session.ts'
 import { CapabilityAwareToolRegistry } from '../adapters/driven/CapabilityAwareToolRegistry.ts'
+import { EffectWorkflowRunner } from '../adapters/driven/EffectWorkflowRunner.ts'
 import { FileBackedCapabilityRegistry } from '../adapters/driven/FileBackedCapabilityRegistry.ts'
 import { FileBackedHandle } from '../adapters/driven/FileBackedHandle.ts'
 import { FileBackedSettings } from '../adapters/driven/FileBackedSettings.ts'
 import { InMemoryCapabilityRegistry } from '../adapters/driven/InMemoryCapabilityRegistry.ts'
 import { InMemoryDataHandleRegistry } from '../adapters/driven/InMemoryDataHandleRegistry.ts'
 import { InMemoryPolicyGate } from '../adapters/driven/InMemoryPolicyGate.ts'
+import { InMemoryWorkflowStore } from '../adapters/driven/InMemoryWorkflowStore.ts'
 import { InMemoryWorkspaceMount } from '../adapters/driven/InMemoryWorkspaceMount.ts'
 import { OpenAiCompatLlmProvider } from '../adapters/driven/OpenAiCompatLlmProvider.ts'
+import { OsProcessSandboxExecutor } from '../adapters/driven/OsProcessSandboxExecutor.ts'
 import { RecordReplayLlmProvider } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import type { RecordReplayMode } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import { SqliteEventStore } from '../adapters/driven/SqliteEventStore.ts'
@@ -18,6 +22,7 @@ import { EventStoreAdminQuery } from '../adapters/driving/EventStoreAdminQuery.t
 import { GeorgesToolkit, GeorgesToolkitLive } from '../adapters/driving/GeorgesToolkit.ts'
 import type { CredentialEntry } from '../adapters/driving/ScryptAuthGateway.ts'
 import { ScryptAuthGateway } from '../adapters/driving/ScryptAuthGateway.ts'
+import { makeL1FrictionFixWorkflow } from '../domain/l1FrictionFixWorkflow.ts'
 
 export { GeorgesToolkit }
 
@@ -138,6 +143,27 @@ const adminQueryLayer = EventStoreAdminQuery.layer({
 
 const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH)
 
+// OsProcessSandboxExecutor: top-level sandbox for workflow AUTO steps.
+// Needs FileSystem + Path + ChildProcessSpawner, all provided by NodeServices.
+const sandboxLayer = OsProcessSandboxExecutor.layer
+
+const BOOT_WORKFLOWS = [makeL1FrictionFixWorkflow()]
+const workflowStoreLayer = InMemoryWorkflowStore.layerWithSeed(BOOT_WORKFLOWS)
+
+// WorkflowEngine.layerMemory: in-memory engine; sufficient for Phase 17.exec.
+// Replace with ClusterWorkflowEngine.layer + SqlMessageStorage for durable cross-restart replay (Phase 17.exec.6b).
+// Intentionally NOT added to appLayer.mergeAll — WorkflowEngine is an internal implementation
+// detail of workflowRunnerLayer. No other service in appLayer needs it directly; exposing it
+// would let callers bypass the WorkflowRunner port contract.
+const workflowEngineLayer = WorkflowEngine.layerMemory
+
+const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
+  Layer.provide(workflowStoreLayer),
+  Layer.provide(eventStoreLayer),
+  Layer.provide(sandboxLayer),
+  Layer.provide(workflowEngineLayer),
+)
+
 export const appLayer = Layer.mergeAll(
   toolkitLayer,
   eventStoreLayer,
@@ -146,6 +172,9 @@ export const appLayer = Layer.mergeAll(
   capabilityRegistryLayer,
   adminQueryLayer,
   settingsLayer,
+  sandboxLayer,
+  workflowStoreLayer,
+  workflowRunnerLayer,
 ).pipe(Layer.provide(NodeServices.layer))
 
 // LLM_MODE=record|replay|fake → RecordReplayLlmProvider; otherwise → OpenAiCompatLlmProvider (default).

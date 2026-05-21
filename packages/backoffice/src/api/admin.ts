@@ -211,3 +211,27 @@ export const triggerIdleCycle: Effect.Effect<{ sessionId: string; eventId: strin
     .then(handleErr)
     .then(r => r.json()),
 )
+
+// ── Workflows (S17) ──────────────────────────────────────────────────────────
+
+export interface WorkflowSummary {
+  id: string
+  name: string
+  version: number
+  trigger: { kind: string }
+}
+
+export interface WorkflowRunResult {
+  runId: string
+}
+
+export const listWorkflows: Effect.Effect<readonly WorkflowSummary[], string> = apiEffect(() =>
+  getJson<readonly WorkflowSummary[]>('/api/admin/workflows'),
+)
+
+export const triggerWorkflow = (workflowId: string): Effect.Effect<WorkflowRunResult, string> =>
+  apiEffect(() =>
+    authedFetch(`/api/admin/workflows/${encodeURIComponent(workflowId)}/run`, { method: 'POST' })
+      .then(handleErr)
+      .then(r => r.json()),
+  )

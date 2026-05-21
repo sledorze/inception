@@ -3,15 +3,23 @@ import { validateWorkflow } from '../../domain/workflow.ts'
 import type { FitnessVector, Workflow, WorkflowRun, WorkflowVersion } from '../../domain/workflow.ts'
 import { WorkflowStore, WorkflowValidationError } from '../../ports/driven/WorkflowStore.ts'
 
-export const InMemoryWorkflowStore = {
-  layer: Layer.effect(
+const makeLayer = (seed: readonly Workflow[] = []) =>
+  Layer.effect(
     WorkflowStore,
     Effect.gen(function* () {
-      const workflows = yield* Ref.make<readonly Workflow[]>([])
+      const workflows = yield* Ref.make<readonly Workflow[]>(seed)
       const versions = yield* Ref.make<readonly WorkflowVersion[]>([])
       const runs = yield* Ref.make<readonly WorkflowRun[]>([])
 
       const nowIso = Effect.map(DateTime.now, DateTime.formatIso)
+
+      // validate and pre-seed any provided workflows
+      for (const wf of seed) {
+        const violation = validateWorkflow(wf)
+        if (violation !== null) {
+          return yield* new WorkflowValidationError({ reason: violation })
+        }
+      }
 
       return WorkflowStore.of({
         get: (id: string) =>
@@ -87,5 +95,9 @@ export const InMemoryWorkflowStore = {
           }),
       })
     }),
-  ),
+  )
+
+export const InMemoryWorkflowStore = {
+  layer: makeLayer(),
+  layerWithSeed: makeLayer,
 }

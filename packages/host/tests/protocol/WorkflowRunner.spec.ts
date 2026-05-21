@@ -3,8 +3,11 @@
  * Parametrised over all bound adapters — Liskov substitution proven by test, not intent (§2.13).
  */
 import { Effect, Layer, ManagedRuntime, Schema } from 'effect'
+import { WorkflowEngine } from 'effect/unstable/workflow'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
+import { EffectWorkflowRunner } from '../../src/adapters/driven/EffectWorkflowRunner.ts'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
+import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { EventKind, WorkflowStepStartedPayload } from '../../src/domain/events.ts'
@@ -166,11 +169,27 @@ function runContract(name: string, makeLayer: () => Layer.Layer<RunnerContext>) 
 const makeInMemoryLayer = (): Layer.Layer<RunnerContext> => {
   const eventStoreLayer = InMemoryEventStore.layer
   const workflowStoreLayer = InMemoryWorkflowStore.layer
+  const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
   const runnerLayer = InMemoryWorkflowRunner.layer.pipe(
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
+    Layer.provide(sandboxLayer),
   )
-  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer)
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
+}
+
+const makeEffectLayer = (): Layer.Layer<RunnerContext> => {
+  const eventStoreLayer = InMemoryEventStore.layer
+  const workflowStoreLayer = InMemoryWorkflowStore.layer
+  const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
+  const runnerLayer = EffectWorkflowRunner.layer.pipe(
+    Layer.provide(eventStoreLayer),
+    Layer.provide(workflowStoreLayer),
+    Layer.provide(sandboxLayer),
+    Layer.provide(WorkflowEngine.layerMemory),
+  )
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
 }
 
 runContract('InMemoryWorkflowRunner', makeInMemoryLayer)
+runContract('EffectWorkflowRunner', makeEffectLayer)

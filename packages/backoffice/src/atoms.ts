@@ -6,10 +6,13 @@ import * as Layer from 'effect/Layer'
 import {
   approveDocumentEdit,
   listDocumentEdits,
+  listWorkflows,
   rejectDocumentEdit,
   triggerAlfred,
   triggerIdleCycle,
+  triggerWorkflow,
 } from './api/admin.ts'
+export type { WorkflowSummary, WorkflowRunResult } from './api/admin.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
 
@@ -88,3 +91,13 @@ export const triggerAlfredAtom = atomRuntime.fn((hint: string | undefined) => tr
   reactivityKeys: ['document-edits'],
 })
 export const triggerAlfredView = Atom.map(triggerAlfredAtom, toView)
+
+// ── Workflows (S17) ──────────────────────────────────────────────────────────
+
+export const workflowsAtom = Atom.withReactivity(['workflow-runs'])(Atom.make(listWorkflows))
+export const workflowsView = Atom.map(workflowsAtom, toView)
+
+export const triggerWorkflowAtom = atomRuntime.fn((workflowId: string) => triggerWorkflow(workflowId), {
+  reactivityKeys: ['workflow-runs'],
+})
+export const triggerWorkflowView = Atom.map(triggerWorkflowAtom, toView)

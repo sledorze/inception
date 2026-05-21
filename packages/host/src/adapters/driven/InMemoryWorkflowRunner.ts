@@ -1,21 +1,16 @@
 import { Clock, DateTime, Effect, Layer } from 'effect'
 import { EventKind } from '../../domain/events.ts'
 import { topologicalSort } from '../../domain/workflow.ts'
-import type { Workflow, WorkflowRun, WorkflowStep } from '../../domain/workflow.ts'
+import type { Workflow, WorkflowRun } from '../../domain/workflow.ts'
 import { makeSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
+import { runStep } from './runStep.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
+import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
 import { WorkflowStore } from '../../ports/driven/WorkflowStore.ts'
 import { WorkflowRunner } from '../../ports/driven/WorkflowRunner.ts'
 
 const STORY_REF = 'S17'
-
-// Simulate step execution by type.
-// AUTO: would invoke SandboxExecutor in a real adapter.
-// HYBRID: would surface clue events.
-// JUDGEMENT: would dispatch a prompt to judgeActor.
-// InMemory always succeeds — the contract test proves shape, not shell semantics.
-const simulateStep = (_step: WorkflowStep): Effect.Effect<void> => Effect.void
 
 export const InMemoryWorkflowRunner = {
   layer: Layer.effect(
@@ -23,6 +18,7 @@ export const InMemoryWorkflowRunner = {
     Effect.gen(function* () {
       const eventStore = yield* EventStore
       const workflowStore = yield* WorkflowStore
+      const sandboxExec = yield* SandboxExecutor
 
       return WorkflowRunner.of({
         run: (workflow: Workflow, runId: string) =>
@@ -67,7 +63,11 @@ export const InMemoryWorkflowRunner = {
                 })
                 .pipe(Effect.orDie)
 
-              yield* simulateStep(step)
+              yield* runStep(step, { correlationId, runId, workflowId: workflow.id }).pipe(
+                Effect.provideService(SandboxExecutor, sandboxExec),
+                Effect.provideService(EventStore, eventStore),
+                Effect.orDie,
+              )
 
               const stepEndMs = yield* Clock.currentTimeMillis
               yield* eventStore

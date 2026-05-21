@@ -102,7 +102,9 @@ import { AppSettingsSchema, Settings } from './ports/driven/Settings.ts'
 import type { AdminQueryError } from './ports/driving/AdminQuery.ts'
 import { AdminQuery } from './ports/driving/AdminQuery.ts'
 import { InvalidCredentialsTag } from './ports/driving/AuthGateway.ts'
-import { CurrentTenantId } from './domain/tracing.ts'
+import { WorkflowRunner } from './ports/driven/WorkflowRunner.ts'
+import { WorkflowStore } from './ports/driven/WorkflowStore.ts'
+import { CurrentCorrelationId, CurrentTenantId } from './domain/tracing.ts'
 import { GeorgesToolkit, fullLayer } from './runtime/bind.ts'
 import { UserGateway } from './ports/driving/UserGateway.ts'
 import {
@@ -496,6 +498,61 @@ const alfredAnalyzeRoute = HttpRouter.add(
   ),
 )
 
+// S17: GET /api/admin/workflows — list registered workflows.
+const adminListWorkflowsRoute = HttpRouter.add(
+  'GET',
+  '/api/admin/workflows',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const store = yield* WorkflowStore
+      const workflows = yield* store.listAll()
+      return jsonOk(workflows)
+    }),
+  ),
+)
+
+// S17: POST /api/admin/workflows/:id/run — emit WorkflowRunRequested, fork runner, return {runId}.
+// Mirrors alfredAnalyzeRoute: stamp event synchronously, forkDetach the durable runner.
+const adminTriggerWorkflowRoute = HttpRouter.add(
+  'POST',
+  '/api/admin/workflows/:id/run',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const { id: workflowId } = yield* HttpRouter.schemaPathParams(Schema.Struct({ id: Schema.String }))
+      const store = yield* WorkflowStore
+      const maybeWorkflow = yield* store.get(workflowId)
+      if (Option.isNone(maybeWorkflow)) {
+        return jsonErr(`Workflow '${workflowId}' not found`, 404)
+      }
+      const workflow = maybeWorkflow.value
+      const runId = yield* nextCorrelationId
+      const tenantId = yield* CurrentTenantId
+      const eventStore = yield* EventStore
+
+      yield* eventStore.append({
+        actor: 'host',
+        correlationId: runId,
+        kind: EventKind.WorkflowRunRequested,
+        occurredAt: DateTime.formatIso(yield* DateTime.now),
+        payload: { runId, workflowId },
+        schemaV: 1,
+        sessionId: makeSessionId(runId),
+        storyRef: 'S17',
+        tenantId,
+      })
+
+      const runner = yield* WorkflowRunner
+      yield* Effect.forkDetach(
+        // Provide runId as CurrentCorrelationId so all events inside the workflow run
+        // share the same correlationId, making them queryable by runId.
+        runner.run(workflow, runId).pipe(Effect.provideService(CurrentCorrelationId, runId), Effect.orDie),
+      )
+
+      return jsonOk({ runId })
+    }),
+  ),
+)
+
 const adminMetricsRoute = adminGet(
   '/api/admin/metrics',
   Effect.flatMap(AdminQuery, q => q.metrics()),
@@ -824,6 +881,8 @@ const allRoutes = Layer.mergeAll(
   rejectDocumentEditRoute,
   idleRoute,
   alfredAnalyzeRoute,
+  adminListWorkflowsRoute,
+  adminTriggerWorkflowRoute,
   adminMetricsRoute,
   adminPainRoute,
   adminWorkRoute,

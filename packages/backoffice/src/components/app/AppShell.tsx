@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router'
-import { Activity, Settings, ShieldCheck, Wrench } from 'lucide-react'
+import { Activity, GitBranch, LayoutDashboard, Settings, ShieldCheck, Wrench } from 'lucide-react'
 import { Button } from '@app/design-system/button'
 import { AlfredLogo } from '@app/design-system/logos'
 import { cn } from '@app/design-system/utils'
@@ -12,8 +12,10 @@ interface Props {
 }
 
 const NAV = [
+  { icon: LayoutDashboard, label: 'Overview', to: '/' },
   { icon: Activity, label: 'Observability', to: '/observability' },
   { icon: ShieldCheck, label: 'Governance', to: '/governance' },
+  { icon: GitBranch, label: 'Workflows', to: '/workflows' },
   { icon: Wrench, label: 'Dev tools', to: '/devtools' },
   { icon: Settings, label: 'Config', to: '/config' },
 ] as const

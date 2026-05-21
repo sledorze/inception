@@ -16,6 +16,9 @@ import { expect, layer } from '@effect/vitest'
 import { GeorgesToolkit } from '../../src/adapters/driving/GeorgesToolkit.ts'
 import { AdminQuery } from '../../src/ports/driving/AdminQuery.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
+import { SandboxExecutor } from '../../src/ports/driven/SandboxExecutor.ts'
+import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'
+import { WorkflowStore } from '../../src/ports/driven/WorkflowStore.ts'
 import { appLayer } from '../../src/runtime/bind.ts'
 
 layer(appLayer)('bootstrap — appLayer composition root (bind.ts)', it => {
@@ -50,6 +53,30 @@ layer(appLayer)('bootstrap — appLayer composition root (bind.ts)', it => {
       expect(typeof metrics.eventCount).toBe('number')
       expect(typeof metrics.openPainItems).toBe('number')
       expect(typeof metrics.openTodoItems).toBe('number')
+    }),
+  )
+
+  it.effect('resolves SandboxExecutor — OsProcessSandboxExecutor wired', () =>
+    Effect.gen(function* () {
+      const sandbox = yield* SandboxExecutor
+      expect(sandbox).toBeDefined()
+      expect(typeof sandbox.run).toBe('function')
+    }),
+  )
+
+  it.effect('resolves WorkflowStore with seed workflow l1-friction-fix', () =>
+    Effect.gen(function* () {
+      const store = yield* WorkflowStore
+      const all = yield* store.listAll()
+      expect(all.some(w => w.id === 'l1-friction-fix')).toBe(true)
+    }),
+  )
+
+  it.effect('resolves WorkflowRunner — EffectWorkflowRunner wired', () =>
+    Effect.gen(function* () {
+      const runner = yield* WorkflowRunner
+      expect(runner).toBeDefined()
+      expect(typeof runner.run).toBe('function')
     }),
   )
 })

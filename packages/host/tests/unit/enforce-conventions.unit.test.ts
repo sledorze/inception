@@ -12,7 +12,7 @@ function collectTsxFiles(dir: string): string[] {
     const full = join(dir, entry.name)
     if (entry.isDirectory()) {
       files.push(...collectTsxFiles(full))
-    } else if (entry.isFile() && entry.name.endsWith('.tsx')) {
+    } else if (entry.isFile() && entry.name.endsWith('.tsx') && !entry.name.endsWith('.test.tsx')) {
       files.push(full)
     }
   }

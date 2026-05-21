@@ -1,0 +1,221 @@
+/**
+ * Durable workflow adapter (Phase 17.exec.5).
+ *
+ * Compiles each domain Workflow into an Effect Workflow<N,P,WorkflowRun,Never>,
+ * registering one Activity per step. The Effect WorkflowEngine (layerMemory for
+ * tests, ClusterWorkflowEngine+SqlMessageStorage for production) handles durability.
+ *
+ * Lazy registration: workflows are compiled + registered on first run() call.
+ * Use Effect.scoped so the registration scope matches the engine's own cleanup
+ * strategy (layerMemory ignores the scope; ClusterWorkflowEngine uses it for
+ * entity lifecycle). For production, seed the WorkflowStore before building this
+ * layer to trigger pre-registration via workflowStore.listAll() at boot.
+ */
+import { Clock, DateTime, Effect, Layer, Schema, Scope } from 'effect'
+import { Activity, Workflow as EffWf } from 'effect/unstable/workflow'
+import { WorkflowEngine } from 'effect/unstable/workflow/WorkflowEngine'
+import { runStep } from './runStep.ts'
+import { WorkflowRun as WorkflowRunSchema, topologicalSort } from '../../domain/workflow.ts'
+import type { Workflow as DomainWorkflow, WorkflowRun } from '../../domain/workflow.ts'
+import { EventKind } from '../../domain/events.ts'
+import { makeCorrelationId, makeSessionId } from '../../domain/ids.ts'
+import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
+import { EventStore } from '../../ports/driven/EventStore.ts'
+import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
+import { WorkflowRunner } from '../../ports/driven/WorkflowRunner.ts'
+import { WorkflowStore } from '../../ports/driven/WorkflowStore.ts'
+
+const STORY_REF = 'S17' as const
+
+// ─── Adapter ─────────────────────────────────────────────────────────────────
+
+export const EffectWorkflowRunner = {
+  layer: Layer.effect(
+    WorkflowRunner,
+    Effect.gen(function* () {
+      const eventStore = yield* EventStore
+      const workflowStore = yield* WorkflowStore
+      const sandboxExec = yield* SandboxExecutor
+      const engine = yield* WorkflowEngine
+
+      type CompiledWf = ReturnType<typeof compileDefinition>
+      const wfCache = new Map<string, CompiledWf>()
+
+      const compileDefinition = (def: DomainWorkflow) => {
+        const wf = EffWf.make({
+          idempotencyKey: (p: { runId: string; correlationId: string }) => p.runId,
+          name: def.id,
+          payload: { correlationId: Schema.String, runId: Schema.String },
+          success: WorkflowRunSchema,
+        })
+        return wf
+      }
+
+      const makeHandler = (def: DomainWorkflow) => (payload: { runId: string; correlationId: string }) =>
+        Effect.gen(function* () {
+          const correlationId = makeCorrelationId(payload.correlationId)
+          const tenantId = yield* CurrentTenantId
+          const sessionId = makeSessionId(payload.runId)
+          const startNow = DateTime.formatIso(yield* DateTime.now)
+          const startMs = yield* Clock.currentTimeMillis
+
+          yield* eventStore
+            .append({
+              actor: 'host',
+              correlationId,
+              kind: EventKind.WorkflowRunStarted,
+              occurredAt: startNow,
+              payload: { runId: payload.runId, version: def.version, workflowId: def.id },
+              schemaV: 1,
+              sessionId,
+              storyRef: STORY_REF,
+              tenantId,
+            })
+            .pipe(Effect.orDie)
+
+          const sorted = topologicalSort(def)
+
+          for (const stepId of sorted) {
+            const step = def.steps.find(s => s.id === stepId)!
+            const stepStartMs = yield* Clock.currentTimeMillis
+
+            yield* eventStore
+              .append({
+                actor: 'host',
+                correlationId,
+                kind: EventKind.WorkflowStepStarted,
+                occurredAt: DateTime.formatIso(yield* DateTime.now),
+                payload: { runId: payload.runId, stepId: step.id, stepType: step.type, workflowId: def.id },
+                schemaV: 1,
+                sessionId,
+                storyRef: STORY_REF,
+                tenantId,
+              })
+              .pipe(Effect.orDie)
+
+            yield* Activity.make({
+              execute: runStep(step, { correlationId, runId: payload.runId, workflowId: def.id }).pipe(
+                Effect.provideService(SandboxExecutor, sandboxExec),
+                Effect.provideService(EventStore, eventStore),
+                Effect.tapError(err =>
+                  Effect.gen(function* () {
+                    const failedAt = DateTime.formatIso(yield* DateTime.now)
+                    const failedMs = yield* Clock.currentTimeMillis
+                    yield* eventStore
+                      .append({
+                        actor: 'host',
+                        correlationId,
+                        kind: EventKind.WorkflowStepFailed,
+                        occurredAt: failedAt,
+                        payload: {
+                          durationMs: failedMs - stepStartMs,
+                          error: String(err),
+                          runId: payload.runId,
+                          stepId: step.id,
+                          workflowId: def.id,
+                        },
+                        schemaV: 1,
+                        sessionId,
+                        storyRef: STORY_REF,
+                        tenantId,
+                      })
+                      .pipe(Effect.orDie)
+                  }),
+                ),
+                Effect.orDie,
+              ),
+              name: `${def.id}:${step.id}`,
+            })
+
+            const stepEndMs = yield* Clock.currentTimeMillis
+
+            yield* eventStore
+              .append({
+                actor: 'host',
+                correlationId,
+                kind: EventKind.WorkflowStepCompleted,
+                occurredAt: DateTime.formatIso(yield* DateTime.now),
+                payload: {
+                  durationMs: stepEndMs - stepStartMs,
+                  runId: payload.runId,
+                  stepId: step.id,
+                  workflowId: def.id,
+                },
+                schemaV: 1,
+                sessionId,
+                storyRef: STORY_REF,
+                tenantId,
+              })
+              .pipe(Effect.orDie)
+          }
+
+          const endMs = yield* Clock.currentTimeMillis
+          const completedRun: WorkflowRun = {
+            completedAt: DateTime.formatIso(yield* DateTime.now),
+            id: payload.runId,
+            startedAt: startNow,
+            status: 'completed' as const,
+            version: def.version,
+            workflowId: def.id,
+          }
+
+          yield* workflowStore.saveRun(completedRun).pipe(Effect.orDie)
+
+          yield* eventStore
+            .append({
+              actor: 'host',
+              correlationId,
+              kind: EventKind.WorkflowRunCompleted,
+              occurredAt: DateTime.formatIso(yield* DateTime.now),
+              payload: {
+                durationMs: endMs - startMs,
+                runId: payload.runId,
+                stepCount: sorted.length,
+                workflowId: def.id,
+              },
+              schemaV: 1,
+              sessionId,
+              storyRef: STORY_REF,
+              tenantId,
+            })
+            .pipe(Effect.orDie)
+
+          return completedRun
+        })
+
+      // Capture the layer's long-lived scope so registered workflow fibers outlive
+      // individual execute() calls. layerMemory does Effect.forkIn(entry.scope) —
+      // if the scope closes before execute() runs, fibers get interrupted immediately.
+      const layerScope = yield* Effect.scope
+
+      const ensureRegistered = (def: DomainWorkflow): Effect.Effect<CompiledWf> =>
+        Effect.gen(function* () {
+          const cached = wfCache.get(def.id)
+          if (cached) {
+            return cached
+          }
+          const wf = compileDefinition(def)
+          yield* engine.register(wf, makeHandler(def)).pipe(Effect.provideService(Scope.Scope, layerScope))
+          wfCache.set(def.id, wf)
+          return wf
+        })
+
+      // Pre-register all workflows known at boot time.
+      const allWorkflows = yield* workflowStore.listAll().pipe(Effect.orDie)
+      for (const def of allWorkflows) {
+        yield* ensureRegistered(def)
+      }
+
+      return WorkflowRunner.of({
+        run: (workflow, runId) =>
+          Effect.gen(function* () {
+            const correlationId = yield* CurrentCorrelationId
+            const wf = yield* ensureRegistered(workflow)
+            return yield* wf
+              .execute({ correlationId: correlationId as string, runId })
+              .pipe(Effect.provideService(WorkflowEngine, engine))
+          }),
+      })
+    }),
+  ),
+}
