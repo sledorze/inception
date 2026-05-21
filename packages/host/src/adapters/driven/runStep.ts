@@ -16,6 +16,7 @@ import { EventKind, WorkflowClueSurfacedPayload, WorkflowJudgementRenderedPayloa
 import type { CorrelationId } from '../../domain/ids.ts'
 import { makeSessionId } from '../../domain/ids.ts'
 import { CurrentTenantId } from '../../domain/tracing.ts'
+import { WorkflowJudge } from '../../domain/workflowJudge.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import type { SandboxError } from '../../ports/driven/SandboxExecutor.ts'
 import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
@@ -107,18 +108,26 @@ const runHybridStep = (step: WorkflowStep, ctx: RunStepCtx): Effect.Effect<void,
     }
   })
 
+// WorkflowJudge is a Context.Reference with a noop default, so R stays EventStore.
+// In fullLayer, AgentWorkflowJudge.layer overrides the default with a real LLM call.
 const runJudgementStep = (step: WorkflowStep, ctx: RunStepCtx): Effect.Effect<void, never, EventStore> =>
   Effect.gen(function* () {
     const store = yield* EventStore
+    const judge = yield* WorkflowJudge
     const tenantId = yield* CurrentTenantId
     const sessionId = makeSessionId(ctx.runId)
-    // TODO 17.exec.4b: fork runAgentLoop via workflowJudgeOverrideLayer once the
-    // composition root threads GeorgesToolkit + LlmProvider through EffectWorkflowRunner.
+
+    const verdict = yield* judge.run({
+      actor: step.judgeActor ?? 'claude',
+      correlationId: ctx.correlationId,
+      prompt: step.promptTemplate ?? '',
+    })
+
     const payload = {
       judgeActor: step.judgeActor ?? 'claude',
       runId: ctx.runId,
       stepId: step.id,
-      verdict: '[pending agent run]',
+      verdict,
       workflowId: ctx.workflowId,
     }
     yield* Schema.decodeUnknownEffect(WorkflowJudgementRenderedPayload)(payload).pipe(Effect.orDie)

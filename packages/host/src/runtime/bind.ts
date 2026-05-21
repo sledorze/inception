@@ -16,6 +16,7 @@ import { OpenAiCompatLlmProvider } from '../adapters/driven/OpenAiCompatLlmProvi
 import { OsProcessSandboxExecutor } from '../adapters/driven/OsProcessSandboxExecutor.ts'
 import { RecordReplayLlmProvider } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import type { RecordReplayMode } from '../adapters/driven/RecordReplayLlmProvider.ts'
+import { AgentWorkflowJudge } from '../adapters/driven/AgentWorkflowJudge.ts'
 import { GitContentStore } from '../adapters/driven/GitContentStore.ts'
 import { PolicyEnforcedEventStore } from '../adapters/driven/PolicyEnforcedEventStore.ts'
 import { SqliteEventStore } from '../adapters/driven/SqliteEventStore.ts'
@@ -194,11 +195,25 @@ const llmLayer = Layer.unwrap(
   }),
 )
 
+// AgentWorkflowJudge overrides the noop WorkflowJudge default for JUDGEMENT steps.
+// Requires LanguageModel + EventStore; LanguageModel is provided by llmLayer (same instance,
+// memoized by Effect's layer graph — no double-init).
+const workflowJudgeOverrideLayer = AgentWorkflowJudge.layer.pipe(
+  Layer.provide(llmLayer),
+  Layer.provide(eventStoreLayer),
+)
+
 // Full runtime layer: toolkit + LLM + User gateway + Auth + AdminQuery (used by main.ts)
 // ConfigProvider.layer is provided last so all sub-layers can read env config.
 // Layer.provideMerge(NodeServices) here satisfies FileSystem needs from eventStoreLayer
 // and exposes FileSystem so main.ts can use it in rt.runPromise.
-export const fullLayer = Layer.mergeAll(appLayer, llmLayer, CliUserGateway.layer(), authGatewayLayer).pipe(
+export const fullLayer = Layer.mergeAll(
+  appLayer,
+  llmLayer,
+  workflowJudgeOverrideLayer,
+  CliUserGateway.layer(),
+  authGatewayLayer,
+).pipe(
   Layer.provideMerge(NodeServices.layer),
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv())),
   Layer.provide(Logger.layer([Logger.consolePretty({ stderr: true })])),

@@ -12,6 +12,7 @@ import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkfl
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { EventKind, WorkflowStepStartedPayload } from '../../src/domain/events.ts'
 import type { Workflow } from '../../src/domain/workflow.ts'
+import { WorkflowJudge } from '../../src/domain/workflowJudge.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../../src/ports/driven/WorkflowStore.ts'
@@ -193,3 +194,19 @@ const makeEffectLayer = (): Layer.Layer<RunnerContext> => {
 
 runContract('InMemoryWorkflowRunner', makeInMemoryLayer)
 runContract('EffectWorkflowRunner', makeEffectLayer)
+
+// ─── WorkflowJudge default ────────────────────────────────────────────────────
+
+describe('WorkflowJudge default', () => {
+  it.effect('noop default returns placeholder verdict', () =>
+    Effect.gen(function* () {
+      const judge = yield* WorkflowJudge
+      const verdict = yield* judge.run({
+        actor: 'claude',
+        correlationId: 'test-correlation' as Parameters<typeof judge.run>[0]['correlationId'],
+        prompt: 'Review this.',
+      })
+      expect(verdict).toBe('[pending agent run]')
+    }),
+  )
+})
