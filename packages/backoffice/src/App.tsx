@@ -8,6 +8,7 @@ import { GovernanceSection } from './components/app/GovernanceSection.tsx'
 import { DevToolsSection } from './components/app/DevToolsSection.tsx'
 import { ConfigSection } from './components/app/ConfigSection.tsx'
 import { Workflows } from './components/app/Workflows.tsx'
+import { WorkflowRunDetail } from './components/app/WorkflowRunDetail.tsx'
 import { Dashboard } from './components/app/Dashboard.tsx'
 
 export function App() {
@@ -41,6 +42,7 @@ export function App() {
           <Route element={<DevToolsSection />} path="/devtools/:tool" />
           <Route element={<ConfigSection />} path="/config" />
           <Route element={<Workflows />} path="/workflows" />
+          <Route element={<WorkflowRunDetail />} path="/workflows/runs/:runId" />
           <Route element={<Navigate replace to="/observability" />} path="*" />
         </Routes>
       </AppShell>

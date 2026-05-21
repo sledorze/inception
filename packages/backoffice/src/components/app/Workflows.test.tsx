@@ -5,6 +5,7 @@ import { RegistryProvider } from '@effect/atom-react'
 import { TooltipProvider } from '@app/design-system/tooltip'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { WorkflowRunResult, WorkflowSummary } from '../../atoms.ts'
 import { triggerWorkflowAtom, workflowsAtom } from '../../atoms.ts'
@@ -16,15 +17,17 @@ const WORKFLOWS: readonly WorkflowSummary[] = [
 
 const renderWithValues = (initialValues: Iterable<readonly [unknown, unknown]>) =>
   render(
-    <RegistryProvider
-      initialValues={
-        initialValues as Iterable<readonly [import('effect/unstable/reactivity/Atom').Atom<unknown>, unknown]>
-      }
-    >
-      <TooltipProvider>
-        <Workflows />
-      </TooltipProvider>
-    </RegistryProvider>,
+    <MemoryRouter>
+      <RegistryProvider
+        initialValues={
+          initialValues as Iterable<readonly [import('effect/unstable/reactivity/Atom').Atom<unknown>, unknown]>
+        }
+      >
+        <TooltipProvider>
+          <Workflows />
+        </TooltipProvider>
+      </RegistryProvider>
+    </MemoryRouter>,
   )
 
 describe(Workflows, () => {
@@ -67,12 +70,14 @@ describe(Workflows, () => {
     expect((btn as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('shows runId after a successful trigger', () => {
+  it('shows a navigable link after a successful trigger', () => {
     renderWithValues([
       [workflowsAtom, AsyncResult.success(WORKFLOWS)],
       [triggerWorkflowAtom, AsyncResult.success<WorkflowRunResult, string>({ runId: 'run-abc-123' })],
     ])
-    expect(screen.getByText('run-abc-123')).toBeDefined()
+    const link = screen.getByTestId('last-run-link') as HTMLAnchorElement
+    expect(link.textContent).toBe('run-abc-123')
+    expect(link.getAttribute('href')).toBe('/workflows/runs/run-abc-123')
   })
 
   it('trigger button fires dispatch when clicked', async () => {

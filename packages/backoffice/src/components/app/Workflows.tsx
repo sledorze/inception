@@ -1,4 +1,5 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from '@effect/atom-react'
+import { Link } from 'react-router'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
 import type { WorkflowSummary } from '../../atoms.ts'
@@ -61,7 +62,14 @@ export function Workflows() {
       </div>
       {lastRunId !== null && (
         <p className="text-sm text-muted-foreground">
-          Run started: <code className="font-mono text-xs">{lastRunId}</code>
+          Run started:{' '}
+          <Link
+            className="font-mono text-xs text-ring hover:underline"
+            data-testid="last-run-link"
+            to={`/workflows/runs/${lastRunId}`}
+          >
+            {lastRunId}
+          </Link>
         </p>
       )}
       {triggerError !== null && <p className="text-sm text-destructive">{triggerError}</p>}
