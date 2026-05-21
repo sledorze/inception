@@ -5,6 +5,16 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 
 ---
 
+## P85 — `Sessions.test.tsx` and `WorkBoard.test.tsx` mock atoms via `vi.mock` — should use `RegistryProvider`
+
+**Severity:** annoys
+**Symptom:** Both test files used `vi.mock('@effect/atom-react', ...)` and `vi.mock('../../atoms.ts', ...)` to replace the whole atom library with plain React state, losing `AsyncResult` typing guarantees and bypassing Effect atom machinery.
+**Candidate fix:** Migrate to `RegistryProvider` + `initialValues` pattern from `Workflows.test.tsx`; seed atoms with real `AsyncResult` values; keep rendering-boundary mocks (`VirtualList`, `Patterns.tsx`, `SessionDetail.tsx`).
+
+FIXED 2026-05-21 in hunt commit — test: `packages/backoffice/src/components/app/Sessions.test.tsx` + `packages/backoffice/src/components/app/WorkBoard.test.tsx` (9 tests, all pass without `vi.mock('@effect/atom-react')` or `vi.mock('../../atoms.ts')`).
+
+---
+
 ## P82 — Pre-push hooks pass on untracked files that CI cannot see
 
 **Severity:** slows (CI fails on a green pre-push; root cause is invisible until the run completes)
