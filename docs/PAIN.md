@@ -9,6 +9,22 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
+## P81 — `check-file-structure.ts` has inline logic and no test
+
+**Severity:** annoys (script logic is untestable in isolation; a regression in the component-per-file rule can land silently)
+
+**Symptom:** `packages/host/src/checks/check-file-structure.ts` embeds all validation logic inline — unlike `check-pain-archive-format.ts` (→ `PainArchiveChecker.ts` + `checkPainArchiveFormat.unit.test.ts`) and `check-test-conventions.ts` (→ `TestConventionChecker.ts` + `TestConventionChecker.unit.test.ts`), which both follow the pure-checker-module pattern. No unit or integration test exists for the file-structure rules (single-component-per-file enforcement, `components/ui/` prohibition). The `host-package.md` operating constraint requires every `bin/`-style entry-point to have a corresponding integration test.
+
+**Candidate fix:**
+
+1. Extract the validation logic from `check-file-structure.ts` into a pure `FileStructureChecker.ts` module (same pattern as `PainArchiveChecker.ts`).
+2. Write `packages/host/tests/unit/FileStructureChecker.unit.test.ts` covering: single-component file passes; multi-component file flagged; `components/ui/` import flagged.
+3. Rewrite `check-file-structure.ts` to be the thin Effect CLI runner (matching `check-test-conventions.ts`).
+
+**Acceptance test:** `FileStructureChecker.unit.test.ts` asserting the three cases above pass.
+
+---
+
 ## P77 — No back-office "Data" section: handles, content store, and memory are invisible
 
 **Severity:** annoys (users must ask Georges to inspect available data; operators can't verify what's registered)
