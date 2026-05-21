@@ -207,6 +207,26 @@ Candidates:
 Stopped because: 3 candidates surfaced and landed.
 -->
 
+<!-- Hunt log 2026-05-21 (second pass)
+Triggers that fired: explicit /hunt invocation + 4 open PAIN items (≥3 threshold)
+Hunt start time: 09:30
+
+Candidates:
+  1. Target: .claude/rules/frontend.md — no mention of how to make api/ types accessible to
+     components; dep-cruiser caught TurnItem→api/chat.ts this session but the atoms.ts re-export
+     fix had to be derived; without docs the next agent repeats the violation
+     | Heuristic: #5 pattern absence | Output channel: .claude/rules/frontend.md (new section added)
+  2. Target: P82 filed but no hook exists — untracked .ts/.tsx files are visible to local typecheck
+     but invisible to CI; same-session friction ×2 (P80 committed separately, CI failure from ghost
+     MarkdownContent.tsx import); mechanizable as a pre-push git-status check
+     | Heuristic: #1 detection-stage drift | Output channel: lefthook.yml (ghost-ts-check step added)
+  3. Target: project_phase_status.md memory — says "P77/P78/P79 open" but P79 fixed + P81/P82 added;
+     stale state causes wrong orientation in future sessions
+     | Heuristic: #6 stale doc | Output channel: memory/project_phase_status.md (updated)
+
+Stopped because: 3 candidates surfaced and landed.
+-->
+
 <!-- Hunt log 2026-05-21
 Triggers that fired: explicit /hunt invocation
 Hunt start time: 08:35
