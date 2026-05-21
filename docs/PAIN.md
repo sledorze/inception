@@ -35,6 +35,18 @@ Option 3 is the correct long-term design (aligns with EventStore, removes the fi
 
 ---
 
+## P88 — Claude cannot close PAIN items via the MCP tooling it is building
+
+**Severity:** slows (ironic structural gap: Claude builds the `closePainItem` application service and the `find-pain-archive` MCP tool, but Claude Code's MCP client has no binding to the running Host instance, so Claude must still manually edit `PAIN.md` + `PAIN-archive.md` with Read/Edit tools — the very file-based workflow P87 is retiring)
+
+**Symptom:** Closing a PAIN item requires: (1) Read `PAIN.md`, (2) manually move the block, (3) Read `PAIN-archive.md`, (4) manually append the closure line. Each step is a direct-file manipulation with no idempotency, no event, no test path cited automatically. The workflow that should exist is: call `closePainItem(id, closureType, testPath, commitRef)` → event appended → item removed from `PAIN.md` automatically. That workflow exists in the plan (`rosy-prancing-graham.md`) but Claude Code is not wired to the Host's MCP server.
+
+**Candidate fix:** Phase 3 of the P87 plan — once `migrate-pain-archive.ts` runs and the `find-pain-archive` MCP tool is live, add a matching `close-pain-item` MCP tool to `StdioMcpObservabilityAdapter`. Configure Claude Code's `mcpServers` in `.claude/settings.json` (or `settings.local.json`) to attach to the running Host stdio MCP server. Then `closePainItem` becomes a single Claude Code tool call, no file edits.
+
+**Acceptance test:** `packages/host/tests/integration/StdioMcpObservabilityAdapter.integration.test.ts` — call `close-pain-item` via in-process MCP client → `PainItemArchived` event present in EventStore → `PAIN.md` no longer contains the item (queried via `AdminQuery.pain()`).
+
+---
+
 ## P83 — Backoffice and app components are largely untested
 
 **Severity:** annoys (regressions in UI components land silently; only 3/22 backoffice and 3/12 app components have unit tests)
