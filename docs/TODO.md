@@ -569,7 +569,7 @@ signals are gameable proxies (L2 substring-grep, L3 file-count) with advisory-on
 
 Design spec: `docs/META-LOOPS-AUDIT.md` Part 3.
 
-- [todo] **17.0** **Domain + ports + InMemory adapter + WorkflowValidator + acceptance test**: `Workflow`, `WorkflowVersion`, `WorkflowStep` (typed `AUTO|HYBRID|JUDGEMENT`), `TriggerSpec`, `WorkflowRun`, `FitnessVector` domain objects; `WorkflowStore` port + `InMemoryWorkflowStore`; `WorkflowValidator` (schema + cycle-detection + bounded-cost check); acceptance test `workflowDomain.integration.test.ts`.
+- [done] **17.0** **Domain + ports + InMemory adapter + WorkflowValidator + acceptance test**: `Workflow`, `WorkflowVersion`, `WorkflowStep` (typed `AUTO|HYBRID|JUDGEMENT`), `TriggerSpec`, `WorkflowRun`, `FitnessVector` domain objects; `WorkflowStore` port + `InMemoryWorkflowStore`; `WorkflowValidator` (schema + cycle-detection + bounded-cost check); acceptance test `workflowDomain.integration.test.ts`.
 
 - [todo] **17.1** **Effect-native runner + EventStore integration + observability**: `WorkflowRunner` port + Effect Activity/Saga adapter; `TriggerBus` subscribing to `EventStore`; every step outcome emits a trace event visible in `ObservabilityGateway`.
 
