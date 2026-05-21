@@ -5,6 +5,26 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 
 ---
 
+## P86 — `validateWorkflow` does not detect shell-syntax commands in AUTO steps
+
+**Severity:** slows
+**Symptom:** `validateWorkflow` validated structure but not whether AUTO step `command` values were valid Node.js; `OsProcessSandboxExecutor` would fail at execution time with SyntaxError for shell commands.
+**Candidate fix filed:** add shell-syntax heuristic to `validateWorkflow`. Superseded by P84 fix (option b) — shell passthrough means shell commands are now valid AUTO step commands; no validator check needed.
+
+FIXED 2026-05-21 in commit after P84 — moot: OsProcessSandboxExecutor now routes non-JS commands via `bash -c` so shell syntax is valid. Test: `packages/host/tests/protocol/SandboxExecutor.spec.ts` — "shell passthrough: plain shell commands run via bash (P84)" and "shell passthrough: non-zero exit propagates (P84)".
+
+---
+
+## P84 — L1 workflow AUTO steps use shell-command syntax but `OsProcessSandboxExecutor` executes Node.js
+
+**Severity:** slows
+**Symptom:** `l1FrictionFixWorkflow.ts` AUTO steps (`pnpm run check-pain-archive-format`, `scripts/loop-health.sh --l1-open-count`) wrote to a `.js` temp file and ran via `node`, causing SyntaxError on shell commands. `InMemorySandboxExecutor` masked the issue in all tests.
+**Candidate fix:** Option (b) chosen — shell passthrough in `OsProcessSandboxExecutor`: detect JS scripts by first token (`const|let|var|function|class|import|export|require|module.|process.|console.`); run everything else via `bash -c`.
+
+FIXED 2026-05-21 in next commit after hunt — test: `packages/host/tests/protocol/SandboxExecutor.spec.ts` — "shell passthrough: plain shell commands run via bash (P84)" exits 0; "shell passthrough: non-zero exit propagates (P84)" exits 3. Protocol test file: `packages/host/tests/protocol/SandboxExecutor.spec.ts`.
+
+---
+
 ## P85 — `Sessions.test.tsx` and `WorkBoard.test.tsx` mock atoms via `vi.mock` — should use `RegistryProvider`
 
 **Severity:** annoys
