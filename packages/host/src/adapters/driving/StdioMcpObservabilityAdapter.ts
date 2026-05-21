@@ -1,9 +1,10 @@
-import { DateTime, Effect, Layer, Schema } from 'effect'
+import { DateTime, Effect, FileSystem, Layer, Schema } from 'effect'
 import { McpServer, Tool, Toolkit } from 'effect/unstable/ai'
 import * as NodeStdio from '@effect/platform-node/NodeStdio'
 import { EventKind } from '../../domain/events.ts'
 import { bootstrapSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
+import { ContentStore } from '../../ports/driven/ContentStore.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import { AdminQuery } from '../../ports/driving/AdminQuery.ts'
 import { ObservabilityGateway } from '../../ports/driving/ObservabilityGateway.ts'
@@ -92,6 +93,24 @@ const FindTodoActivityTool = Tool.make('find-todo-activity', {
   success: Schema.Array(Schema.Unknown),
 })
 
+const ClosePainItemTool = Tool.make('close-pain-item', {
+  description:
+    'Archive a PAIN item as a typed PainItemArchived event. ' +
+    'Body is stored in ContentStore (CAS); the event is content-hash idempotent (safe to re-run). ' +
+    'For "fixed" closures, testPath must be a repo-relative path to the acceptance test and must exist on disk.',
+  failure: Schema.Struct({ message: Schema.String }),
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    body: Schema.String,
+    closureType: Schema.Literals(['fixed', 'vocabulary-alignment', 'closed-not-a-bug', 'superseded-by']),
+    commitRef: Schema.String,
+    painId: Schema.String,
+    severity: Schema.Literals(['P0', 'P1', 'P2', 'P3']),
+    testPath: Schema.optional(Schema.String),
+  }),
+  success: Schema.Struct({ message: Schema.String }),
+})
+
 const ObservabilityToolkit = Toolkit.make(
   ListEventsTool,
   ReplayTool,
@@ -99,6 +118,7 @@ const ObservabilityToolkit = Toolkit.make(
   CompleteTodoItemTool,
   StartTodoItemTool,
   FindTodoActivityTool,
+  ClosePainItemTool,
 )
 
 const ObservabilityToolkitLive = ObservabilityToolkit.toLayer(
@@ -106,7 +126,46 @@ const ObservabilityToolkitLive = ObservabilityToolkit.toLayer(
     const gw = yield* ObservabilityGateway
     const adminQuery = yield* AdminQuery
     const eventStoreService = yield* EventStore
+    const fs = yield* FileSystem.FileSystem
+    const contentStore = yield* ContentStore
+    const repoRoot = process.cwd()
     return ObservabilityToolkit.of({
+      'close-pain-item': Effect.fn('ObservabilityToolkit.closePainItem')(function* (args) {
+        if (args.closureType === 'fixed') {
+          if (args.testPath === undefined || args.testPath === '') {
+            return yield* Effect.fail({ message: "closureType 'fixed' requires testPath" })
+          }
+          const absPath = args.testPath.startsWith('/') ? args.testPath : `${repoRoot}/${args.testPath}`
+          const pathExists = yield* fs.exists(absPath).pipe(Effect.orDie)
+          if (!pathExists) {
+            return yield* Effect.fail({ message: `testPath does not exist on disk: ${args.testPath}` })
+          }
+        }
+        const bodyRef = yield* contentStore.put(new TextEncoder().encode(args.body)).pipe(Effect.orDie)
+        const correlationId = yield* CurrentCorrelationId
+        const tenantId = yield* CurrentTenantId
+        yield* eventStoreService
+          .append({
+            actor: 'claude',
+            correlationId,
+            kind: EventKind.PainItemArchived,
+            occurredAt: DateTime.formatIso(yield* DateTime.now),
+            payload: {
+              bodyRef,
+              closureType: args.closureType,
+              commitRef: args.commitRef,
+              painId: args.painId,
+              severity: args.severity,
+              testPath: args.testPath ?? null,
+            },
+            schemaV: 1,
+            sessionId: bootstrapSessionId,
+            storyRef: 'PAIN',
+            tenantId,
+          })
+          .pipe(Effect.orDie)
+        return { message: `PainItemArchived: ${args.painId} (${args.closureType}) — bodyRef: ${bodyRef}` }
+      }),
       'complete-todo-item': Effect.fn('ObservabilityToolkit.completeTodoItem')(function* (args) {
         const correlationId = yield* CurrentCorrelationId
         const tenantId = yield* CurrentTenantId

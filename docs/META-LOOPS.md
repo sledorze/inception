@@ -33,6 +33,8 @@ Friction encountered
   → docs/PAIN-archive.md  archive it (same commit as the fix)
 ```
 
+**Alfred's L1 workflow** (`domain/l1FrictionFixWorkflow.ts`) encodes this flow as a typed `Workflow` with `AUTO` (lint/typecheck/test gates), `HYBRID` (clue surfacing), and `JUDGEMENT` (synthesis) steps. The `WorkflowRunner` port (§13 "Workflow execution primitives") executes it durably; the `JUDGEMENT` step drives the living executive report in the back-office dashboard. Alfred triggers this workflow at his `POST /api/admin/idle` cycle boundary.
+
 **Measured by.** `pnpm loop:health` — L1 block: PAIN open count, archive rate.
 
 **Judgement questions** (after seeing the numbers):

@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "tsx watch src/main.ts",
+    "mcp": "tsx bin/observe.ts",
     "observe-cli": "tsx bin/observe.ts",
     "review-cli": "tsx bin/review.ts",
     "start": "node --import tsx src/main.ts",

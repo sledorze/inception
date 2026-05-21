@@ -40,9 +40,16 @@ echo "Installing managed MCP configuration..."
 
 sudo mkdir -p /etc/claude-code
 
-sudo tee /etc/claude-code/managed-mcp.json > /dev/null << 'EOF'
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+sudo tee /etc/claude-code/managed-mcp.json > /dev/null << EOF
 {
   "mcpServers": {
+    "inception": {
+      "type": "stdio",
+      "command": "${REPO_ROOT}/node_modules/.bin/tsx",
+      "args": ["${REPO_ROOT}/packages/host/bin/observe.ts"]
+    },
     "serena": {
       "type": "stdio",
       "command": "serena",

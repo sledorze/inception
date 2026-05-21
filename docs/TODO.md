@@ -601,13 +601,13 @@ UI-trigger + real per-type step execution (AUTO→SandboxExecutor, HYBRID→clue
 
 - [done] **17.exec.11** Admin workflow E2E: `e2e/workflow-trigger.spec.ts` (5 tests). `e2e/helpers/admin.ts:loginAsAdmin` extracted. Covers: RBAC guard, list, 404 on unknown, trigger returns `{runId}`, `WorkflowRunRequested` emitted synchronously. Note: workflow completion not asserted — AUTO step shell/Node mismatch (P84); integration test covers completion.
 
-- [todo] **17.exec.4b** Thread `GeorgesToolkit` + `LlmProvider` into `workflowRunnerLayer` so JUDGEMENT step can call `runAgentLoop` via a `workflowJudgeOverrideLayer` (toolkit restricted to `read-traces`). Prerequisite: resolve P84 (AUTO step shell/Node mismatch) so the workflow can complete.
+- [done] **17.exec.4b** Wire `AgentWorkflowJudge` as `workflowJudgeOverrideLayer` in `fullLayer`: `Context.Reference` noop default keeps `appLayer`/tests LLM-free; adapter captures `LanguageModel` + `EventStore` at layer-build time so `run()` has `R=never`; pre-loads `WorkflowClueSurfaced` evidence per `correlationId` and calls `generateText` once (no tool loop).
 
-- [todo] **17.exec.6b** Upgrade from `WorkflowEngine.layerMemory` to `ClusterWorkflowEngine.layer` + `SqlMessageStorage.layer` + `Sharding.layer` + single-node fakes for durable cross-restart replay. Separate `data/workflows.db` SQLite file.
+- [done] **17.exec.6b** Upgrade `WorkflowEngine.layerMemory` → `ClusterWorkflowEngine.layer` + `SingleRunner.layer({ runnerStorage: 'memory' })` + `SqliteClientLib.layer` (`data/workflows.db`). Directory created via `Layer.unwrap` + `FileSystem.makeDirectory` before SQLite opens.
 
-- [todo] **17.exec.12** Acceptance test: `tests/integration/workflowRunDurable.integration.test.ts` — full POST → durable run → replay-dedup assertion (rebuild layer, assert no duplicate step events).
+- [done] **17.exec.12** Acceptance test: `tests/integration/workflowRunDurable.integration.test.ts` — ClusterWorkflowEngine + SqliteEventStore layer rebuilt twice (same temp SQLite files = process restart), same runId re-run, asserts WorkflowStepCompleted appears exactly once per step. Also fixed EffectWorkflowRunner: makeHandler pipes Effect.provideService(WorkflowEngine, engine) so Activity.make finds WorkflowEngine in the Sharding entity fiber.
 
-- [todo] **17.exec.13** Document Effect-Workflow adoption + "unstable" port-firewall strategy in `docs/SPEC.md §13` + `docs/META-LOOPS.md`.
+- [done] **17.exec.13** Document Effect-Workflow adoption + "unstable" port-firewall strategy in `docs/SPEC.md §13` + `docs/META-LOOPS.md`.
 
 ### Phase 17 cont.
 

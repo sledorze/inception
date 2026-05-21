@@ -181,7 +181,7 @@ export const EffectWorkflowRunner = {
             .pipe(Effect.orDie)
 
           return completedRun
-        })
+        }).pipe(Effect.provideService(WorkflowEngine, engine))
 
       // Capture the layer's long-lived scope so registered workflow fibers outlive
       // individual execute() calls. layerMemory does Effect.forkIn(entry.scope) —
