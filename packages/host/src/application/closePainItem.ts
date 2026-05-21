@@ -1,7 +1,8 @@
 /**
- * Application service: archive a PAIN item as a typed event (P87).
+ * Application service: archive a PAIN item as a typed event (S18).
  *
- * Replaces the file-based docs/PAIN-archive.md workflow with an event-sourced one.
+ * Emits PainItemArchived to EventStore and removes the item from docs/PAIN.md
+ * (which is maintained as a file view of open items).
  * On 'fixed' closures, the cited testPath must exist on disk at the time of closure.
  * The full body is stored in ContentStore (CAS) and the bodyRef hash goes in the event.
  */
@@ -10,6 +11,7 @@ import type { PainItemArchivedPayload } from '../domain/events.ts'
 import { EventKind } from '../domain/events.ts'
 import { bootstrapSessionId } from '../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../domain/tracing.ts'
+import { removePainBlock } from '../domain/workItemHelpers.ts'
 import { ContentStore } from '../ports/driven/ContentStore.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 
@@ -71,4 +73,13 @@ export const closePainItem = Effect.fn('Application.closePainItem')(function* (i
       tenantId,
     })
     .pipe(Effect.orDie)
+
+  // Remove the item block from PAIN.md (file is maintained as a view of open items).
+  const fs = yield* FileSystem.FileSystem
+  const painMdPath = `${input.repoRoot}/docs/PAIN.md`
+  const content = yield* fs.readFileString(painMdPath).pipe(Effect.orDie)
+  const updated = removePainBlock(content, input.painId)
+  if (updated !== content) {
+    yield* fs.writeFileString(painMdPath, updated).pipe(Effect.orDie)
+  }
 })

@@ -19,6 +19,7 @@ import { GitContentStore } from '../src/adapters/driven/GitContentStore.ts'
 import { SqliteEventStore } from '../src/adapters/driven/SqliteEventStore.ts'
 import { EventStoreAdminQuery } from '../src/adapters/driving/EventStoreAdminQuery.ts'
 import { EventStoreObservabilityGateway } from '../src/adapters/driving/EventStoreObservabilityGateway.ts'
+import { EventStoreWorkItemGateway } from '../src/adapters/driving/EventStoreWorkItemGateway.ts'
 import { StdioMcpObservabilityAdapter } from '../src/adapters/driving/StdioMcpObservabilityAdapter.ts'
 
 const __dir = import.meta.dirname
@@ -35,7 +36,10 @@ const adminQueryLayer = EventStoreAdminQuery.layer({
 const contentStoreLayer = GitContentStore.layer(REPO_ROOT)
 const fsLayer = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)
 
+const workItemGatewayLayer = EventStoreWorkItemGateway.layer(REPO_ROOT)
+
 const mainLayer = StdioMcpObservabilityAdapter.layer.pipe(
+  Layer.provide(workItemGatewayLayer),
   Layer.provide(observabilityGatewayLayer),
   Layer.provide(adminQueryLayer),
   Layer.provide(contentStoreLayer),

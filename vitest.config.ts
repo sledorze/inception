@@ -36,6 +36,9 @@ export default defineConfig({
         statements: 73,
       },
     },
+    // ClusterWorkflowEngine (SingleRunner sharding) creates daemon fibers that survive scope
+    // finalization and never terminate naturally — force exit so CI and pre-commit don't hang.
+    forceExit: true,
     include: [
       'packages/host/src/**/*.test.ts',
       'packages/host/tests/**/*.spec.ts',

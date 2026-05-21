@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": ".claude/hooks/oxlint-autofix.sh",
+            "command": "/workspaces/inception/.claude/hooks/oxlint-autofix.sh",
             "type": "command"
           }
         ],
@@ -13,7 +13,7 @@
       {
         "hooks": [
           {
-            "command": ".claude/hooks/oxlint-check.sh",
+            "command": "/workspaces/inception/.claude/hooks/oxlint-check.sh",
             "type": "command"
           }
         ],
@@ -22,7 +22,7 @@
       {
         "hooks": [
           {
-            "command": ".claude/hooks/check-pain-closure.sh",
+            "command": "/workspaces/inception/.claude/hooks/check-pain-closure.sh",
             "type": "command"
           }
         ],
@@ -31,7 +31,7 @@
       {
         "hooks": [
           {
-            "command": ".claude/hooks/tsgo-effect-check.sh",
+            "command": "/workspaces/inception/.claude/hooks/tsgo-effect-check.sh",
             "type": "command"
           }
         ],
@@ -42,7 +42,7 @@
       {
         "hooks": [
           {
-            "command": ".claude/hooks/block-no-verify.sh",
+            "command": "/workspaces/inception/.claude/hooks/block-no-verify.sh",
             "type": "command"
           }
         ],
@@ -51,7 +51,7 @@
       {
         "hooks": [
           {
-            "command": ".claude/hooks/block-oxlint-disable.sh",
+            "command": "/workspaces/inception/.claude/hooks/block-oxlint-disable.sh",
             "type": "command"
           }
         ],
@@ -60,7 +60,7 @@
       {
         "hooks": [
           {
-            "command": ".claude/hooks/redirect-effect-source.sh",
+            "command": "/workspaces/inception/.claude/hooks/redirect-effect-source.sh",
             "type": "command"
           }
         ],
@@ -71,7 +71,7 @@
       {
         "hooks": [
           {
-            "command": ".claude/hooks/session-context.sh",
+            "command": "/workspaces/inception/.claude/hooks/session-context.sh",
             "type": "command"
           }
         ]

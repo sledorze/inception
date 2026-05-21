@@ -1,5 +1,6 @@
 import { Config, ConfigProvider, Effect, FileSystem, Layer, Logger, Schema } from 'effect'
 import { ClusterWorkflowEngine, SingleRunner } from 'effect/unstable/cluster'
+import { layerMemory as workflowEngineLayerMemory } from 'effect/unstable/workflow/WorkflowEngine'
 import * as SqliteClientLib from '@effect/sql-sqlite-node/SqliteClient'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { SessionError } from '../application/session.ts'
@@ -23,6 +24,7 @@ import { PolicyEnforcedEventStore } from '../adapters/driven/PolicyEnforcedEvent
 import { SqliteEventStore } from '../adapters/driven/SqliteEventStore.ts'
 import { CliUserGateway } from '../adapters/driving/CliUserGateway.ts'
 import { EventStoreAdminQuery } from '../adapters/driving/EventStoreAdminQuery.ts'
+import { EventStoreWorkItemGateway } from '../adapters/driving/EventStoreWorkItemGateway.ts'
 import { GeorgesToolkit, GeorgesToolkitLive } from '../adapters/driving/GeorgesToolkit.ts'
 import type { CredentialEntry } from '../adapters/driving/ScryptAuthGateway.ts'
 import { ScryptAuthGateway } from '../adapters/driving/ScryptAuthGateway.ts'
@@ -147,6 +149,11 @@ const adminQueryLayer = EventStoreAdminQuery.layer({
   todoMd: TODO_MD_PATH,
 }).pipe(Layer.provide(eventStoreLayer), Layer.provide(contentStoreLayer))
 
+const workItemGatewayLayer = EventStoreWorkItemGateway.layer(WORKSPACE_ROOT).pipe(
+  Layer.provide(eventStoreLayer),
+  Layer.provide(contentStoreLayer),
+)
+
 const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH)
 
 // OsProcessSandboxExecutor: top-level sandbox for workflow AUTO steps.
@@ -178,6 +185,15 @@ const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
   Layer.provide(workflowEngineLayer),
 )
 
+// WorkflowEngine.layerMemory for integration tests: no sharding daemon fibers that resist
+// scope closure. Uses the same WorkflowRunner port — only the engine backing changes.
+const workflowRunnerTestLayer = EffectWorkflowRunner.layer.pipe(
+  Layer.provide(workflowStoreLayer),
+  Layer.provide(eventStoreLayer),
+  Layer.provide(sandboxLayer),
+  Layer.provide(workflowEngineLayerMemory),
+)
+
 export const appLayer = Layer.mergeAll(
   toolkitLayer,
   eventStoreLayer,
@@ -185,10 +201,27 @@ export const appLayer = Layer.mergeAll(
   dataHandlesLayer,
   capabilityRegistryLayer,
   adminQueryLayer,
+  workItemGatewayLayer,
   settingsLayer,
   sandboxLayer,
   workflowStoreLayer,
   workflowRunnerLayer,
+).pipe(Layer.provide(NodeServices.layer))
+
+// Same as appLayer but WorkflowRunner uses WorkflowEngine.layerMemory instead of
+// ClusterWorkflowEngine — safe for @effect/vitest layer() teardown (no daemon fibers).
+export const testAppLayer = Layer.mergeAll(
+  toolkitLayer,
+  eventStoreLayer,
+  toolRegistryLayer,
+  dataHandlesLayer,
+  capabilityRegistryLayer,
+  adminQueryLayer,
+  workItemGatewayLayer,
+  settingsLayer,
+  sandboxLayer,
+  workflowStoreLayer,
+  workflowRunnerTestLayer,
 ).pipe(Layer.provide(NodeServices.layer))
 
 // LLM_MODE=record|replay|fake → RecordReplayLlmProvider; otherwise → OpenAiCompatLlmProvider (default).

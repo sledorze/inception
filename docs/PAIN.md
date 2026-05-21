@@ -9,44 +9,6 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
-## P87 — `docs/PAIN-archive.md` is 1138 lines / 78 KB and growing — loads into every session context
-
-**Severity:** slows (the archive is read in full by the `check-pain-archive-format` checker and loads as file context whenever Claude reads the docs directory; at 85+ archived items it already dominates the token cost of any session that touches PAIN items)
-
-**Symptom:** Every archived PAIN item is pasted verbatim with full symptom, candidate fix, and multi-line code blocks. The archive has grown to 85+ items. The `AdminQuery.pain()` route and the `check-pain-archive-format` script both read the whole file. When a session scans `docs/PAIN.md` → `docs/PAIN-archive.md` for context, it loads ~78 KB of historical friction text that is irrelevant to the current work 99% of the time.
-
-**Candidate fixes (not mutually exclusive):**
-
-1. **Compress archive entries on write.** Replace verbatim item copy with a structured one-liner:
-
-   ```
-   P84 | 2026-05-21 | slows | OsProcessSandboxExecutor shell passthrough | fix(P84/P86): a6e9a142 | test: SandboxExecutor.spec.ts
-   ```
-
-   A `compactPainArchiveEntry(item)` domain function writes only: `P-number | date | severity | slug | commit | test-path`. Existing verbatim entries stay as-is (backward-compatible read path). `check-pain-archive-format.ts` already parses entries — add a "compact" format variant.
-
-2. **Year-rotate the archive.** When the archive exceeds 500 lines, move entries older than 90 days into `docs/PAIN-archive-YYYY.md` and keep only recent items in the active file. Session hooks and admin query read only the active archive; old archives are available for audit but not loaded on every session.
-
-3. **Move archive into EventStore.** Treat each archived item as a `PainItemArchived` event (actor: `host`, kind: `PainItemArchived`, payload: `{ id, slug, fixCommit, testPath, archivedAt }`). The `AdminQuery.pain()` route aggregates from the event store. `docs/PAIN-archive.md` becomes a human-readable snapshot generated from the store — not the source of truth. Aligns with the event-sourced design (§9).
-
-Option 3 is the correct long-term design (aligns with EventStore, removes the file as source of truth). Option 1 is an immediate mitigation that can land in a single commit. Option 2 is a middle ground.
-
-**Acceptance test:** After the fix, `wc -c docs/PAIN-archive.md` (or the active archive) returns < 20 KB; `check-pain-archive-format` still validates the compact format correctly.
-
----
-
-## P88 — Claude cannot close PAIN items via the MCP tooling it is building
-
-**Severity:** slows (ironic structural gap: Claude builds the `closePainItem` application service and the `find-pain-archive` MCP tool, but Claude Code's MCP client has no binding to the running Host instance, so Claude must still manually edit `PAIN.md` + `PAIN-archive.md` with Read/Edit tools — the very file-based workflow P87 is retiring)
-
-**Symptom:** Closing a PAIN item requires: (1) Read `PAIN.md`, (2) manually move the block, (3) Read `PAIN-archive.md`, (4) manually append the closure line. Each step is a direct-file manipulation with no idempotency, no event, no test path cited automatically. The workflow that should exist is: call `closePainItem(id, closureType, testPath, commitRef)` → event appended → item removed from `PAIN.md` automatically. That workflow exists in the plan (`rosy-prancing-graham.md`) but Claude Code is not wired to the Host's MCP server.
-
-**Candidate fix:** Phase 3 of the P87 plan — once `migrate-pain-archive.ts` runs and the `find-pain-archive` MCP tool is live, add a matching `close-pain-item` MCP tool to `StdioMcpObservabilityAdapter`. Configure Claude Code's `mcpServers` in `.claude/settings.json` (or `settings.local.json`) to attach to the running Host stdio MCP server. Then `closePainItem` becomes a single Claude Code tool call, no file edits.
-
-**Acceptance test:** `packages/host/tests/integration/StdioMcpObservabilityAdapter.integration.test.ts` — call `close-pain-item` via in-process MCP client → `PainItemArchived` event present in EventStore → `PAIN.md` no longer contains the item (queried via `AdminQuery.pain()`).
-
----
-
 ## P83 — Backoffice and app components are largely untested
 
 **Severity:** annoys (regressions in UI components land silently; only 3/22 backoffice and 3/12 app components have unit tests)
