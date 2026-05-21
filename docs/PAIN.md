@@ -56,6 +56,44 @@ port APIs without touching raw data bytes.
 
 ---
 
+## P78 — `loop-health.sh` reports health via gameable proxies and is not wired into any gate
+
+**Severity:** slows (every loop signal is advisory; Pseudo-AUTO failures give false confidence)
+
+**Symptom:** Three measurement failures in `scripts/loop-health.sh`, all confirmed by `docs/META-LOOPS-AUDIT.md` Part 2:
+
+| Loop | Current metric                                                                          | Gameable?                                      | Root cause                                             |
+| ---- | --------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------ |
+| L2   | `git log --grep="hunt"` substring match                                                 | Yes — any commit with "hunt" in message passes | Wrong granularity: "hunt ran" ≠ "hunt produced output" |
+| L3   | `count(*.spec.ts) / count(SPEC-nav rows)` = 40/40 = "100%"                              | Yes — `touch` any `.spec.ts` file              | File presence ≠ assertion content                      |
+| All  | `warn` exits 0; script not in `.github/workflows/`, `lefthook.yml`, or `.claude/hooks/` | —                                              | Universal C6 budget failure                            |
+
+**Candidate fix:**
+
+- L2: Structured hunt-log record (JSON frontmatter in hunt commits) + output-channel quality ratio (hooks+patterns vs PAIN-only). `pending` flag in script acknowledges this.
+- L3: Replace file-count with Stryker mutation score on `packages/host/tests/laws/` (nightly run already exists; needs to feed `loop-health.sh`).
+- C6: Wire `loop-health.sh` into `lefthook.yml` pre-push with per-step policy — AUTO steps fail; HYBRID/JUDGEMENT steps warn only.
+- Long-term: Workflow primitive (Phase 17 in `docs/TODO.md`) supersedes `loop-health.sh` entirely; the primitive has built-in fitness measurement and governance.
+
+**Acceptance test:** A vitest test (or inline bash) that: (a) stubs a fake hunt commit with "hunt" in message but no hook/pattern/PAIN output → asserts `loop-health.sh` L2 block emits a signal; (b) stubs a `tests/laws/` directory with 40 empty files → asserts L3 block emits a signal. Requires the structured hunt-log + mutation-score prerequisites.
+
+---
+
+## P79 — PAIN-archive closure format is undocumented and unverified by any hook
+
+**Severity:** annoys (CLAUDE.md tripwire "PAIN item closed without acceptance test cited → revert" is documented but never enforced)
+
+**Symptom:** Confirmed by `docs/META-LOOPS-AUDIT.md` Part 2 C9 (L1): 4 closure lines in `docs/PAIN-archive.md` violated the accepted format. All 4 were manually corrected in the same commit as this audit, but the enforcement gap remains: no script or hook verifies that every `FIXED ... — test: ...` line cites an actual test path.
+
+**Candidate fix:**
+
+- `scripts/check-pain-archive-format.sh` (or `packages/host/src/checks/check-pain-archive-format.ts`): for every `FIXED` line, assert it matches `FIXED .+ in [0-9a-f]{8,} — (test|vocabulary alignment): .+` and — for `test:` closures — that the cited path exists on disk.
+- Wire into `lefthook.yml` pre-commit (runs on changes to `docs/PAIN-archive.md`).
+
+**Acceptance test:** A vitest test that: (a) fails on a PAIN-archive block with `FIXED ... — test:` citing a non-existent path; (b) passes when the path exists; (c) passes on a `vocabulary alignment` exception line.
+
+---
+
 <!-- Hunt log 2026-05-17
 Triggers that fired: explicit /hunt invocation + 5 open PAIN items (≥3 threshold)
 Hunt start time: 13:58

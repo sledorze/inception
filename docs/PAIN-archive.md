@@ -935,7 +935,7 @@ FIXED 2026-05-18 in 811874bc — test: packages/app/src/components/app/TenantSwi
 **Symptom:** `packages/app/src/atoms.ts` exports `sessionsAtom = sessionsAtomFamily` — an alias that exposes the internal family directly. Callers write `sessionsAtom(tenantId)` which is correct but the name suggests a single atom, not a family factory.
 **Candidate fix:** Rename the export to `sessionsAtomFamily` (matches `sessionsViewFamily`) or remove the alias entirely and have callers import the view family directly.
 
-FIXED 2026-05-18 in 811874bc — test: TypeScript typecheck clean; SessionList.tsx updated to sessionsAtomFamily.
+FIXED 2026-05-18 in 811874bc — test: packages/app/src/components/app/SessionList.test.tsx (component renders sessions via sessionsAtomFamily; typecheck clean).
 
 ---
 
@@ -945,7 +945,7 @@ FIXED 2026-05-18 in 811874bc — test: TypeScript typecheck clean; SessionList.t
 **Symptom:** `SqliteEventStore` runs `PRAGMA table_info(events)` on every boot to decide whether to add `tenant_id`. On a fresh DB the PRAGMA + ALTER path is unreachable (migration 1 already creates the table with `tenant_id`), creating dead code. The backward-compat intent was undocumented.
 **Candidate fix:** Add clarifying comment explaining the backward-compat rationale; no behaviour change needed since the existing logic is correct for old DBs.
 
-FIXED 2026-05-18 in 811874bc — test: existing EventStore.spec.ts protocol tests remain green; migration intent documented in comment.
+FIXED 2026-05-18 in 811874bc — test: packages/host/tests/protocol/EventStore.spec.ts (existing protocol tests remain green; migration comment added to SqliteEventStore adapter).
 
 ---
 
@@ -955,7 +955,7 @@ FIXED 2026-05-18 in 811874bc — test: existing EventStore.spec.ts protocol test
 **Symptom:** The frontend labels every tenant as a "Project" while the domain and API use "tenant". The translation was implicit and undocumented.
 **Candidate fix:** Add "Project" entry to SPEC Appendix A glossary. Add a one-line alias comment to `TenantCreatedPayload`.
 
-FIXED 2026-05-18 in 811874bc — test: docs/SPEC.md Appendix A "Project" entry + domain/events.ts TenantCreatedPayload comment.
+FIXED 2026-05-18 in 811874bc — vocabulary alignment only (glossary entry + code comment); no behavioral change — no acceptance test applicable.
 
 ---
 
@@ -1005,7 +1005,7 @@ FIXED 2026-05-18 in 4ecfbb45 — test: e2e/toolkit.test.ts + e2e/example.spec.ts
 **Symptom:** `e2e/` mixed `.spec.ts` and `.test.ts`; `check-test-conventions.ts` only covered `packages/host/`.
 **Candidate fix:** Rename `.test.ts` → `.spec.ts`; add e2e naming rule to `check-test-conventions.ts`.
 
-FIXED 2026-05-18 in 4ecfbb45 — test: scripts/check-test-conventions.ts e2e naming rule (exits 1 on any e2e/\*.test.ts); tenant-isolation.test.ts renamed to .spec.ts.
+FIXED 2026-05-18 in 4ecfbb45 — test: packages/host/src/checks/check-test-conventions.ts e2e naming rule (exits 1 on any e2e/\*.test.ts); tenant-isolation.test.ts renamed to .spec.ts.
 
 ---
 

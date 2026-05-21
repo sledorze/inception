@@ -556,6 +556,37 @@ tests green; alfredAnalysis.integration.test.ts green.
 
 ---
 
+## Phase 17 — Workflow primitive: executable, Alfred-authored, fitness-driven
+
+Introduces `Workflow` as a first-class executable artifact — the substrate's mechanism for
+expressing and adapting multi-step improvement loops. Replaces the current
+`scripts/loop-health.sh` + prose-in-META-LOOPS.md combination with versioned, event-driven,
+schema-validated step graphs that Alfred authors and adjusts based on observed fitness.
+
+Background: `docs/META-LOOPS-AUDIT.md` Part 2 establishes that the current loop health
+signals are gameable proxies (L2 substring-grep, L3 file-count) with advisory-only exit codes
+(C6 universal failure) and no counterparty (L4 still pending). Workflow is the structural fix.
+
+Design spec: `docs/META-LOOPS-AUDIT.md` Part 3.
+
+- [todo] **17.0** **Domain + ports + InMemory adapter + WorkflowValidator + acceptance test**: `Workflow`, `WorkflowVersion`, `WorkflowStep` (typed `AUTO|HYBRID|JUDGEMENT`), `TriggerSpec`, `WorkflowRun`, `FitnessVector` domain objects; `WorkflowStore` port + `InMemoryWorkflowStore`; `WorkflowValidator` (schema + cycle-detection + bounded-cost check); acceptance test `workflowDomain.integration.test.ts`.
+
+- [todo] **17.1** **Effect-native runner + EventStore integration + observability**: `WorkflowRunner` port + Effect Activity/Saga adapter; `TriggerBus` subscribing to `EventStore`; every step outcome emits a trace event visible in `ObservabilityGateway`.
+
+- [todo] **17.2** **Migrate L1 Friction→Fix onto the primitive**: L1 re-expressed as a `Workflow` with typed AUTO/HYBRID/JUDGEMENT steps; `loop-health.sh` L1 block kept as peer until parity; acceptance test covers the full PAIN-open → archive-with-test-citation path.
+
+- [todo] **17.3** **Alfred authoring path + FitnessLedger + L2.13 diversity reserve**: `proposeWorkflowEdit` application service wired into the Phase-15.3 `reviewDocumentEdits` pipeline; `FitnessLedger` port + rolling metrics per workflow; diversity reserve (L2.13) maintained by Alfred; R9 Pearson check (`correlation(proxy, georgesAcceptanceRate) < 0.5 → FitnessDrift event`).
+
+- [todo] **17.4** **TLA+ scheduler spec + L0.2 enforcement**: `formal/workflow-scheduler.tla` — progress + bounded-cost invariants; `tlc` CI check; Tier-1-touching workflows require a `formal/*.tla` spec.
+
+- [todo] **17.5** **Migrate L2–L7 + retire `loop-health.sh`**: L2–L7 each expressed as a `Workflow`; `loop-health.sh` removed after all loops report via `WorkflowRunner`; `pnpm loop:health` command delegated to the runner.
+
+- [todo] **17.6** **Meta-meta workflow + R9 Pearson gate**: `coach-improve-coach-workflows` workflow authored by Alfred — observes fitness ledger of Alfred's own authored workflows; proposes edits to worst-performing one; recursion depth limit 2 with Claude-escalation at depth 3; bounded by L2.8 cooldown + L3.4 idle budget.
+
+**Exit:** `loop-health.sh` retired; L1–L7 re-expressed as versioned `Workflow` artifacts; Alfred can propose, approve path runs fitness measurement, lowest-fitness workflow is surfaced for improvement; meta-meta workflow cycles once without triggering the recursion-depth escalation.
+
+---
+
 ## Parked / later
 
 - [parked] **P.6** **RLS / Postgres migration** — SQLite has no native row-level security (`CREATE POLICY`, per-connection roles are Postgres features). L1.9 compensating control is application-layer query scoping + `L1.9.spec.ts`. Exit plan: Postgres `EventStore` adapter with `CREATE POLICY tenant_isolation ON events USING (tenant_id = current_setting('app.tenant_id'))`. Trigger: tenant count or event volume makes application-layer scoping a trust concern (not just a performance concern).
