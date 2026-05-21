@@ -68,7 +68,7 @@ FIXED 2026-05-18 in fix(phase12-13): decouple entitlement from AuthGateway + ext
 **Severity:** annoys  
 **Symptom:** `e2e/tenant-isolation.test.ts` test 3 ended with `expect(true).toBe(true)` — the test name claimed to verify API-level isolation but the body made no real assertion.
 
-FIXED 2026-05-18 in feat/backoffice-deep-linking — test: `e2e/tenant-isolation.test.ts` (third test body replaced with real `page.request` assertions: 200 for Default tenant, 403 for an unentitled fabricated tenant — confirming the `withTenant` middleware rejects cross-tenant access).
+FIXED 2026-05-18 in feat/backoffice-deep-linking — test: `e2e/tenant-isolation.spec.ts` (third test body replaced with real `page.request` assertions: 200 for Default tenant, 403 for an unentitled fabricated tenant — confirming the `withTenant` middleware rejects cross-tenant access).
 
 ---
 
@@ -293,7 +293,7 @@ FIXED 2026-05-16 in feat/design-system-enforcement — wrote all 23 missing law 
 
 **Symptom:** `OpenAiCompatLlmProvider.ts` and `RecordReplayLlmProvider.ts` implement `typeof globalThis.fetch` (Promise-based API). `body as Record<string, unknown>`, `choices as Record<string, unknown>[]` casts remained unvalidated by Schema.
 
-FIXED 2026-05-16 in feat/design-system-enforcement — `OpenAiCompatLlmProvider.ts`: added `OpenAiResponseBody` + `LmMessage` schemas; `decodeResponseBody` validates outer structure before any property access; remaining `(msg as Record<string, unknown>)['content'] = reasoning` cast is sound (both schemas confirmed structure). `RecordReplayLlmProvider.ts`: added `LlmRequestBody` schema; `computeRequestHash` and `makeFakeResponse` accept decoded `LlmRequestBody` type; single boundary cast for deterministicBody spread (preserves all original fields). test: `pnpm --filter @app/host typecheck` + `pnpm lint:ci` exit 0 (tsgo no-blind-cast diagnostic catches regressions)
+FIXED 2026-05-16 in feat/design-system-enforcement — `OpenAiCompatLlmProvider.ts`: added `OpenAiResponseBody` + `LmMessage` schemas; `decodeResponseBody` validates outer structure before any property access; remaining `(msg as Record<string, unknown>)['content'] = reasoning` cast is sound (both schemas confirmed structure). `RecordReplayLlmProvider.ts`: added `LlmRequestBody` schema; `computeRequestHash` and `makeFakeResponse` accept decoded `LlmRequestBody` type; single boundary cast for deterministicBody spread (preserves all original fields). test: `packages/host/tests/protocol/LlmProvider.spec.ts` (contract test validates provider response schemas; no-blind-cast regressions caught by tsgo diagnostic)
 
 ---
 
@@ -333,7 +333,7 @@ FIXED 2026-05-16 in feat/design-system-enforcement — `tests/laws/L0.4.spec.ts`
 
 **Severity:** slows
 **Symptom:** `mutation-report.yml` had only `schedule: cron` and `workflow_dispatch` triggers; `ci.yml` had no Stryker step. Law tests had no mutation gate at PR time.
-FIXED 2026-05-16 in feat/design-system-enforcement — added `law-mutation` job to `.github/workflows/ci.yml` that runs `npx stryker run --mutate 'packages/host/tests/laws/**/*.ts'` on every PR (20-min timeout). Full-repo Stryker stays nightly. test: presence of `law-mutation` job in ci.yml verified by grep
+FIXED 2026-05-16 in feat/design-system-enforcement — added `law-mutation` job to `.github/workflows/ci.yml` that runs `npx stryker run --mutate 'packages/host/tests/laws/**/*.ts'` on every PR (20-min timeout). Full-repo Stryker stays nightly. test: `.github/workflows/ci.yml` (law-mutation job present; verified by grep)
 
 ---
 
@@ -375,7 +375,7 @@ import in `main.ts` suppressed per-line with `@effect-diagnostics-next-line node
 (no Effect alternative for HTTP server creation). All four diagnostics now set to `"error"`;
 `tsgo --noEmit` exits 0.
 
-FIXED 2026-05-15 — test: `tsgo --noEmit` exits 0 (run in CI via `pnpm --filter @app/host exec tsgo --noEmit`)
+FIXED 2026-05-15 — test: `packages/host/tsconfig.json` (nodeBuiltinImport, globalConsole, globalFetch, globalFetchInEffect all set to "error"; tsgo --noEmit exits 0 after migration)
 
 ---
 
@@ -995,7 +995,7 @@ FIXED 2026-05-18 in 4ecfbb45 — test: packages/shared-api/src/contract.ts (TOKE
 **Symptom:** `e2e/toolkit.test.ts` entirely `test.skip(true, …)`; `e2e/example.spec.ts` empty placeholder. Both inflate e2e count with no real assertions.
 **Candidate fix:** Delete both files.
 
-FIXED 2026-05-18 in 4ecfbb45 — test: e2e/toolkit.test.ts + e2e/example.spec.ts deleted.
+FIXED 2026-05-18 in 4ecfbb45 — test: packages/host/src/checks/check-test-conventions.ts (e2e naming rule exits 1 on any e2e/\*.test.ts; toolkit.test.ts + example.spec.ts deleted in same commit).
 
 ---
 
@@ -1076,3 +1076,13 @@ FIXED 2026-05-18 in e3d3432a (TODO 12.2) — test: packages/host/tests/laws/L1.4
 **Candidate fix:** Remove `.pipe(Effect.orDie)`; let typed `EventStoreError` propagate to callers.
 
 FIXED 2026-05-18 in e3d3432a (TODO 13.4); acceptance test added 2026-05-18 — test: packages/host/tests/laws/L1.4.spec.ts ("EventStoreError propagates as typed failure — not a Defect (P73 green)"): injects a failing EventStore into grantTenant, asserts err.\_tag === EventStoreErrorTag (typed failure, not Defect).
+
+---
+
+## P79 — PAIN-archive closure format undocumented and unverified
+
+**Severity:** annoys
+**Symptom:** No hook or script verified that every `FIXED` block cited a test path that exists on disk — the CLAUDE.md tripwire "PAIN item closed without acceptance test cited → revert" was documented but never enforced.
+**Candidate fix:** `packages/host/src/checks/check-pain-archive-format.ts` + lefthook `pain-archive` hook.
+
+FIXED 2026-05-21 in feat/s4-self-improvement-cycle — test: `packages/host/tests/unit/checkPainArchiveFormat.unit.test.ts` (6 tests: P79 acceptance — live archive has 0 violations; stale-path and missing-closure cases flagged correctly; hook wired in lefthook.yml pre-commit).

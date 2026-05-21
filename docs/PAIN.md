@@ -79,21 +79,6 @@ port APIs without touching raw data bytes.
 
 ---
 
-## P79 — PAIN-archive closure format is undocumented and unverified by any hook
-
-**Severity:** annoys (CLAUDE.md tripwire "PAIN item closed without acceptance test cited → revert" is documented but never enforced)
-
-**Symptom:** Confirmed by `docs/META-LOOPS-AUDIT.md` Part 2 C9 (L1): 4 closure lines in `docs/PAIN-archive.md` violated the accepted format. All 4 were manually corrected in the same commit as this audit, but the enforcement gap remains: no script or hook verifies that every `FIXED ... — test: ...` line cites an actual test path.
-
-**Candidate fix:**
-
-- `scripts/check-pain-archive-format.sh` (or `packages/host/src/checks/check-pain-archive-format.ts`): for every `FIXED` line, assert it matches `FIXED .+ in [0-9a-f]{8,} — (test|vocabulary alignment): .+` and — for `test:` closures — that the cited path exists on disk.
-- Wire into `lefthook.yml` pre-commit (runs on changes to `docs/PAIN-archive.md`).
-
-**Acceptance test:** A vitest test that: (a) fails on a PAIN-archive block with `FIXED ... — test:` citing a non-existent path; (b) passes when the path exists; (c) passes on a `vocabulary alignment` exception line.
-
----
-
 <!-- Hunt log 2026-05-17
 Triggers that fired: explicit /hunt invocation + 5 open PAIN items (≥3 threshold)
 Hunt start time: 13:58
