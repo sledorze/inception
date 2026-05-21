@@ -174,3 +174,41 @@ export const validateWorkflow = (workflow: Workflow): string | null => {
 
   return null
 }
+
+/**
+ * Returns step IDs in topological (dependency-first) execution order.
+ * Assumes the workflow has already passed validateWorkflow (no cycles).
+ * Uses Kahn's BFS algorithm — O(V+E).
+ */
+export const topologicalSort = (workflow: Workflow): readonly string[] => {
+  const inDegree = new Map<string, number>()
+  const adj = new Map<string, string[]>()
+
+  for (const step of workflow.steps) {
+    inDegree.set(step.id, step.dependsOn.length)
+    adj.set(step.id, [])
+  }
+
+  for (const step of workflow.steps) {
+    for (const dep of step.dependsOn) {
+      adj.get(dep)!.push(step.id)
+    }
+  }
+
+  const queue = [...inDegree.entries()].filter(([, d]) => d === 0).map(([id]) => id)
+  const sorted: string[] = []
+
+  while (queue.length > 0) {
+    const id = queue.shift()!
+    sorted.push(id)
+    for (const next of adj.get(id) ?? []) {
+      const newDegree = (inDegree.get(next) ?? 0) - 1
+      inDegree.set(next, newDegree)
+      if (newDegree === 0) {
+        queue.push(next)
+      }
+    }
+  }
+
+  return sorted
+}

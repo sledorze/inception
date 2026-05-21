@@ -1,0 +1,176 @@
+/**
+ * Protocol contract test for the WorkflowRunner port.
+ * Parametrised over all bound adapters — Liskov substitution proven by test, not intent (§2.13).
+ */
+import { Effect, Layer, ManagedRuntime, Schema } from 'effect'
+import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
+import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
+import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
+import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
+import { EventKind, WorkflowStepStartedPayload } from '../../src/domain/events.ts'
+import type { Workflow } from '../../src/domain/workflow.ts'
+import { EventStore } from '../../src/ports/driven/EventStore.ts'
+import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'
+import { WorkflowStore } from '../../src/ports/driven/WorkflowStore.ts'
+
+const baseWorkflow = (): Workflow => ({
+  authoredBy: 'claude',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  id: 'wf-run-test',
+  name: 'Runner Test Workflow',
+  steps: [
+    { command: 'echo a', dependsOn: [], id: 'step-a', name: 'Step A', type: 'AUTO' },
+    { clues: ['metric-x'], dependsOn: ['step-a'], id: 'step-b', name: 'Step B', type: 'HYBRID' },
+    {
+      dependsOn: ['step-b'],
+      id: 'step-c',
+      judgeActor: 'alfred',
+      name: 'Step C',
+      promptTemplate: 'Assess this',
+      type: 'JUDGEMENT',
+    },
+  ],
+  trigger: { kind: 'manual' },
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  version: 1,
+})
+
+type RunnerContext = WorkflowRunner | WorkflowStore | EventStore
+
+function runContract(name: string, makeLayer: () => Layer.Layer<RunnerContext>) {
+  describe(name, () => {
+    let rt: ManagedRuntime.ManagedRuntime<RunnerContext, never>
+
+    beforeEach(() => {
+      rt = ManagedRuntime.make(makeLayer())
+    })
+
+    afterEach(() => rt.dispose())
+
+    const run = <A>(effect: Effect.Effect<A, unknown, RunnerContext>) => rt.runPromise(effect)
+
+    it('run completes and returns a completed WorkflowRun', async () => {
+      const wf = baseWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          yield* store.save(wf)
+          const result = yield* runner.run(wf, 'run-001')
+          expect(result.id).toBe('run-001')
+          expect(result.status).toBe('completed')
+          expect(result.workflowId).toBe(wf.id)
+          expect(result.version).toBe(wf.version)
+        }),
+      )
+    })
+
+    it('run emits WorkflowRunStarted and WorkflowRunCompleted events', async () => {
+      const wf = baseWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const eventStore = yield* EventStore
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-002')
+          const events = yield* eventStore.query({})
+          const kinds = events.map(e => e.kind)
+          expect(kinds).toContain(EventKind.WorkflowRunStarted)
+          expect(kinds).toContain(EventKind.WorkflowRunCompleted)
+        }),
+      )
+    })
+
+    it('run emits WorkflowStepStarted + WorkflowStepCompleted for every step', async () => {
+      const wf = baseWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const eventStore = yield* EventStore
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-003')
+          const events = yield* eventStore.query({})
+          const starts = events.filter(e => e.kind === EventKind.WorkflowStepStarted)
+          const completions = events.filter(e => e.kind === EventKind.WorkflowStepCompleted)
+          expect(starts.length).toBe(3)
+          expect(completions.length).toBe(3)
+        }),
+      )
+    })
+
+    it('run persists the completed WorkflowRun in WorkflowStore', async () => {
+      const wf = baseWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-004')
+          const runs = yield* store.listRuns(wf.id)
+          expect(runs.length).toBe(1)
+          expect(runs[0]?.status).toBe('completed')
+        }),
+      )
+    })
+
+    it('run respects topological order: dependencies execute before dependents', async () => {
+      const wf = baseWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const eventStore = yield* EventStore
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-005')
+          const events = yield* eventStore.query({})
+          const starts = events.filter(e => e.kind === EventKind.WorkflowStepStarted)
+          const stepIds = yield* Effect.forEach(starts, e =>
+            Schema.decodeUnknownEffect(WorkflowStepStartedPayload)(e.payload).pipe(
+              Effect.map(p => p.stepId),
+              Effect.orDie,
+            ),
+          )
+          const aIdx = stepIds.indexOf('step-a')
+          const bIdx = stepIds.indexOf('step-b')
+          const cIdx = stepIds.indexOf('step-c')
+          expect(aIdx).toBeGreaterThanOrEqual(0)
+          expect(aIdx).toBeLessThan(bIdx)
+          expect(bIdx).toBeLessThan(cIdx)
+        }),
+      )
+    })
+
+    it('run on a workflow with no steps emits only run-level events', async () => {
+      const empty: Workflow = { ...baseWorkflow(), id: 'wf-empty', steps: [] }
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const eventStore = yield* EventStore
+          yield* store.save(empty)
+          const result = yield* runner.run(empty, 'run-006')
+          expect(result.status).toBe('completed')
+          const events = yield* eventStore.query({})
+          const stepStarts = events.filter(e => e.kind === EventKind.WorkflowStepStarted)
+          expect(stepStarts.length).toBe(0)
+        }),
+      )
+    })
+  })
+}
+
+// ─── adapter registrations ────────────────────────────────────────────────────
+
+const makeInMemoryLayer = (): Layer.Layer<RunnerContext> => {
+  const eventStoreLayer = InMemoryEventStore.layer
+  const workflowStoreLayer = InMemoryWorkflowStore.layer
+  const runnerLayer = InMemoryWorkflowRunner.layer.pipe(
+    Layer.provide(eventStoreLayer),
+    Layer.provide(workflowStoreLayer),
+  )
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer)
+}
+
+runContract('InMemoryWorkflowRunner', makeInMemoryLayer)

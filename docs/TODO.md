@@ -571,7 +571,7 @@ Design spec: `docs/META-LOOPS-AUDIT.md` Part 3.
 
 - [done] **17.0** **Domain + ports + InMemory adapter + WorkflowValidator + acceptance test**: `Workflow`, `WorkflowVersion`, `WorkflowStep` (typed `AUTO|HYBRID|JUDGEMENT`), `TriggerSpec`, `WorkflowRun`, `FitnessVector` domain objects; `WorkflowStore` port + `InMemoryWorkflowStore`; `WorkflowValidator` (schema + cycle-detection + bounded-cost check); acceptance test `workflowDomain.integration.test.ts`.
 
-- [todo] **17.1** **Effect-native runner + EventStore integration + observability**: `WorkflowRunner` port + Effect Activity/Saga adapter; `TriggerBus` subscribing to `EventStore`; every step outcome emits a trace event visible in `ObservabilityGateway`.
+- [done] **17.1** **Effect-native runner + EventStore integration + observability**: `WorkflowRunner` port + Effect Activity/Saga adapter; `TriggerBus` subscribing to `EventStore`; every step outcome emits a trace event visible in `ObservabilityGateway`.
 
 - [todo] **17.2** **Migrate L1 Friction→Fix onto the primitive**: L1 re-expressed as a `Workflow` with typed AUTO/HYBRID/JUDGEMENT steps; `loop-health.sh` L1 block kept as peer until parity; acceptance test covers the full PAIN-open → archive-with-test-citation path.
 

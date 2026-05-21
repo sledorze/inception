@@ -48,6 +48,13 @@ export const EventKind = {
   // S6: Conversation title events
   ConversationTitled: 'ConversationTitled',
   ConversationRenamed: 'ConversationRenamed',
+  // S17: Workflow execution events
+  WorkflowRunStarted: 'WorkflowRunStarted',
+  WorkflowRunCompleted: 'WorkflowRunCompleted',
+  WorkflowRunFailed: 'WorkflowRunFailed',
+  WorkflowStepStarted: 'WorkflowStepStarted',
+  WorkflowStepCompleted: 'WorkflowStepCompleted',
+  WorkflowStepFailed: 'WorkflowStepFailed',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -241,4 +248,48 @@ export const ConversationRenamedPayload = Schema.Struct({
 // S6: Request body for POST /api/sessions/:id/rename.
 export const RenameConversationBody = Schema.Struct({
   title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
+})
+
+// S17: Workflow execution event payloads.
+export const WorkflowRunStartedPayload = Schema.Struct({
+  runId: Schema.String,
+  version: Schema.Number,
+  workflowId: Schema.String,
+})
+
+export const WorkflowRunCompletedPayload = Schema.Struct({
+  durationMs: Schema.Number,
+  runId: Schema.String,
+  stepCount: Schema.Number,
+  workflowId: Schema.String,
+})
+
+export const WorkflowRunFailedPayload = Schema.Struct({
+  durationMs: Schema.Number,
+  error: Schema.String,
+  failedStepId: Schema.optional(Schema.String),
+  runId: Schema.String,
+  workflowId: Schema.String,
+})
+
+export const WorkflowStepStartedPayload = Schema.Struct({
+  runId: Schema.String,
+  stepId: Schema.String,
+  stepType: Schema.String,
+  workflowId: Schema.String,
+})
+
+export const WorkflowStepCompletedPayload = Schema.Struct({
+  durationMs: Schema.Number,
+  runId: Schema.String,
+  stepId: Schema.String,
+  workflowId: Schema.String,
+})
+
+export const WorkflowStepFailedPayload = Schema.Struct({
+  durationMs: Schema.Number,
+  error: Schema.String,
+  runId: Schema.String,
+  stepId: Schema.String,
+  workflowId: Schema.String,
 })
