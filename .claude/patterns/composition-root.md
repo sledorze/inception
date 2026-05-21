@@ -80,3 +80,39 @@ const appLayer = SomeToolkit.pipe(
   Layer.provide(InMemoryPolicyGate.layer(...)),
 )
 ```
+
+## ClusterWorkflowEngine: handlers must explicitly provide WorkflowEngine
+
+**Pattern (H5 — pattern absence):** When switching from `WorkflowEngine.layerMemory` to
+`ClusterWorkflowEngine.layer`, any `Activity.make` call inside a handler breaks with
+`"Service not found: effect/workflow/WorkflowEngine"`.
+
+**Root cause:** `WorkflowEngine.layerMemory` runs handlers in the same fiber as the caller, so
+`WorkflowEngine` is inherited from the calling context. `ClusterWorkflowEngine` dispatches
+handlers to isolated Sharding entity fibers that receive no Effect context from the call site.
+
+**Fix:** Capture `WorkflowEngine` at layer-build time and pipe it into every handler Effect:
+
+```ts
+// packages/host/src/adapters/driven/EffectWorkflowRunner.ts
+Layer.effect(
+  WorkflowRunner,
+  Effect.gen(function* () {
+    const engine = yield* WorkflowEngine // captured at layer-build time
+    // ...
+    const makeHandler = (wf: Workflow) =>
+      Effect.gen(function* () {
+        // ... Activity.make calls require WorkflowEngine in scope ...
+      }).pipe(
+        Effect.provideService(WorkflowEngine, engine), // ← inject into Sharding entity fiber
+      )
+  }),
+)
+```
+
+**When this fires:** Any adapter that uses `Activity.make` (or any Effect that transitively requires
+`WorkflowEngine`) inside a `WorkflowEngine.registerWorkflow` handler. `layerMemory` hides this
+requirement silently; `ClusterWorkflowEngine` surfaces it as a runtime `ServiceNotFound` defect.
+
+**Test coverage:** `packages/host/tests/integration/workflowRunDurable.integration.test.ts`
+exercises this with `ClusterWorkflowEngine` + SQLite-backed storage (17.exec.12).
