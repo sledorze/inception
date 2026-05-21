@@ -5,6 +5,16 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 
 ---
 
+## P82 — Pre-push hooks pass on untracked files that CI cannot see
+
+**Severity:** slows (CI fails on a green pre-push; root cause is invisible until the run completes)
+
+**Symptom:** `tsgo --noEmit` and `depcruise` in pre-push run against the working tree (includes untracked files); CI only sees committed files. Ghost imports pass locally and fail in CI. Observed: `TurnItem.tsx` committed with `import './MarkdownContent.tsx'` (untracked); CI failed with "Cannot find module './MarkdownContent.tsx'".
+
+FIXED 2026-05-21 in feat/s4-self-improvement-cycle — test: `lefthook.yml` (`ghost-ts-check` pre-push step: `git ls-files --others --exclude-standard -- 'packages/*/src/**/*.ts' 'packages/*/src/**/*.tsx'` → exits 1 if any untracked .ts/.tsx exist; implementation chose exit 1 over warning for stronger protection against CI drift).
+
+---
+
 ## P80 — `VirtualList` design-system component untracked and untested
 
 **Severity:** annoys (5 backoffice components import `@app/design-system/virtual-list` but the file is not committed; CI will pass locally but break on a fresh checkout)

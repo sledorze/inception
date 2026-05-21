@@ -9,18 +9,19 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
-## P82 — Pre-push hooks pass on untracked files that CI cannot see
+## P83 — Backoffice and app components are largely untested
 
-**Severity:** slows (CI fails on a green pre-push; root cause is invisible until the run completes)
+**Severity:** annoys (regressions in UI components land silently; only 3/22 backoffice and 3/12 app components have unit tests)
 
-**Symptom:** The pre-push `checks` step runs `tsgo --noEmit` and `depcruise` against the **working tree**, which includes untracked files. CI runs against the **committed tree** only. If an untracked file is imported by a committed file, the import resolves locally but breaks in CI. Observed: `TurnItem.tsx` was committed with an import of `./MarkdownContent.tsx` which was untracked; pre-push typecheck passed, CI typecheck failed with "Cannot find module './MarkdownContent.tsx'".
+**Symptom:** `packages/backoffice/src/components/app/` has 22 components; only `Login.test.tsx`, `Sessions.test.tsx`, `WorkBoard.test.tsx` exist. `packages/app/src/components/app/` has 12 components; only `Conversation.test.tsx`, `SessionList.test.tsx`, `TenantSwitcher.test.tsx` exist. The design-system package tests every primitive (`button`, `card`, `collapsible`, `input`, `textarea`, `virtual-list`) but the consuming component layer has no consistent coverage policy. Recent changes to `TurnItem.tsx`, `ComposeBar.tsx`, `ConversationHeader.tsx` shipped without tests.
 
 **Candidate fix:**
 
-- Add a pre-push step that runs `git stash -u --keep-index` → `typecheck` → `git stash pop` (checks against the committed tree only). Alternatively, add a lightweight git-status check that fails pre-push if any file imported by a staged file is untracked: `git ls-files --others --exclude-standard | xargs grep -l` against the staged import graph.
-- A simpler guard: add a `lefthook` step that runs `git status --porcelain | grep '^??' | grep -E '\.(ts|tsx)$'` and warns if any untracked `.ts/.tsx` files exist at push time.
+- Establish a coverage policy: every component added to `app/` or `backoffice/` needs at minimum one render test covering the primary use-case (non-empty data renders expected elements, empty state renders nothing/placeholder). This mirrors the design-system pattern.
+- Add tests for the highest-risk components first: `AgentMd.tsx` (system-prompt editor), `WorkingMethodEdits.tsx` (self-improvement review UI), `Proposals.tsx` (capability proposal list).
+- Consider adding a `no-untested-component` enforce-conventions assertion (file-count check like the existing protocol-test pairing check).
 
-**Acceptance test:** A lefthook pre-push step that emits a warning (not error, to avoid blocking legitimate WIP) when untracked `.ts/.tsx` files exist in committed-source directories at push time.
+**Acceptance test:** A vitest test for each of the three highest-risk components above asserting their primary use-case renders correctly.
 
 ---
 
@@ -203,6 +204,25 @@ Candidates:
      main.ts (IP from HttpServerRequest.remoteAddress, 429 + Retry-After header) has no test coverage;
      review flagged; IP fallback to 'unknown' under a proxy would gate all traffic
      | Heuristic: #1 detection-stage drift | Output channel: docs/PAIN.md (new item P49)
+
+Stopped because: 3 candidates surfaced and landed.
+-->
+
+<!-- Hunt log 2026-05-21 (third pass)
+Triggers that fired: explicit /hunt invocation + context >70% + 4 open PAIN items
+Hunt start time: ~09:50
+
+Candidates:
+  1. Target: lefthook.yml commit-msg hook — rejects "Merge branch '...' into ..." messages;
+     `git merge origin/main --no-edit` in pre-push leaves MERGE_HEAD because merge commit fails
+     conventional check; had to manually write `chore: merge origin/main` this session
+     | Heuristic: #2 repeated manual touch-up | Output channel: lefthook.yml (merge commit exemption added)
+  2. Target: P82 open but ghost-ts-check (committed in prior hunt) IS the fix; PAIN item
+     lingering as open despite acceptance test met (exit 1 in lefthook.yml ghost-ts-check)
+     | Heuristic: #6 stale doc | Output channel: docs/PAIN-archive.md (P82 archived)
+  3. Target: 22/22 backoffice components and 9/12 app components have no test; design-system
+     tests every primitive but consuming component layer has no coverage policy
+     | Heuristic: #5 pattern absence | Output channel: docs/PAIN.md (new item P83)
 
 Stopped because: 3 candidates surfaced and landed.
 -->
