@@ -16,7 +16,7 @@ export interface FileBackedHandleOptions {
 }
 
 // Bootstrap entropy estimator: 8 bits per byte of returned output (L1.7 phase-1).
-// TODO 1.19 replaces this with (ε,δ)-DP noise mechanisms (Laplace/Gaussian).
+// (ε,δ)-DP adapter landed in Phase 1.19 — see DpFileBackedHandle.ts.
 const estimateBits = (stdout: string) => stdout.length * 8
 
 const DEFAULT_INFO_BIT_LIMIT = 80_000

@@ -7,6 +7,7 @@
 import { Effect, Layer, ManagedRuntime, Schema } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
+import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryTriggerBus } from '../../src/adapters/driven/InMemoryTriggerBus.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
@@ -23,12 +24,14 @@ type TestContext = EventStore | WorkflowStore | WorkflowRunner | TriggerBus
 const makeLayer = (): Layer.Layer<TestContext> => {
   const eventStoreLayer = InMemoryEventStore.layer
   const workflowStoreLayer = InMemoryWorkflowStore.layer
+  const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
   const runnerLayer = InMemoryWorkflowRunner.layer.pipe(
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
+    Layer.provide(sandboxLayer),
   )
   const triggerBusLayer = InMemoryTriggerBus.layer.pipe(Layer.provide(workflowStoreLayer), Layer.provide(runnerLayer))
-  return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, triggerBusLayer)
+  return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, triggerBusLayer, sandboxLayer)
 }
 
 const eventWorkflow = (): Workflow => ({

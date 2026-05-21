@@ -9,18 +9,45 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
-## P82 — Pre-push hooks pass on untracked files that CI cannot see
+## P87 — `docs/PAIN-archive.md` is 1138 lines / 78 KB and growing — loads into every session context
 
-**Severity:** slows (CI fails on a green pre-push; root cause is invisible until the run completes)
+**Severity:** slows (the archive is read in full by the `check-pain-archive-format` checker and loads as file context whenever Claude reads the docs directory; at 85+ archived items it already dominates the token cost of any session that touches PAIN items)
 
-**Symptom:** The pre-push `checks` step runs `tsgo --noEmit` and `depcruise` against the **working tree**, which includes untracked files. CI runs against the **committed tree** only. If an untracked file is imported by a committed file, the import resolves locally but breaks in CI. Observed: `TurnItem.tsx` was committed with an import of `./MarkdownContent.tsx` which was untracked; pre-push typecheck passed, CI typecheck failed with "Cannot find module './MarkdownContent.tsx'".
+**Symptom:** Every archived PAIN item is pasted verbatim with full symptom, candidate fix, and multi-line code blocks. The archive has grown to 85+ items. The `AdminQuery.pain()` route and the `check-pain-archive-format` script both read the whole file. When a session scans `docs/PAIN.md` → `docs/PAIN-archive.md` for context, it loads ~78 KB of historical friction text that is irrelevant to the current work 99% of the time.
+
+**Candidate fixes (not mutually exclusive):**
+
+1. **Compress archive entries on write.** Replace verbatim item copy with a structured one-liner:
+
+   ```
+   P84 | 2026-05-21 | slows | OsProcessSandboxExecutor shell passthrough | fix(P84/P86): a6e9a142 | test: SandboxExecutor.spec.ts
+   ```
+
+   A `compactPainArchiveEntry(item)` domain function writes only: `P-number | date | severity | slug | commit | test-path`. Existing verbatim entries stay as-is (backward-compatible read path). `check-pain-archive-format.ts` already parses entries — add a "compact" format variant.
+
+2. **Year-rotate the archive.** When the archive exceeds 500 lines, move entries older than 90 days into `docs/PAIN-archive-YYYY.md` and keep only recent items in the active file. Session hooks and admin query read only the active archive; old archives are available for audit but not loaded on every session.
+
+3. **Move archive into EventStore.** Treat each archived item as a `PainItemArchived` event (actor: `host`, kind: `PainItemArchived`, payload: `{ id, slug, fixCommit, testPath, archivedAt }`). The `AdminQuery.pain()` route aggregates from the event store. `docs/PAIN-archive.md` becomes a human-readable snapshot generated from the store — not the source of truth. Aligns with the event-sourced design (§9).
+
+Option 3 is the correct long-term design (aligns with EventStore, removes the file as source of truth). Option 1 is an immediate mitigation that can land in a single commit. Option 2 is a middle ground.
+
+**Acceptance test:** After the fix, `wc -c docs/PAIN-archive.md` (or the active archive) returns < 20 KB; `check-pain-archive-format` still validates the compact format correctly.
+
+---
+
+## P83 — Backoffice and app components are largely untested
+
+**Severity:** annoys (regressions in UI components land silently; only 3/22 backoffice and 3/12 app components have unit tests)
+
+**Symptom:** `packages/backoffice/src/components/app/` has 22 components; only `Login.test.tsx`, `Sessions.test.tsx`, `WorkBoard.test.tsx` exist. `packages/app/src/components/app/` has 12 components; only `Conversation.test.tsx`, `SessionList.test.tsx`, `TenantSwitcher.test.tsx` exist. The design-system package tests every primitive (`button`, `card`, `collapsible`, `input`, `textarea`, `virtual-list`) but the consuming component layer has no consistent coverage policy. Recent changes to `TurnItem.tsx`, `ComposeBar.tsx`, `ConversationHeader.tsx` shipped without tests.
 
 **Candidate fix:**
 
-- Add a pre-push step that runs `git stash -u --keep-index` → `typecheck` → `git stash pop` (checks against the committed tree only). Alternatively, add a lightweight git-status check that fails pre-push if any file imported by a staged file is untracked: `git ls-files --others --exclude-standard | xargs grep -l` against the staged import graph.
-- A simpler guard: add a `lefthook` step that runs `git status --porcelain | grep '^??' | grep -E '\.(ts|tsx)$'` and warns if any untracked `.ts/.tsx` files exist at push time.
+- Establish a coverage policy: every component added to `app/` or `backoffice/` needs at minimum one render test covering the primary use-case (non-empty data renders expected elements, empty state renders nothing/placeholder). This mirrors the design-system pattern.
+- Add tests for the highest-risk components first: `AgentMd.tsx` (system-prompt editor), `WorkingMethodEdits.tsx` (self-improvement review UI), `Proposals.tsx` (capability proposal list).
+- Consider adding a `no-untested-component` enforce-conventions assertion (file-count check like the existing protocol-test pairing check).
 
-**Acceptance test:** A lefthook pre-push step that emits a warning (not error, to avoid blocking legitimate WIP) when untracked `.ts/.tsx` files exist in committed-source directories at push time.
+**Acceptance test:** A vitest test for each of the three highest-risk components above asserting their primary use-case renders correctly.
 
 ---
 
@@ -207,6 +234,45 @@ Candidates:
 Stopped because: 3 candidates surfaced and landed.
 -->
 
+<!-- Hunt log 2026-05-21 (third pass)
+Triggers that fired: explicit /hunt invocation + context >70% + 4 open PAIN items
+Hunt start time: ~09:50
+
+Candidates:
+  1. Target: lefthook.yml commit-msg hook — rejects "Merge branch '...' into ..." messages;
+     `git merge origin/main --no-edit` in pre-push leaves MERGE_HEAD because merge commit fails
+     conventional check; had to manually write `chore: merge origin/main` this session
+     | Heuristic: #2 repeated manual touch-up | Output channel: lefthook.yml (merge commit exemption added)
+  2. Target: P82 open but ghost-ts-check (committed in prior hunt) IS the fix; PAIN item
+     lingering as open despite acceptance test met (exit 1 in lefthook.yml ghost-ts-check)
+     | Heuristic: #6 stale doc | Output channel: docs/PAIN-archive.md (P82 archived)
+  3. Target: 22/22 backoffice components and 9/12 app components have no test; design-system
+     tests every primitive but consuming component layer has no coverage policy
+     | Heuristic: #5 pattern absence | Output channel: docs/PAIN.md (new item P83)
+
+Stopped because: 3 candidates surfaced and landed.
+-->
+
+<!-- Hunt log 2026-05-21 (second pass)
+Triggers that fired: explicit /hunt invocation + 4 open PAIN items (≥3 threshold)
+Hunt start time: 09:30
+
+Candidates:
+  1. Target: .claude/rules/frontend.md — no mention of how to make api/ types accessible to
+     components; dep-cruiser caught TurnItem→api/chat.ts this session but the atoms.ts re-export
+     fix had to be derived; without docs the next agent repeats the violation
+     | Heuristic: #5 pattern absence | Output channel: .claude/rules/frontend.md (new section added)
+  2. Target: P82 filed but no hook exists — untracked .ts/.tsx files are visible to local typecheck
+     but invisible to CI; same-session friction ×2 (P80 committed separately, CI failure from ghost
+     MarkdownContent.tsx import); mechanizable as a pre-push git-status check
+     | Heuristic: #1 detection-stage drift | Output channel: lefthook.yml (ghost-ts-check step added)
+  3. Target: project_phase_status.md memory — says "P77/P78/P79 open" but P79 fixed + P81/P82 added;
+     stale state causes wrong orientation in future sessions
+     | Heuristic: #6 stale doc | Output channel: memory/project_phase_status.md (updated)
+
+Stopped because: 3 candidates surfaced and landed.
+-->
+
 <!-- Hunt log 2026-05-21
 Triggers that fired: explicit /hunt invocation
 Hunt start time: 08:35
@@ -221,6 +287,48 @@ Candidates:
   3. Target: packages/design-system/src/virtual-list.tsx is untracked (not committed) + has no test;
      5 backoffice components already import it; @tanstack/react-virtual dependency declared
      | Heuristic: #5 pattern absence (no virtual-list.test.tsx unlike all other design-system components) | Output channel: docs/PAIN.md (P80)
+
+Stopped because: 3 candidates surfaced and landed.
+-->
+
+<!-- Hunt log 2026-05-21 (fourth pass)
+Triggers that fired: explicit /hunt invocation + end of Phase 17.exec slice + 6 PAIN items open (≥3 threshold)
+Hunt start time: ~11:45
+
+Candidates:
+  1. Target: dep-boundary.md missing "adapter-shared-helper" pattern — this session runStep.ts was
+     placed in application/ (wrong) and caught by deps-check at commit time; had to re-derive the
+     siblingsIsolated regex semantics from arch-dsl source before finding the correct location
+     | Heuristic: #5 pattern absence | Output channel: .claude/patterns/dep-boundary.md (new section added)
+  2. Target: project_phase_status.md memory — showed Phase 17.2 / 4 PAIN items; actual state is
+     Phase 17.exec complete / 5 PAIN items (P85 just closed)
+     | Heuristic: #6 stale doc | Output channel: memory/project_phase_status.md (updated)
+  3. Target: P85 (vi.mock→RegistryProvider) — same pattern applied this session in Workflows.test.tsx;
+     applying it twice in one session without mechanizing it first; Sessions.test.tsx + WorkBoard.test.tsx
+     migrated and P85 archived; PAIN backlog 6→5
+     | Heuristic: #2 repeated manual touch-up | Output channel: Sessions.test.tsx + WorkBoard.test.tsx + PAIN-archive.md
+
+Stopped because: 3 candidates surfaced and landed.
+-->
+
+<!-- Hunt log 2026-05-21 (fifth pass)
+Triggers that fired: explicit /hunt invocation + 5 open PAIN items (≥3 threshold)
+Hunt start time: ~session-start
+
+Candidates:
+  1. Target: 3 source files with stale "TODO X.XX" comments referencing done items —
+     FileBackedHandle.ts:19 (TODO 1.19 done as DpFileBackedHandle.ts), GitContentStore.ts:2 (TODO 1.22 done),
+     OsProcessSandboxExecutor.ts:5 (TODO 1.8 done) — reader infers work is pending when it shipped
+     | Heuristic: #6 stale doc | Output channel: inline comment fixes in all 3 files
+  2. Target: alfred-coach.md has no guidance for applying the composition override to Workflow JUDGEMENT
+     steps (TODO 17.exec.4b) — agent must re-derive the pattern from alfredLayer.ts + bind.ts without
+     a documented recipe; the LlmProvider + GeorgesToolkit wiring into workflowRunnerLayer is non-obvious
+     | Heuristic: #5 pattern absence | Output channel: .claude/patterns/alfred-coach.md (new section 6 added)
+  3. Target: validateWorkflow does not detect shell-syntax commands in AUTO steps — P84's root cause
+     (shell commands in l1FrictionFixWorkflow.ts) is caught at execution time (SyntaxError in Node.js
+     child process) when it could be caught at store-save time (InMemoryWorkflowStore.save);
+     InMemorySandboxExecutor masks the gap in all current tests
+     | Heuristic: #1 detection-stage drift | Output channel: docs/PAIN.md (new item P86)
 
 Stopped because: 3 candidates surfaced and landed.
 -->

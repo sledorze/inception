@@ -30,7 +30,8 @@ export interface PainArchiveViolation {
 // [^\s`]+ captures up to the first whitespace or backtick, avoiding trailing punctuation.
 const TEST_PATH_RE = /(?:(?:[—.] )|^)test: [`]?([^\s`]+)/gm
 
-// Only treat captured tokens as file paths when they start with a known repo prefix.
+// Only treat captured tokens as file paths when they start with a known repo prefix,
+// OR are root-level files (no '/' in path) with a recognized file extension.
 // Non-file evidence (pnpm commands, tool names like "tsgo", descriptive phrases like
 // "presence") does not carry a recognised prefix and is silently skipped.
 const FILE_PATH_PREFIXES = [
@@ -45,13 +46,26 @@ const FILE_PATH_PREFIXES = [
   '.github/',
 ]
 
+const ROOT_FILE_EXTENSIONS = ['.yml', '.yaml', '.json', '.toml', '.md', '.sh', '.ts', '.tsx']
+
 const VOCAB_ALIGNMENT = 'vocabulary alignment'
+
+function isRecognisedPath(p: string): boolean {
+  if (FILE_PATH_PREFIXES.some(prefix => p.startsWith(prefix))) {
+    return true
+  }
+  // Root-level config/source files have no '/' separator
+  if (!p.includes('/')) {
+    return ROOT_FILE_EXTENSIONS.some(ext => p.endsWith(ext))
+  }
+  return false
+}
 
 function extractTestPaths(block: string): string[] {
   const paths: string[] = []
   for (const m of block.matchAll(TEST_PATH_RE)) {
     const p = m[1]!
-    if (FILE_PATH_PREFIXES.some(prefix => p.startsWith(prefix))) {
+    if (isRecognisedPath(p)) {
       paths.push(p)
     }
   }

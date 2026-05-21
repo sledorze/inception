@@ -573,7 +573,49 @@ Design spec: `docs/META-LOOPS-AUDIT.md` Part 3.
 
 - [done] **17.1** **Effect-native runner + EventStore integration + observability**: `WorkflowRunner` port + Effect Activity/Saga adapter; `TriggerBus` subscribing to `EventStore`; every step outcome emits a trace event visible in `ObservabilityGateway`.
 
-- [todo] **17.2** **Migrate L1 Friction→Fix onto the primitive**: L1 re-expressed as a `Workflow` with typed AUTO/HYBRID/JUDGEMENT steps; `loop-health.sh` L1 block kept as peer until parity; acceptance test covers the full PAIN-open → archive-with-test-citation path.
+- [done] **17.2** **Migrate L1 Friction→Fix onto the primitive**: L1 re-expressed as a `Workflow` with typed AUTO/HYBRID/JUDGEMENT steps (`domain/l1FrictionFixWorkflow.ts`); `loop-health.sh` L1 block kept as peer; acceptance test `workflowL1FrictionFix.integration.test.ts` (11 tests) covers the full PAIN-open → archive-with-test-citation path via `parsePainMd` + `checkPainArchiveFormat` + `WorkflowRunner`.
+
+### Phase 17.exec — Durable, agentic, UI-triggered L1 workflow execution
+
+UI-trigger + real per-type step execution (AUTO→SandboxExecutor, HYBRID→clue events, JUDGEMENT→runAgentLoop) + durable `ClusterWorkflowEngine` + `SqlMessageStorage` via Effect's unstable Workflow primitive. All items fire in one PR; `EffectWorkflowRunner` adapter firewalls the "unstable" risk behind the existing `WorkflowRunner` port.
+
+- [done] **17.exec.1** Add 3 EventKinds + payload schemas in `domain/events.ts`: `WorkflowRunRequested`, `WorkflowClueSurfaced`, `WorkflowJudgementRendered`. Paired decode round-trip test in `tests/unit/events.unit.test.ts`.
+
+- [done] **17.exec.2** Extract `application/runStep.ts` service: per-type dispatcher `(step, runId, ctx) → Effect<void, RunStepError>`. Refactor `InMemoryWorkflowRunner.simulateStep` to call it. No behaviour change yet.
+
+- [done] **17.exec.3** Surface `SandboxExecutor` as a top-level layer in `bind.ts` (`sandboxLayer = OsProcessSandboxExecutor.layer`); provide into `toolkitLayer` AND `workflowRunnerLayer`. Update `bootstrap.integration.test.ts`.
+
+- [done] **17.exec.4** Fill in `runStep` per type: AUTO→`SandboxExecutor.run`; HYBRID→emit `WorkflowClueSurfaced` per clue; JUDGEMENT→emit `WorkflowJudgementRendered` (agent loop is TODO 17.exec.4b — pending `workflowJudgeOverrideLayer`).
+
+- [done] **17.exec.5** Add `EffectWorkflowRunner` adapter (`adapters/driven/EffectWorkflowRunner.ts`). `compile(def)` builds `Workflow.make`; one `Activity.make` per step delegating to `runStep`. Boot-time compilation from `WorkflowStore.listAll()`.
+
+- [done] **17.exec.6** Wire `EffectWorkflowRunner` + `InMemoryWorkflowStore.layerWithSeed` + `WorkflowEngine.layerMemory` into `bind.ts` `appLayer`. (Note: used `WorkflowEngine.layerMemory` not `ClusterWorkflowEngine` — see PAIN P84 + 17.exec.6b below.)
+
+- [done] **17.exec.7** Protocol test `tests/protocol/workflowRunner.spec.ts` parametrised over `InMemoryWorkflowRunner` + `EffectWorkflowRunner` (Liskov; same observable event sequence).
+
+- [done] **17.exec.8** HTTP routes in `main.ts`: `GET /api/admin/workflows` (list) + `POST /api/admin/workflows/:id/run` (emit `WorkflowRunRequested`, `forkDetach`, return `{runId}`). Acceptance: `tests/integration/workflowsAdminRoute.integration.test.ts`.
+
+- [done] **17.exec.9** Extend `read-traces` tool with optional `runId` filter in `GeorgesToolkit.ts`; matching filter in `EventStoreAdminQuery.trace()`.
+
+- [done] **17.exec.10** Frontend wiring: `backoffice/src/api/admin.ts` (`listWorkflows`, `triggerWorkflow`); `atoms.ts` (`workflowsAtom`, `triggerWorkflowAtom`); `components/app/Workflows.tsx` (list + `data-testid="trigger-workflow-<id>"` button); route in `App.tsx`; nav in `AppShell.tsx`; Vitest `Workflows.test.tsx` (8 tests, `RegistryProvider`+`AsyncResult` seeding, no `vi.mock`).
+
+- [done] **17.exec.11** Admin workflow E2E: `e2e/workflow-trigger.spec.ts` (5 tests). `e2e/helpers/admin.ts:loginAsAdmin` extracted. Covers: RBAC guard, list, 404 on unknown, trigger returns `{runId}`, `WorkflowRunRequested` emitted synchronously. Note: workflow completion not asserted — AUTO step shell/Node mismatch (P84); integration test covers completion.
+
+- [todo] **17.exec.4b** Thread `GeorgesToolkit` + `LlmProvider` into `workflowRunnerLayer` so JUDGEMENT step can call `runAgentLoop` via a `workflowJudgeOverrideLayer` (toolkit restricted to `read-traces`). Prerequisite: resolve P84 (AUTO step shell/Node mismatch) so the workflow can complete.
+
+- [todo] **17.exec.6b** Upgrade from `WorkflowEngine.layerMemory` to `ClusterWorkflowEngine.layer` + `SqlMessageStorage.layer` + `Sharding.layer` + single-node fakes for durable cross-restart replay. Separate `data/workflows.db` SQLite file.
+
+- [todo] **17.exec.12** Acceptance test: `tests/integration/workflowRunDurable.integration.test.ts` — full POST → durable run → replay-dedup assertion (rebuild layer, assert no duplicate step events).
+
+- [todo] **17.exec.13** Document Effect-Workflow adoption + "unstable" port-firewall strategy in `docs/SPEC.md §13` + `docs/META-LOOPS.md`.
+
+### Phase 17 cont.
+
+- [todo] **17.2b** **Alfred's back-office publishing substrate** — close the gap between Alfred observing and Alfred surfacing. Three deliverables:
+  1. `generate-report` tool added to Alfred's `PolicyGate` (admin toolkit alongside `read-traces`). Writes a structured executive report to `reports/executive.md` in the workspace (via `write-workspace`). Called at the end of the L1 JUDGEMENT step.
+  2. `GET /api/admin/report` endpoint that serves the latest `reports/executive.md` from the workspace (or a `ReportGenerated` EventStore event carrying the rendered markdown).
+  3. The `Dashboard.tsx` "System Overview" replaces its hardcoded cards with Alfred's living report — rendered as markdown with "Last updated by Alfred at…" from the event timestamp.
+  - **Rationale:** The back-office is Alfred's control room. Its content should be Alfred-generated (Claude builds the render substrate; Alfred populates it). This closes the SPEC §1 gap: Alfred can observe but cannot yet publish to the UI.
 
 - [todo] **17.3** **Alfred authoring path + FitnessLedger + L2.13 diversity reserve**: `proposeWorkflowEdit` application service wired into the Phase-15.3 `reviewDocumentEdits` pipeline; `FitnessLedger` port + rolling metrics per workflow; diversity reserve (L2.13) maintained by Alfred; R9 Pearson check (`correlation(proxy, georgesAcceptanceRate) < 0.5 → FitnessDrift event`).
 

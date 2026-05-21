@@ -1,0 +1,138 @@
+/**
+ * Shared per-type workflow step executor (Phase 17.exec.2 + 17.exec.4).
+ *
+ * Both InMemoryWorkflowRunner and EffectWorkflowRunner delegate here so
+ * the dispatch logic lives in exactly one place.
+ *
+ * Step-type mapping:
+ *   AUTO      → SandboxExecutor.run(step.command!, limits); fail on non-zero exit.
+ *   HYBRID    → emit WorkflowClueSurfaced events (fire-and-continue; no deferred wait).
+ *   JUDGEMENT → emit WorkflowJudgementRendered (agent loop wired in 17.exec.4b once
+ *               workflowJudgeOverrideLayer is threaded through the composition root).
+ */
+import { DateTime, Effect, Schema } from 'effect'
+import type { WorkflowStep } from '../../domain/workflow.ts'
+import { EventKind, WorkflowClueSurfacedPayload, WorkflowJudgementRenderedPayload } from '../../domain/events.ts'
+import type { CorrelationId } from '../../domain/ids.ts'
+import { makeSessionId } from '../../domain/ids.ts'
+import { CurrentTenantId } from '../../domain/tracing.ts'
+import { EventStore } from '../../ports/driven/EventStore.ts'
+import type { SandboxError } from '../../ports/driven/SandboxExecutor.ts'
+import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
+
+// ─── Error ────────────────────────────────────────────────────────────────────
+
+const RunStepErrorTag = '@app/host/RunStepError' as const
+export class RunStepError extends Schema.TaggedErrorClass<RunStepError>()(RunStepErrorTag, {
+  detail: Schema.String,
+  stepId: Schema.String,
+  stepType: Schema.String,
+}) {}
+
+// ─── Context ──────────────────────────────────────────────────────────────────
+
+export interface RunStepCtx {
+  readonly correlationId: CorrelationId
+  readonly runId: string
+  readonly workflowId: string
+}
+
+const STORY_REF = 'S17'
+
+// ─── Dispatcher ───────────────────────────────────────────────────────────────
+
+export const runStep = (
+  step: WorkflowStep,
+  ctx: RunStepCtx,
+): Effect.Effect<void, RunStepError | SandboxError, SandboxExecutor | EventStore> => {
+  switch (step.type) {
+    case 'AUTO':
+      return runAutoStep(step, ctx)
+    case 'HYBRID':
+      return runHybridStep(step, ctx)
+    case 'JUDGEMENT':
+      return runJudgementStep(step, ctx)
+  }
+}
+
+// ─── Per-type implementations ─────────────────────────────────────────────────
+
+const runAutoStep = (
+  step: WorkflowStep,
+  _ctx: RunStepCtx,
+): Effect.Effect<void, RunStepError | SandboxError, SandboxExecutor> =>
+  Effect.gen(function* () {
+    if (step.command === undefined) {
+      return
+    }
+    const exec = yield* SandboxExecutor
+    const result = yield* exec.run(step.command, { cpuMs: 30_000, memoryMb: 512, wallMs: 60_000 })
+    if (result.exitCode !== 0) {
+      return yield* new RunStepError({ detail: `exit ${result.exitCode}`, stepId: step.id, stepType: step.type })
+    }
+  })
+
+const runHybridStep = (step: WorkflowStep, ctx: RunStepCtx): Effect.Effect<void, never, EventStore> =>
+  Effect.gen(function* () {
+    const store = yield* EventStore
+    const tenantId = yield* CurrentTenantId
+    const sessionId = makeSessionId(ctx.runId)
+    const now = DateTime.formatIso(yield* DateTime.now)
+    const clues = step.clues ?? []
+    for (const clueId of clues) {
+      // TODO 17.exec.4c: enrich snapshot with real metrics from AdminQuery
+      // (pain:open-count, pain:archive-violations, etc.) when AdminQuery is
+      // threaded through the composition root into workflowRunnerLayer.
+      const payload = {
+        clueId,
+        runId: ctx.runId,
+        snapshot: { evaluatedAt: now },
+        stepId: step.id,
+        workflowId: ctx.workflowId,
+      }
+      yield* Schema.decodeUnknownEffect(WorkflowClueSurfacedPayload)(payload).pipe(Effect.orDie)
+      yield* store
+        .append({
+          actor: 'host',
+          correlationId: ctx.correlationId,
+          kind: EventKind.WorkflowClueSurfaced,
+          occurredAt: now,
+          payload,
+          schemaV: 1,
+          sessionId,
+          storyRef: STORY_REF,
+          tenantId,
+        })
+        .pipe(Effect.orDie)
+    }
+  })
+
+const runJudgementStep = (step: WorkflowStep, ctx: RunStepCtx): Effect.Effect<void, never, EventStore> =>
+  Effect.gen(function* () {
+    const store = yield* EventStore
+    const tenantId = yield* CurrentTenantId
+    const sessionId = makeSessionId(ctx.runId)
+    // TODO 17.exec.4b: fork runAgentLoop via workflowJudgeOverrideLayer once the
+    // composition root threads GeorgesToolkit + LlmProvider through EffectWorkflowRunner.
+    const payload = {
+      judgeActor: step.judgeActor ?? 'claude',
+      runId: ctx.runId,
+      stepId: step.id,
+      verdict: '[pending agent run]',
+      workflowId: ctx.workflowId,
+    }
+    yield* Schema.decodeUnknownEffect(WorkflowJudgementRenderedPayload)(payload).pipe(Effect.orDie)
+    yield* store
+      .append({
+        actor: 'host',
+        correlationId: ctx.correlationId,
+        kind: EventKind.WorkflowJudgementRendered,
+        occurredAt: DateTime.formatIso(yield* DateTime.now),
+        payload,
+        schemaV: 1,
+        sessionId,
+        storyRef: STORY_REF,
+        tenantId,
+      })
+      .pipe(Effect.orDie)
+  })

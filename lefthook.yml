@@ -96,6 +96,22 @@ pre-push:
         fi
         git fetch origin main
         git merge origin/main --no-edit
+    # Warn if any untracked .ts/.tsx files exist in source dirs (P82).
+    # Untracked files are visible to local typecheck but invisible to CI → ghost imports pass locally, fail remotely.
+    ghost-ts-check:
+      priority: 1
+      run: |
+        untracked=$(git ls-files --others --exclude-standard -- 'packages/*/src/**/*.ts' 'packages/*/src/**/*.tsx' 2>/dev/null)
+        if [ -n "$untracked" ]; then
+          echo "⚠  Untracked .ts/.tsx files in source directories (invisible to CI):"
+          echo "$untracked" | sed 's/^/  /'
+          echo "Commit or .gitignore these files, or CI typecheck may fail (P82)."
+          exit 1
+        fi
+      fail_text: |
+        Untracked TypeScript source files found. These are visible to local typecheck
+        but not to CI — ghost imports pass pre-push and fail in CI (P82).
+        Either commit the files or add them to .gitignore.
     # Syncpack + knip run unconditionally at push — catch drift/dead-code before it reaches remote.
     syncpack:
       priority: 2
@@ -149,5 +165,6 @@ commit-msg:
   commands:
     conventional:
       run: >
+        grep -qE "^Merge " {1} && exit 0;
         grep -qE "^(feat|fix|docs|style|refactor|test|chore|build|ci|perf|revert)(\(.+\))?: .+" {1}
         || { echo "Commit message must follow Conventional Commits: <type>(<scope>): <desc>"; exit 1; }

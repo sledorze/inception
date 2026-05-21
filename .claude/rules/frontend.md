@@ -46,6 +46,19 @@ The `no-frontend-component-api-import` dependency-cruiser rule **forbids** compo
 from importing `src/api/` directly. The `no-useAsyncFetch-import` rule forbids
 `useAsyncFetch` — use the `@effect/atom-react` + atoms pattern.
 
+**Types from `api/` that components need** must be re-exported via `src/atoms.ts`, never
+imported directly. `atoms.ts` is the approved bridge: it imports from `api/` (allowed) and
+components import from `atoms.ts` (allowed).
+
+```ts
+// src/atoms.ts — add the re-export here
+export type { Turn } from './api/chat.ts'
+
+// component — import from atoms, never from api/
+import type { Turn } from '../../atoms.ts' // ✅
+import type { Turn } from '../../api/chat.ts' // ❌ dep-cruiser violation
+```
+
 Components receive all data and side-effect callbacks as props. This keeps components
 pure and unit-testable without any network setup.
 

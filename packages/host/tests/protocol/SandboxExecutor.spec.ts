@@ -145,7 +145,8 @@ describe('OsProcessSandboxExecutor behaviour', () => {
       run(
         Effect.gen(function* () {
           const executor = yield* SandboxExecutor
-          return yield* executor.run('setTimeout(() => {}, 60_000)', {
+          // Prefix with const so isNodeScript detects it as JS (setTimeout alone routes to bash)
+          return yield* executor.run('const _=0; setTimeout(() => {}, 60_000)', {
             cpuMs: 5000,
             memoryMb: 64,
             wallMs: 200,
@@ -153,5 +154,25 @@ describe('OsProcessSandboxExecutor behaviour', () => {
         }),
       ),
     ).rejects.toThrow()
+  })
+
+  it('shell passthrough: plain shell commands run via bash (P84)', async () => {
+    const result: SandboxResult = await run(
+      Effect.gen(function* () {
+        const executor = yield* SandboxExecutor
+        return yield* executor.run('echo hello', DEFAULT_CONSTRAINTS)
+      }),
+    )
+    expect(result.exitCode).toBe(0)
+  })
+
+  it('shell passthrough: non-zero exit propagates (P84)', async () => {
+    const result: SandboxResult = await run(
+      Effect.gen(function* () {
+        const executor = yield* SandboxExecutor
+        return yield* executor.run('exit 3', DEFAULT_CONSTRAINTS)
+      }),
+    )
+    expect(result.exitCode).toBe(3)
   })
 })

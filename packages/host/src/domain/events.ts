@@ -49,12 +49,15 @@ export const EventKind = {
   ConversationTitled: 'ConversationTitled',
   ConversationRenamed: 'ConversationRenamed',
   // S17: Workflow execution events
+  WorkflowRunRequested: 'WorkflowRunRequested',
   WorkflowRunStarted: 'WorkflowRunStarted',
   WorkflowRunCompleted: 'WorkflowRunCompleted',
   WorkflowRunFailed: 'WorkflowRunFailed',
   WorkflowStepStarted: 'WorkflowStepStarted',
   WorkflowStepCompleted: 'WorkflowStepCompleted',
   WorkflowStepFailed: 'WorkflowStepFailed',
+  WorkflowClueSurfaced: 'WorkflowClueSurfaced',
+  WorkflowJudgementRendered: 'WorkflowJudgementRendered',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -292,4 +295,34 @@ export const WorkflowStepFailedPayload = Schema.Struct({
   runId: Schema.String,
   stepId: Schema.String,
   workflowId: Schema.String,
+})
+
+// Emitted when the admin triggers a workflow run from the UI.
+export const WorkflowRunRequestedPayload = Schema.Struct({
+  correlationId: Schema.String,
+  runId: Schema.String,
+  workflowId: Schema.String,
+})
+
+// Emitted once per clue by a HYBRID step (fire-and-continue; no deferred wait).
+export const WorkflowClueSurfacedPayload = Schema.Struct({
+  clueId: Schema.String,
+  runId: Schema.String,
+  snapshot: Schema.Unknown,
+  stepId: Schema.String,
+  workflowId: Schema.String,
+})
+
+// Emitted when a JUDGEMENT step's agent loop produces a verdict.
+export const WorkflowJudgementRenderedPayload = Schema.Struct({
+  judgeActor: Schema.String,
+  runId: Schema.String,
+  stepId: Schema.String,
+  verdict: Schema.String,
+  workflowId: Schema.String,
+})
+
+// Request body for POST /api/admin/workflows/:id/run.
+export const WorkflowRunBody = Schema.Struct({
+  correlationId: Schema.optional(Schema.String),
 })

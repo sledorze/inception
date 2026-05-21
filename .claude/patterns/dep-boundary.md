@@ -95,3 +95,47 @@ export type AppServices = Layer.Success<typeof appLayer> // derived, never hand-
 ```ts
 import { appLayer, GeorgesToolkit } from './runtime/bind.ts'
 ```
+
+## Shared logic used by two driven adapters
+
+When two driven adapters need to share a helper function (e.g., a step dispatcher used by both
+`InMemoryWorkflowRunner` and `EffectWorkflowRunner`), the helper belongs in `adapters/driven/`
+as a **flat file** — NOT in `application/`.
+
+```ts
+// ❌ WRONG — application/ cannot be imported by driven adapters
+// application/runStep.ts
+// adapters/driven/InMemoryWorkflowRunner.ts
+import { runStep } from '../../application/runStep.ts' // → host-driven-adapter-no-application violation
+
+// ✅ CORRECT — flat file alongside the adapters that share it
+// adapters/driven/runStep.ts
+// adapters/driven/InMemoryWorkflowRunner.ts
+import { runStep } from './runStep.ts' // same directory: no violation
+```
+
+### Why this works: the `siblingsIsolated` rule is subdirectory-scoped
+
+`adapters/driven` is declared `siblingsIsolated(dependsOn('ports'))` in the arch-dsl model. The
+`siblingsIsolated` constraint only fires on files inside **named subdirectories**:
+
+```
+dep-cruiser from: ^packages/host/src/adapters/driven/([^/]+)/
+                                                             ^^^
+                                                    requires a sub-dir separator
+```
+
+A flat file like `adapters/driven/runStep.ts` does not match this pattern.
+**Flat files at the top level of `adapters/driven/` can freely import each other.**
+
+If adapters are in subdirectories (e.g., `adapters/driven/sandbox/OsProcessSandboxExecutor.ts`),
+those subdirectories ARE siblings and cannot import each other — wire them through `runtime/bind.ts`.
+
+### Decision table
+
+| Helper location                | Legal importers                                   | Use when                             |
+| ------------------------------ | ------------------------------------------------- | ------------------------------------ |
+| `domain/`                      | everything (domain is a pure leaf)                | pure function, no port imports       |
+| `application/`                 | other `application/`, driving adapters, `main.ts` | orchestration via ports              |
+| `adapters/driven/` (flat file) | other flat files in `adapters/driven/`            | shared logic between driven adapters |
+| `ports/driven/`                | `adapters/driven/`, `application/`                | port interface + schema only         |

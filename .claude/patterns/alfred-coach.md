@@ -122,6 +122,58 @@ Alfred has no S4-equivalent self-edit cycle on his own prompt. `alfred.md` lives
 `readAgentMd`). This bounds the recursion. If Alfred-edits-alfred becomes a desired
 story, it gets its own SPEC entry and a separate phase.
 
+### 6. Applying the same composition override to Workflow JUDGEMENT steps (TODO 17.exec.4b)
+
+The `alfredLayer.ts` pattern generalises to any context that needs a restricted agent loop.
+Workflow JUDGEMENT steps (TODO 17.exec.4b) require the same approach:
+
+```ts
+// runtime/workflowJudgeLayer.ts — mirrors alfredLayer.ts
+import { Layer } from 'effect'
+import { InMemoryPolicyGate } from '../adapters/driven/InMemoryPolicyGate.ts'
+import { GeorgesToolkitLive } from '../adapters/driving/GeorgesToolkit.ts'
+import { CurrentSessionActor } from '../domain/tracing.ts'
+
+const JUDGE_PERMITTED_TOOLS = ['read-traces'] as const
+
+const judgeToolkitLayer = GeorgesToolkitLive.pipe(Layer.provide(InMemoryPolicyGate.layer(JUDGE_PERMITTED_TOOLS)))
+
+export const workflowJudgeOverrideLayer = Layer.mergeAll(
+  judgeToolkitLayer,
+  Layer.succeed(CurrentSessionActor, 'alfred' as AgentActor), // or a new 'workflow-judge' actor
+)
+```
+
+`workflowRunnerLayer` in `bind.ts` must also receive `LlmProvider` (via `llmLayer`) and
+`GeorgesToolkit` so the JUDGEMENT step can `yield* GeorgesToolkit` inside the override:
+
+```ts
+// In bind.ts — wire judge deps into workflowRunnerLayer
+export const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
+  Layer.provide(workflowStoreLayer),
+  Layer.provide(eventStoreLayer),
+  Layer.provide(sandboxLayer),
+  Layer.provide(WorkflowEngine.layerMemory),
+  Layer.provide(llmLayer), // ← add: JUDGEMENT needs LLM
+  Layer.provide(GeorgesToolkitLive), // ← add: JUDGEMENT yields* GeorgesToolkit
+)
+```
+
+Then in `runStep.ts`, `runJudgementStep` forks the agent loop under the override layer:
+
+```ts
+const runJudgementStep = (step, ctx) =>
+  Effect.gen(function* () {
+    const toolkit = yield* GeorgesToolkit // restricted to 'read-traces' via override
+    const result = yield* runAgentLoop(toolkit, buildJudgeBrief(step, ctx))
+    // emit WorkflowJudgementRendered with result summary
+  }).pipe(Effect.provide(workflowJudgeOverrideLayer))
+```
+
+Key difference from Alfred: the override is applied inside `runJudgementStep`, not at the
+`Effect.forkDetach` call site in `main.ts`. The workflow engine calls `runStep` via the
+`Activity.make` callback, so the `Effect.provide` must be inside the activity itself.
+
 ---
 
 ## Identity in the event log

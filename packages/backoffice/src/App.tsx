@@ -7,6 +7,9 @@ import { ObservabilitySection } from './components/app/ObservabilitySection.tsx'
 import { GovernanceSection } from './components/app/GovernanceSection.tsx'
 import { DevToolsSection } from './components/app/DevToolsSection.tsx'
 import { ConfigSection } from './components/app/ConfigSection.tsx'
+import { Workflows } from './components/app/Workflows.tsx'
+import { WorkflowRunDetail } from './components/app/WorkflowRunDetail.tsx'
+import { Dashboard } from './components/app/Dashboard.tsx'
 
 export function App() {
   const [authed, setAuthed] = useState(() => getToken() !== null)
@@ -30,7 +33,7 @@ export function App() {
     <BrowserRouter>
       <AppShell onLogout={handleLogout}>
         <Routes>
-          <Route element={<Navigate replace to="/observability" />} path="/" />
+          <Route element={<Dashboard />} path="/" />
           <Route element={<ObservabilitySection />} path="/observability" />
           <Route element={<ObservabilitySection />} path="/observability/sessions/:sessionId" />
           <Route element={<GovernanceSection />} path="/governance" />
@@ -38,6 +41,8 @@ export function App() {
           <Route element={<DevToolsSection />} path="/devtools" />
           <Route element={<DevToolsSection />} path="/devtools/:tool" />
           <Route element={<ConfigSection />} path="/config" />
+          <Route element={<Workflows />} path="/workflows" />
+          <Route element={<WorkflowRunDetail />} path="/workflows/runs/:runId" />
           <Route element={<Navigate replace to="/observability" />} path="*" />
         </Routes>
       </AppShell>

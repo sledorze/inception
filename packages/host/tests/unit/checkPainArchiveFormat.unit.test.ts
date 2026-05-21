@@ -46,6 +46,19 @@ describe('checkPainArchiveFormat', () => {
     expect(violations[0]!.reason).toMatch('missing closure type')
   })
 
+  it('accepts a root-level config file (no directory prefix) as a valid test path', () => {
+    const line = 'FIXED 2026-05-18 in abc12345 — test: `lefthook.yml` (ghost-ts-check step)'
+    const violations = checkPainArchiveFormat(line, alwaysExists)
+    expect(violations).toHaveLength(0)
+  })
+
+  it('rejects a root-level file with an unrecognised extension', () => {
+    const line = 'FIXED 2026-05-18 in abc12345 — test: somefile.xyz (whatever)'
+    const violations = checkPainArchiveFormat(line, alwaysExists)
+    expect(violations).toHaveLength(1)
+    expect(violations[0]!.reason).toMatch('missing closure type')
+  })
+
   it('ignores non-FIXED lines (markdown headers, description text, etc.)', () => {
     const content = `## P1 — Some pain item\nSymptom: ...\nFIXED 2026-05-18 in abc12345 — test: packages/host/tests/unit/ids.unit.test.ts`
     const violations = checkPainArchiveFormat(content, alwaysExists)

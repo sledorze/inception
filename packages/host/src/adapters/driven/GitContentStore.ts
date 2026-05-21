@@ -1,5 +1,5 @@
 /**
- * GitContentStore — bootstrap ContentStore adapter (§10.1 Q3, TODO 1.22).
+ * GitContentStore — bootstrap ContentStore adapter (§10.1 Q3, Phase 1.22).
  *
  * Stores CAS blobs as files under <gitRoot>/.git/cas/<sha256[0:2]>/<sha256[2:]>.
  * Stores named refs as plain-text files under <gitRoot>/.git/cas-refs/<name>.

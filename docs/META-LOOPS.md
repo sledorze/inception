@@ -1,6 +1,12 @@
 # Meta-loops — Design and Measurement
 
-This project improves itself through six explicit feedback loops.
+This project improves itself through six explicit feedback loops operated by a three-tier AI chain:
+
+**Claude → Alfred → Georges**
+
+- **Claude** builds and hardens the substrate (Host). Runs the loops below to keep the factory healthy.
+- **Alfred** operates the back-office. His L1 workflow runs quality checks and surfaces friction; his JUDGEMENT step synthesises a living executive report that the back-office dashboard renders.
+- **Georges** serves end users. Alfred maintains the working methods and tool surface Georges operates under.
 
 **Source of objectivity: `pnpm loop:health`** — a script that computes metrics from repo
 artifacts (git log, file counts, CI results). It exits non-zero on red signals and prints what

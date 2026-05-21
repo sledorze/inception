@@ -5,6 +5,46 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 
 ---
 
+## P86 — `validateWorkflow` does not detect shell-syntax commands in AUTO steps
+
+**Severity:** slows
+**Symptom:** `validateWorkflow` validated structure but not whether AUTO step `command` values were valid Node.js; `OsProcessSandboxExecutor` would fail at execution time with SyntaxError for shell commands.
+**Candidate fix filed:** add shell-syntax heuristic to `validateWorkflow`. Superseded by P84 fix (option b) — shell passthrough means shell commands are now valid AUTO step commands; no validator check needed.
+
+FIXED 2026-05-21 in commit after P84 — moot: OsProcessSandboxExecutor now routes non-JS commands via `bash -c` so shell syntax is valid. test: `packages/host/tests/protocol/SandboxExecutor.spec.ts` — "shell passthrough: plain shell commands run via bash (P84)" and "shell passthrough: non-zero exit propagates (P84)".
+
+---
+
+## P84 — L1 workflow AUTO steps use shell-command syntax but `OsProcessSandboxExecutor` executes Node.js
+
+**Severity:** slows
+**Symptom:** `l1FrictionFixWorkflow.ts` AUTO steps (`pnpm run check-pain-archive-format`, `scripts/loop-health.sh --l1-open-count`) wrote to a `.js` temp file and ran via `node`, causing SyntaxError on shell commands. `InMemorySandboxExecutor` masked the issue in all tests.
+**Candidate fix:** Option (b) chosen — shell passthrough in `OsProcessSandboxExecutor`: detect JS scripts by first token (`const|let|var|function|class|import|export|require|module.|process.|console.`); run everything else via `bash -c`.
+
+FIXED 2026-05-21 in next commit after hunt — test: `packages/host/tests/protocol/SandboxExecutor.spec.ts` — "shell passthrough: plain shell commands run via bash (P84)" exits 0; "shell passthrough: non-zero exit propagates (P84)" exits 3. Protocol test file: `packages/host/tests/protocol/SandboxExecutor.spec.ts`.
+
+---
+
+## P85 — `Sessions.test.tsx` and `WorkBoard.test.tsx` mock atoms via `vi.mock` — should use `RegistryProvider`
+
+**Severity:** annoys
+**Symptom:** Both test files used `vi.mock('@effect/atom-react', ...)` and `vi.mock('../../atoms.ts', ...)` to replace the whole atom library with plain React state, losing `AsyncResult` typing guarantees and bypassing Effect atom machinery.
+**Candidate fix:** Migrate to `RegistryProvider` + `initialValues` pattern from `Workflows.test.tsx`; seed atoms with real `AsyncResult` values; keep rendering-boundary mocks (`VirtualList`, `Patterns.tsx`, `SessionDetail.tsx`).
+
+FIXED 2026-05-21 in hunt commit — test: `packages/backoffice/src/components/app/Sessions.test.tsx` + `packages/backoffice/src/components/app/WorkBoard.test.tsx` (9 tests, all pass without `vi.mock('@effect/atom-react')` or `vi.mock('../../atoms.ts')`).
+
+---
+
+## P82 — Pre-push hooks pass on untracked files that CI cannot see
+
+**Severity:** slows (CI fails on a green pre-push; root cause is invisible until the run completes)
+
+**Symptom:** `tsgo --noEmit` and `depcruise` in pre-push run against the working tree (includes untracked files); CI only sees committed files. Ghost imports pass locally and fail in CI. Observed: `TurnItem.tsx` committed with `import './MarkdownContent.tsx'` (untracked); CI failed with "Cannot find module './MarkdownContent.tsx'".
+
+FIXED 2026-05-21 in feat/s4-self-improvement-cycle — test: `lefthook.yml` (`ghost-ts-check` pre-push step: `git ls-files --others --exclude-standard -- 'packages/*/src/**/*.ts' 'packages/*/src/**/*.tsx'` → exits 1 if any untracked .ts/.tsx exist; implementation chose exit 1 over warning for stronger protection against CI drift).
+
+---
+
 ## P80 — `VirtualList` design-system component untracked and untested
 
 **Severity:** annoys (5 backoffice components import `@app/design-system/virtual-list` but the file is not committed; CI will pass locally but break on a fresh checkout)
