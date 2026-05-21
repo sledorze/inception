@@ -1,0 +1,42 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "inception": {
+      "command": ["node_modules/.bin/tsx", "packages/host/bin/observe.ts"],
+      "enabled": true,
+      "type": "local"
+    },
+    "serena": {
+      "command": ["serena", "start-mcp-server", "--context", "ide-assistant", "--enable-web-dashboard", "False"],
+      "enabled": true,
+      "type": "local"
+    },
+    "shadcn": {
+      "command": ["node_modules/.bin/shadcn", "mcp"],
+      "enabled": true,
+      "type": "local"
+    },
+    "ts-refactor": {
+      "command": ["npx", "-y", "mcp-refactor-typescript@latest"],
+      "enabled": true,
+      "type": "local"
+    },
+    "xray": {
+      "command": ["xray-mcp"],
+      "enabled": true,
+      "type": "local"
+    }
+  },
+  "provider": {
+    "lmstudio": {
+      "api": "openai",
+      "models": {
+        "qwopus3.5-9b-coder": { "name": "qwopus3.5-9b-coder" },
+        "qwopus3.6-35b-a3b-v1@q4_k_s": { "name": "qwopus3.6-35b-a3b-v1@q4_k_s" }
+      },
+      "options": {
+        "baseURL": "http://192.168.0.15:1235/v1"
+      }
+    }
+  }
+}
