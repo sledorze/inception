@@ -1,4 +1,4 @@
-import { Clock, Effect, Layer, Option, Ref } from 'effect'
+import { DateTime, Effect, Layer, Option, Ref } from 'effect'
 import { validateWorkflow } from '../../domain/workflow.ts'
 import type { FitnessVector, Workflow, WorkflowRun, WorkflowVersion } from '../../domain/workflow.ts'
 import { WorkflowStore, WorkflowValidationError } from '../../ports/driven/WorkflowStore.ts'
@@ -11,7 +11,7 @@ export const InMemoryWorkflowStore = {
       const versions = yield* Ref.make<readonly WorkflowVersion[]>([])
       const runs = yield* Ref.make<readonly WorkflowRun[]>([])
 
-      const nowIso = Effect.map(Clock.currentTimeMillis, ms => new Date(ms).toISOString())
+      const nowIso = Effect.map(DateTime.now, DateTime.formatIso)
 
       return WorkflowStore.of({
         get: (id: string) =>
@@ -56,7 +56,7 @@ export const InMemoryWorkflowStore = {
           Effect.gen(function* () {
             const violation = validateWorkflow(workflow)
             if (violation !== null) {
-              return yield* Effect.fail(new WorkflowValidationError({ reason: violation }))
+              return yield* new WorkflowValidationError({ reason: violation })
             }
             const archivedAt = yield* nowIso
             const existing = yield* Ref.get(workflows)
