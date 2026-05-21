@@ -6,8 +6,13 @@
  * Provenance: decision events carry the proposalId (contentHash of the proposal).
  */
 import { createHash } from 'node:crypto'
-import { DateTime, Effect, Schema } from 'effect'
-import { EventKind, WorkingMethodEditProposedPayload } from '../domain/events.ts'
+import { DateTime, Effect, Option, Schema } from 'effect'
+import {
+  AgentMdAmendedPayload,
+  EventKind,
+  WorkingMethodEditProposedPayload,
+  WorkingMethodEditRejectedPayload,
+} from '../domain/events.ts'
 import { CurrentTenantId } from '../domain/tracing.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import type { StoredEvent } from '../ports/driven/EventStore.ts'
@@ -23,10 +28,17 @@ export const listPendingDocumentEdits: Effect.Effect<readonly StoredEvent[], nev
     const all = yield* store.query({}).pipe(Effect.orDie)
     const decided = new Set<string>()
     for (const e of all) {
-      if (e.kind === EventKind.WorkingMethodEditRejected || e.kind === EventKind.AgentMdAmended) {
-        const p = e.payload as { proposalId?: string }
-        if (p.proposalId !== undefined) {
-          decided.add(p.proposalId)
+      if (e.kind === EventKind.WorkingMethodEditRejected) {
+        const decoded = yield* Schema.decodeUnknownEffect(WorkingMethodEditRejectedPayload)(e.payload).pipe(
+          Effect.option,
+        )
+        if (Option.isSome(decoded)) {
+          decided.add(decoded.value.proposalId)
+        }
+      } else if (e.kind === EventKind.AgentMdAmended) {
+        const decoded = yield* Schema.decodeUnknownEffect(AgentMdAmendedPayload)(e.payload).pipe(Effect.option)
+        if (Option.isSome(decoded) && decoded.value.proposalId !== undefined) {
+          decided.add(decoded.value.proposalId)
         }
       }
     }

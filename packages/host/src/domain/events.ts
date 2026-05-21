@@ -107,6 +107,9 @@ export const AgentMdAmendedPayload = Schema.Struct({
   newHash: Schema.String,
   patternIds: Schema.optional(Schema.Array(Schema.String)),
   prevHash: Schema.String,
+  // Present when the amendment originated from a WorkingMethodEditProposed approval (S4).
+  // Absent on legacy AgentMdAmended events written before Phase 15.
+  proposalId: Schema.optional(Schema.String),
   rationale: Schema.String,
 })
 
