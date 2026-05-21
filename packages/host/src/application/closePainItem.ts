@@ -13,8 +13,8 @@ import { CurrentCorrelationId, CurrentTenantId } from '../domain/tracing.ts'
 import { ContentStore } from '../ports/driven/ContentStore.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 
-export type PainSeverity = Schema.Schema.Type<typeof PainItemArchivedPayload>['severity']
-export type PainClosureType = Schema.Schema.Type<typeof PainItemArchivedPayload>['closureType']
+type PainSeverity = Schema.Schema.Type<typeof PainItemArchivedPayload>['severity']
+type PainClosureType = Schema.Schema.Type<typeof PainItemArchivedPayload>['closureType']
 
 export interface ClosePainItemInput {
   readonly painId: string // 'P<number>' — e.g. 'P87'
@@ -26,7 +26,7 @@ export interface ClosePainItemInput {
   readonly repoRoot: string // absolute workspace root; used to resolve testPath
 }
 
-export const PainItemClosureErrorTag = '@app/host/PainItemClosureError' as const
+const PainItemClosureErrorTag = '@app/host/PainItemClosureError' as const
 export class PainItemClosureError extends Schema.TaggedErrorClass<PainItemClosureError>()(PainItemClosureErrorTag, {
   reason: Schema.String,
 }) {}
