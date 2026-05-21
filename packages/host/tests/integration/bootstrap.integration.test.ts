@@ -19,9 +19,11 @@ import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { SandboxExecutor } from '../../src/ports/driven/SandboxExecutor.ts'
 import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../../src/ports/driven/WorkflowStore.ts'
-import { appLayer } from '../../src/runtime/bind.ts'
+import { testAppLayer } from '../../src/runtime/bind.ts'
 
-layer(appLayer)('bootstrap — appLayer composition root (bind.ts)', it => {
+// testAppLayer uses WorkflowEngine.layerMemory instead of ClusterWorkflowEngine so that
+// @effect/vitest's afterAll scope-close completes without hanging on sharding daemon fibers.
+layer(testAppLayer)('bootstrap — appLayer composition root (bind.ts)', it => {
   it.effect('resolves EventStore and accepts a query without throwing', () =>
     Effect.gen(function* () {
       const store = yield* EventStore

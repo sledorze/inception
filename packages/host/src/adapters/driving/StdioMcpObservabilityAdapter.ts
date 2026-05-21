@@ -1,13 +1,10 @@
-import { DateTime, Effect, FileSystem, Layer, Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import { McpServer, Tool, Toolkit } from 'effect/unstable/ai'
 import * as NodeStdio from '@effect/platform-node/NodeStdio'
-import { EventKind } from '../../domain/events.ts'
-import { bootstrapSessionId } from '../../domain/ids.ts'
-import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
-import { ContentStore } from '../../ports/driven/ContentStore.ts'
-import { EventStore } from '../../ports/driven/EventStore.ts'
+import { Layer } from 'effect'
 import { AdminQuery } from '../../ports/driving/AdminQuery.ts'
 import { ObservabilityGateway } from '../../ports/driving/ObservabilityGateway.ts'
+import { WorkItemGateway } from '../../ports/driving/WorkItemGateway.ts'
 
 const ListEventsTool = Tool.make('list-events', {
   description: 'Query events from the event store. Returns matching ObservedEvents.',
@@ -93,6 +90,71 @@ const FindTodoActivityTool = Tool.make('find-todo-activity', {
   success: Schema.Array(Schema.Unknown),
 })
 
+const OpenPainItemTool = Tool.make('open-pain-item', {
+  description:
+    'Open a new PAIN item: emits PainItemOpened event to EventStore, stores body in ContentStore, ' +
+    'and appends the block to docs/PAIN.md. Idempotent (content-hash).',
+  failure: Schema.Struct({ message: Schema.String }),
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    body: Schema.String, // full ## P<id> — Title\n\n... block
+    painId: Schema.String, // 'P89'
+    severity: Schema.String, // 'slows' | 'blocks' | 'annoys'
+    title: Schema.String,
+  }),
+  success: Schema.Struct({ bodyRef: Schema.String, painId: Schema.String }),
+})
+
+const ListPainItemsTool = Tool.make('list-pain-items', {
+  description: 'List currently open PAIN items from docs/PAIN.md. Supports limit/offset pagination and orderBy.',
+  failure: Schema.Struct({ message: Schema.String }),
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    limit: Schema.optional(Schema.Number),
+    offset: Schema.optional(Schema.Number),
+    orderBy: Schema.optional(Schema.Literals(['id', 'severity'])),
+    orderDir: Schema.optional(Schema.Literals(['asc', 'desc'])),
+  }),
+  success: Schema.Struct({
+    items: Schema.Array(Schema.Unknown),
+    total: Schema.Number,
+  }),
+})
+
+const OpenTodoItemTool = Tool.make('open-todo-item', {
+  description:
+    'Open a new TODO item: emits TodoItemOpened event to EventStore and appends the item ' +
+    'to the appropriate phase section in docs/TODO.md.',
+  failure: Schema.Struct({ message: Schema.String }),
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    body: Schema.optional(Schema.String),
+    phase: Schema.String, // e.g. '18 — MCP-first PAIN/TODO management'
+    status: Schema.optional(Schema.Literals(['todo', 'in-progress', 'blocked', 'parked'])),
+    title: Schema.String,
+    todoId: Schema.String, // e.g. '18.1'
+  }),
+  success: Schema.Struct({ todoId: Schema.String }),
+})
+
+const ListTodoItemsTool = Tool.make('list-todo-items', {
+  description:
+    'List current TODO items from docs/TODO.md. Optionally filter by status. Supports limit/offset pagination and orderBy.',
+  failure: Schema.Struct({ message: Schema.String }),
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    limit: Schema.optional(Schema.Number),
+    offset: Schema.optional(Schema.Number),
+    orderBy: Schema.optional(Schema.Literals(['id', 'phase', 'status'])),
+    orderDir: Schema.optional(Schema.Literals(['asc', 'desc'])),
+    status: Schema.optional(Schema.Literals(['todo', 'in-progress', 'done', 'blocked', 'parked'])),
+  }),
+  success: Schema.Struct({
+    items: Schema.Array(Schema.Unknown),
+    total: Schema.Number,
+  }),
+})
+
 const ClosePainItemTool = Tool.make('close-pain-item', {
   description:
     'Archive a PAIN item as a typed PainItemArchived event. ' +
@@ -119,67 +181,40 @@ const ObservabilityToolkit = Toolkit.make(
   StartTodoItemTool,
   FindTodoActivityTool,
   ClosePainItemTool,
+  OpenPainItemTool,
+  ListPainItemsTool,
+  OpenTodoItemTool,
+  ListTodoItemsTool,
 )
 
 const ObservabilityToolkitLive = ObservabilityToolkit.toLayer(
   Effect.gen(function* () {
     const gw = yield* ObservabilityGateway
     const adminQuery = yield* AdminQuery
-    const eventStoreService = yield* EventStore
-    const fs = yield* FileSystem.FileSystem
-    const contentStore = yield* ContentStore
-    const repoRoot = process.cwd()
+    const workItemGateway = yield* WorkItemGateway
     return ObservabilityToolkit.of({
       'close-pain-item': Effect.fn('ObservabilityToolkit.closePainItem')(function* (args) {
-        if (args.closureType === 'fixed') {
-          if (args.testPath === undefined || args.testPath === '') {
-            return yield* Effect.fail({ message: "closureType 'fixed' requires testPath" })
-          }
-          const absPath = args.testPath.startsWith('/') ? args.testPath : `${repoRoot}/${args.testPath}`
-          const pathExists = yield* fs.exists(absPath).pipe(Effect.orDie)
-          if (!pathExists) {
-            return yield* Effect.fail({ message: `testPath does not exist on disk: ${args.testPath}` })
-          }
-        }
-        const bodyRef = yield* contentStore.put(new TextEncoder().encode(args.body)).pipe(Effect.orDie)
-        const correlationId = yield* CurrentCorrelationId
-        const tenantId = yield* CurrentTenantId
-        yield* eventStoreService
-          .append({
-            actor: 'claude',
-            correlationId,
-            kind: EventKind.PainItemArchived,
-            occurredAt: DateTime.formatIso(yield* DateTime.now),
-            payload: {
-              bodyRef,
-              closureType: args.closureType,
-              commitRef: args.commitRef,
-              painId: args.painId,
-              severity: args.severity,
-              testPath: args.testPath ?? null,
-            },
-            schemaV: 1,
-            sessionId: bootstrapSessionId,
-            storyRef: 'PAIN',
-            tenantId,
+        return yield* workItemGateway
+          .closePainItem({
+            body: args.body,
+            closureType: args.closureType,
+            commitRef: args.commitRef,
+            painId: args.painId,
+            severity: args.severity,
+            testPath: args.testPath ?? null,
           })
-          .pipe(Effect.orDie)
-        return { message: `PainItemArchived: ${args.painId} (${args.closureType}) — bodyRef: ${bodyRef}` }
+          .pipe(
+            Effect.map(() => ({ message: `PainItemArchived: ${args.painId} (${args.closureType})` })),
+            Effect.mapError(e => ({ message: e.reason })),
+          )
       }),
       'complete-todo-item': Effect.fn('ObservabilityToolkit.completeTodoItem')(function* (args) {
-        const correlationId = yield* CurrentCorrelationId
-        const tenantId = yield* CurrentTenantId
-        yield* eventStoreService
-          .append({
-            actor: 'claude',
-            correlationId,
-            kind: EventKind.TodoItemCompleted,
-            occurredAt: DateTime.formatIso(yield* DateTime.now),
-            payload: { commitRef: args.commitRef ?? null, phase: args.phase, title: args.title, todoId: args.todoId },
-            schemaV: 1,
-            sessionId: bootstrapSessionId,
-            storyRef: 'TODO',
-            tenantId,
+        yield* workItemGateway
+          .completeTodoItem({
+            commitRef: args.commitRef ?? null,
+            phase: args.phase,
+            title: args.title,
+            todoId: args.todoId,
           })
           .pipe(Effect.orDie)
         return { message: `TodoItemCompleted: ${args.todoId}` }
@@ -216,6 +251,61 @@ const ObservabilityToolkitLive = ObservabilityToolkit.toLayer(
           })
           .pipe(Effect.mapError(error => ({ message: String(error.cause) })))
       }),
+      'list-pain-items': Effect.fn('ObservabilityToolkit.listPainItems')(function* (args) {
+        const all = yield* adminQuery.pain().pipe(Effect.mapError(error => ({ message: String(error.cause) })))
+        const SEVERITY_RANK: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3 }
+        const dir = args.orderDir === 'desc' ? -1 : 1
+        const sorted = [...all].sort((a, b) => {
+          if (args.orderBy === 'severity') {
+            return dir * ((SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9))
+          }
+          // default: sort by numeric ID (P87 < P88)
+          return dir * (parseInt(a.id.slice(1), 10) - parseInt(b.id.slice(1), 10))
+        })
+        const offset = args.offset ?? 0
+        const page = args.limit !== undefined ? sorted.slice(offset, offset + args.limit) : sorted.slice(offset)
+        return { items: page, total: all.length }
+      }),
+      'list-todo-items': Effect.fn('ObservabilityToolkit.listTodoItems')(function* (args) {
+        const all = yield* adminQuery.work().pipe(Effect.mapError(error => ({ message: String(error.cause) })))
+        const filtered = args.status !== undefined ? all.filter(t => t.status === args.status) : all
+        const STATUS_RANK: Record<string, number> = { blocked: 2, done: 4, 'in-progress': 0, parked: 3, todo: 1 }
+        const dir = args.orderDir === 'desc' ? -1 : 1
+        const sorted = [...filtered].sort((a, b) => {
+          if (args.orderBy === 'phase') {
+            return dir * a.phase.localeCompare(b.phase)
+          }
+          if (args.orderBy === 'status') {
+            return dir * ((STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9))
+          }
+          // default: sort by todoId string (natural order preserves phase grouping)
+          return dir * a.id.localeCompare(b.id, undefined, { numeric: true })
+        })
+        const offset = args.offset ?? 0
+        const page = args.limit !== undefined ? sorted.slice(offset, offset + args.limit) : sorted.slice(offset)
+        return { items: page, total: filtered.length }
+      }),
+      'open-pain-item': Effect.fn('ObservabilityToolkit.openPainItem')(function* (args) {
+        return yield* workItemGateway
+          .openPainItem({
+            body: args.body,
+            painId: args.painId,
+            severity: args.severity,
+            title: args.title,
+          })
+          .pipe(Effect.mapError(e => ({ message: e.reason })))
+      }),
+      'open-todo-item': Effect.fn('ObservabilityToolkit.openTodoItem')(function* (args) {
+        return yield* workItemGateway
+          .openTodoItem({
+            ...(args.body !== undefined && { body: args.body }),
+            phase: args.phase,
+            status: args.status ?? 'todo',
+            title: args.title,
+            todoId: args.todoId,
+          })
+          .pipe(Effect.mapError(e => ({ message: e.reason })))
+      }),
       replay: Effect.fn('ObservabilityToolkit.replay')(function* ({ fromId }) {
         const collected: unknown[] = []
         yield* gw
@@ -228,19 +318,11 @@ const ObservabilityToolkitLive = ObservabilityToolkit.toLayer(
         return collected
       }),
       'start-todo-item': Effect.fn('ObservabilityToolkit.startTodoItem')(function* (args) {
-        const correlationId = yield* CurrentCorrelationId
-        const tenantId = yield* CurrentTenantId
-        yield* eventStoreService
-          .append({
-            actor: 'claude',
-            correlationId,
-            kind: EventKind.TodoItemStarted,
-            occurredAt: DateTime.formatIso(yield* DateTime.now),
-            payload: { phase: args.phase, title: args.title, todoId: args.todoId },
-            schemaV: 1,
-            sessionId: bootstrapSessionId,
-            storyRef: 'TODO',
-            tenantId,
+        yield* workItemGateway
+          .startTodoItem({
+            phase: args.phase,
+            title: args.title,
+            todoId: args.todoId,
           })
           .pipe(Effect.orDie)
         return { message: `TodoItemStarted: ${args.todoId}` }

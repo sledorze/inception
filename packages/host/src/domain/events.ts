@@ -58,9 +58,11 @@ export const EventKind = {
   WorkflowStepFailed: 'WorkflowStepFailed',
   WorkflowClueSurfaced: 'WorkflowClueSurfaced',
   WorkflowJudgementRendered: 'WorkflowJudgementRendered',
-  // PAIN lifecycle: closed pain items archived as events (P87)
+  // PAIN lifecycle: open + archived items tracked as events (S18)
+  PainItemOpened: 'PainItemOpened',
   PainItemArchived: 'PainItemArchived',
-  // TODO lifecycle: task state transitions tracked as events
+  // TODO lifecycle: task state transitions tracked as events (S18)
+  TodoItemOpened: 'TodoItemOpened',
   TodoItemCompleted: 'TodoItemCompleted',
   TodoItemStarted: 'TodoItemStarted',
 } as const
@@ -325,6 +327,22 @@ export const WorkflowJudgementRenderedPayload = Schema.Struct({
   stepId: Schema.String,
   verdict: Schema.String,
   workflowId: Schema.String,
+})
+
+export const PainItemOpenedPayload = Schema.Struct({
+  bodyRef: Schema.String,
+  painId: Schema.String,
+  severity: Schema.Literals(['P0', 'P1', 'P2', 'P3']),
+  title: Schema.String,
+})
+
+export const TodoItemOpenedPayload = Schema.Struct({
+  bodyRef: Schema.optional(Schema.String),
+  phase: Schema.String,
+  // Initial status from the source (migration seeds historic status; new items start as 'todo').
+  status: Schema.Literals(['todo', 'in-progress', 'done', 'blocked', 'parked']),
+  title: Schema.String,
+  todoId: Schema.String,
 })
 
 export const PainItemArchivedPayload = Schema.Struct({

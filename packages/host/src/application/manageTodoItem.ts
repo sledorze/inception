@@ -1,16 +1,17 @@
 /**
  * Application services: track TODO item state transitions as typed events.
  *
- * completeTodoItem — emits TodoItemCompleted (actor: claude)
- * startTodoItem    — emits TodoItemStarted (actor: claude)
+ * completeTodoItem — emits TodoItemCompleted (actor: claude) + updates TODO.md
+ * startTodoItem    — emits TodoItemStarted (actor: claude)  + updates TODO.md
  *
  * Both are actor-policy–enforced via PolicyEnforcedEventStore at the composition root.
- * docs/TODO.md remains the canonical task list; these events provide the auditable history.
+ * docs/TODO.md is maintained as a file view; EventStore holds the audit trail.
  */
-import { DateTime, Effect } from 'effect'
+import { DateTime, Effect, FileSystem } from 'effect'
 import { EventKind } from '../domain/events.ts'
 import { bootstrapSessionId } from '../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../domain/tracing.ts'
+import { updateTodoStatus } from '../domain/workItemHelpers.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 
 export interface CompleteTodoItemInput {
@@ -18,6 +19,8 @@ export interface CompleteTodoItemInput {
   readonly phase: string
   readonly title: string
   readonly commitRef: string | null
+  // Optional: when provided, TODO.md is updated in place. Omit in tests that only verify EventStore.
+  readonly repoRoot?: string
 }
 
 export const completeTodoItem = Effect.fn('Application.completeTodoItem')(function* (input: CompleteTodoItemInput) {
@@ -42,12 +45,24 @@ export const completeTodoItem = Effect.fn('Application.completeTodoItem')(functi
       tenantId,
     })
     .pipe(Effect.orDie)
+
+  if (input.repoRoot !== undefined) {
+    const fs = yield* FileSystem.FileSystem
+    const todoMdPath = `${input.repoRoot}/docs/TODO.md`
+    const content = yield* fs.readFileString(todoMdPath).pipe(Effect.orDie)
+    const updated = updateTodoStatus(content, input.todoId, 'done')
+    if (updated !== content) {
+      yield* fs.writeFileString(todoMdPath, updated).pipe(Effect.orDie)
+    }
+  }
 })
 
 export interface StartTodoItemInput {
   readonly todoId: string
   readonly phase: string
   readonly title: string
+  // Optional: when provided, TODO.md is updated in place. Omit in tests that only verify EventStore.
+  readonly repoRoot?: string
 }
 
 export const startTodoItem = Effect.fn('Application.startTodoItem')(function* (input: StartTodoItemInput) {
@@ -71,4 +86,14 @@ export const startTodoItem = Effect.fn('Application.startTodoItem')(function* (i
       tenantId,
     })
     .pipe(Effect.orDie)
+
+  if (input.repoRoot !== undefined) {
+    const fs = yield* FileSystem.FileSystem
+    const todoMdPath = `${input.repoRoot}/docs/TODO.md`
+    const content = yield* fs.readFileString(todoMdPath).pipe(Effect.orDie)
+    const updated = updateTodoStatus(content, input.todoId, 'in-progress')
+    if (updated !== content) {
+      yield* fs.writeFileString(todoMdPath, updated).pipe(Effect.orDie)
+    }
+  }
 })
