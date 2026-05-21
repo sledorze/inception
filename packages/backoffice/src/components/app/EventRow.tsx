@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import * as Effect from 'effect/Effect'
 import { Button } from '@app/design-system/button'
 import type { ReplayResult, SessionEvent } from '../../hooks/admin.ts'
 import { replayExchange } from '../../hooks/admin.ts'
@@ -14,7 +15,7 @@ export function EventRow({ event }: { event: SessionEvent }) {
     setReplaying(true)
     setReplayErr(null)
     try {
-      const r = await replayExchange(event.correlationId)
+      const r = await Effect.runPromise(replayExchange(event.correlationId))
       setReplay(r)
     } catch (e: unknown) {
       setReplayErr(String(e))

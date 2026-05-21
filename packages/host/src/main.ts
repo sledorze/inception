@@ -27,6 +27,8 @@
  *   GET  /api/settings                         — admin: read runtime settings
  *   PATCH /api/settings                        — admin: patch runtime settings
  *   DELETE /api/sessions/:id                 — enduser: tombstone (soft-delete) a session (S8)
+ *   POST /api/sessions/:id/rename           — enduser: rename a conversation (S6)
+ *   POST /api/admin/alfred/analyze           — admin: trigger Alfred coach analysis (S5)
  *   GET  /events                              — 404 (leak closed)
  *   GET  /*                                   — static SPA (spa:true makes refresh work)
  */
@@ -52,6 +54,7 @@ import * as HttpServerRequest from 'effect/unstable/http/HttpServerRequest'
 import * as HttpServerResponse from 'effect/unstable/http/HttpServerResponse'
 import * as HttpStaticServer from 'effect/unstable/http/HttpStaticServer'
 import {
+  AlfredAnalyzeBody,
   AmendAgentMdBody,
   ClarifyRequestedPayload,
   EventKind,
@@ -59,6 +62,7 @@ import {
   GoalCompletedPayload,
   GoalSubmittedPayload,
   RejectGoalBody,
+  RenameConversationBody,
   RespondBody,
   SubmitGoalBody,
 } from './domain/events.ts'
@@ -78,9 +82,14 @@ import { makeRespondToGoal } from './application/respondToGoal.ts'
 import { recordRejection } from './application/rejectionPattern.ts'
 import { registerCapability } from './application/registerCapability.ts'
 import { listPendingProposals, promoteProposal } from './application/reviewProposals.ts'
+import { approveDocumentEdit, listPendingDocumentEdits, rejectDocumentEdit } from './application/reviewDocumentEdits.ts'
+import { renameConversation } from './application/renameConversation.ts'
+import { triggerIdleCycle } from './application/triggerIdleCycle.ts'
 import { login } from './application/login.ts'
 import { makeLoginRateLimiter } from './application/loginRateLimiter.ts'
 import { AGENT_MD_PATH } from './application/session.ts'
+import { makeRunAlfredAnalysis } from './application/runAlfredAnalysis.ts'
+import { alfredOverrideLayer } from './runtime/alfredLayer.ts'
 import { listTenants } from './application/listTenants.ts'
 import { createTenant } from './application/createTenant.ts'
 import { grantTenant, TenantNotFoundTag } from './application/grantTenant.ts'
@@ -96,7 +105,15 @@ import { InvalidCredentialsTag } from './ports/driving/AuthGateway.ts'
 import { CurrentTenantId } from './domain/tracing.ts'
 import { GeorgesToolkit, fullLayer } from './runtime/bind.ts'
 import { UserGateway } from './ports/driving/UserGateway.ts'
-import { jsonOk, parseBody, textErr, withPrincipal, withRole, withTenant } from './adapters/driving/http/guards.ts'
+import {
+  jsonErr,
+  jsonOk,
+  parseBody,
+  textErr,
+  withPrincipal,
+  withRole,
+  withTenant,
+} from './adapters/driving/http/guards.ts'
 
 // URL-based path avoids node:path import (P24).
 const DIST = new URL('../../app/dist', import.meta.url).pathname
@@ -242,7 +259,21 @@ const submitGoalRoute = HttpRouter.add(
       if (yield* isSessionDeleted(sessionId)) {
         return textErr('session deleted', 410)
       }
-      const { correlationId } = yield* makeSubmitGoal(toolkit)({ goal, handleId, sessionId })
+      const goalResult = yield* makeSubmitGoal(toolkit)({ goal, handleId, sessionId }).pipe(
+        Effect.map(result => ({ _tag: 'ok' as const, ...result })),
+        Effect.catchCause(() =>
+          Effect.gen(function* () {
+            const store = yield* EventStore
+            const events = yield* store.query({ sessionId })
+            const failedEvent = events.findLast(e => e.kind === EventKind.GoalFailed)
+            return { _tag: 'failed' as const, correlationId: failedEvent?.correlationId ?? 'unknown' }
+          }),
+        ),
+      )
+      if (goalResult._tag === 'failed') {
+        return jsonErr({ correlationId: goalResult.correlationId, error: 'goal_failed', sessionId }, 422)
+      }
+      const { correlationId } = goalResult
       const store = yield* EventStore
       const events = yield* store.query({ correlationId })
       const clarifyEvent = events.findLast(e => e.kind === EventKind.ClarifyRequested)
@@ -322,6 +353,22 @@ const sessionRespondRoute = HttpRouter.add(
   ),
 )
 
+const sessionRenameRoute = HttpRouter.add(
+  'POST',
+  '/api/sessions/:sessionId/rename',
+  withRole('enduser')(
+    Effect.gen(function* () {
+      const { sessionId } = yield* HttpRouter.schemaPathParams(Schema.Struct({ sessionId: SessionId }))
+      const body = yield* parseBody(RenameConversationBody)
+      if (body === null) {
+        return textErr('missing title', 422)
+      }
+      yield* renameConversation(sessionId, body.title)
+      return HttpServerResponse.empty({ status: 204 })
+    }),
+  ),
+)
+
 const sessionDeleteRoute = HttpRouter.add(
   'DELETE',
   '/api/sessions/:sessionId',
@@ -354,6 +401,97 @@ const promoteProposalRoute = HttpRouter.add(
       yield* promoteProposal(proposalId, undefined)
       const version = yield* registerCapability(proposalId)
       return jsonOk({ version })
+    }),
+  ),
+)
+
+// ─── S4: Working-method document edit review routes ───────────────────────────
+
+const listDocumentEditsRoute = HttpRouter.add(
+  'GET',
+  '/api/document-edits',
+  withRole('admin')(Effect.map(listPendingDocumentEdits, jsonOk)),
+)
+
+const ApproveRejectBody = Schema.Struct({ reason: Schema.optionalKey(Schema.String) })
+
+const approveDocumentEditRoute = HttpRouter.add(
+  'POST',
+  '/api/document-edits/:proposalId/approve',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const { proposalId } = yield* HttpRouter.schemaPathParams(Schema.Struct({ proposalId: Schema.String }))
+      const result = yield* approveDocumentEdit(proposalId)
+      return jsonOk(result)
+    }),
+  ),
+)
+
+const rejectDocumentEditRoute = HttpRouter.add(
+  'POST',
+  '/api/document-edits/:proposalId/reject',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const { proposalId } = yield* HttpRouter.schemaPathParams(Schema.Struct({ proposalId: Schema.String }))
+      const body = yield* parseBody(ApproveRejectBody)
+      yield* rejectDocumentEdit(proposalId, body?.reason ?? 'rejected by admin')
+      return jsonOk({ status: 'rejected' })
+    }),
+  ),
+)
+
+const idleRoute = HttpRouter.add(
+  'POST',
+  '/api/admin/idle',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const result = yield* triggerIdleCycle('idle')
+      return jsonOk(result)
+    }),
+  ),
+)
+
+// S5: POST /api/admin/alfred/analyze — stamps AlfredAnalysisRequested, forks daemon, returns immediately.
+// The daemon fiber owns the full lifecycle: AlfredAnalysisStarted → tools → AlfredAnalysisCompleted|Failed.
+const alfredAnalyzeRoute = HttpRouter.add(
+  'POST',
+  '/api/admin/alfred/analyze',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const body = yield* parseBody(AlfredAnalyzeBody)
+      const hint = body?.hint
+      const analysisId = yield* nextCorrelationId
+      const sessionId = `alfred-${analysisId}`
+      const store = yield* EventStore
+      const tenantId = yield* CurrentTenantId
+
+      yield* store.append({
+        actor: 'alfred',
+        correlationId: analysisId,
+        kind: EventKind.AlfredAnalysisRequested,
+        occurredAt: DateTime.formatIso(yield* DateTime.now),
+        payload: { analysisId, ...(hint !== undefined ? { hint } : {}), sessionId },
+        schemaV: 1,
+        sessionId: makeSessionId(sessionId),
+        storyRef: 'S5',
+        tenantId,
+      })
+
+      // Daemon fiber: gets Alfred's restricted toolkit from alfredOverrideLayer context,
+      // then runs the full analysis lifecycle. forkDetach survives the HTTP request fiber.
+      const input = { analysisId, sessionId, ...(hint !== undefined ? { hint } : {}) }
+      yield* Effect.forkDetach(
+        Effect.gen(function* () {
+          const alfredToolkit = yield* GeorgesToolkit
+          yield* makeRunAlfredAnalysis(alfredToolkit)(input)
+        }).pipe(
+          // @effect-diagnostics-next-line strictEffectProvide:off
+          Effect.provide(alfredOverrideLayer),
+          Effect.orDie,
+        ),
+      )
+
+      return jsonOk({ analysisId, sessionId })
     }),
   ),
 )
@@ -677,9 +815,15 @@ const allRoutes = Layer.mergeAll(
   rejectGoalRoute,
   sessionTurnsRoute,
   sessionRespondRoute,
+  sessionRenameRoute,
   sessionDeleteRoute,
   listProposalsRoute,
   promoteProposalRoute,
+  listDocumentEditsRoute,
+  approveDocumentEditRoute,
+  rejectDocumentEditRoute,
+  idleRoute,
+  alfredAnalyzeRoute,
   adminMetricsRoute,
   adminPainRoute,
   adminWorkRoute,

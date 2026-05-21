@@ -1,40 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import Markdown from 'react-markdown'
-import type { Components } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { useNavigate, useParams } from 'react-router'
 import { useAtomSet, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@app/design-system/collapsible'
-import { Input } from '@app/design-system/input'
-import { Textarea } from '@app/design-system/textarea'
+import { GeorgesLogo } from '@app/design-system/logos'
 import { copyLinkAtom, respondAtom, respondView, sendGoalAtom, sendGoalView, turnsView } from '../../atoms.ts'
-
-const mdComponents: Components = {
-  code: ({ children }) => <code className="rounded bg-background px-1 py-0.5 font-mono text-xs">{children}</code>,
-  em: ({ children }) => <em className="italic">{children}</em>,
-  h1: ({ children }) => <h1 className="mb-2 text-base font-bold">{children}</h1>,
-  h2: ({ children }) => <h2 className="mb-1.5 text-sm font-bold">{children}</h2>,
-  h3: ({ children }) => <h3 className="mb-1 text-sm font-semibold">{children}</h3>,
-  li: ({ children }) => <li className="mb-0.5">{children}</li>,
-  ol: ({ children }) => <ol className="mb-2 list-decimal pl-4">{children}</ol>,
-  p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
-  pre: ({ children }) => (
-    <pre className="mb-2 overflow-x-auto rounded bg-background p-2 font-mono text-xs">{children}</pre>
-  ),
-  strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
-  table: ({ children }) => (
-    <div className="mb-2 overflow-x-auto">
-      <table className="w-full border-collapse text-xs">{children}</table>
-    </div>
-  ),
-  tbody: ({ children }) => <tbody>{children}</tbody>,
-  td: ({ children }) => <td className="px-2 py-1 align-top text-foreground">{children}</td>,
-  th: ({ children }) => <th className="px-2 py-1 text-left font-semibold text-foreground">{children}</th>,
-  thead: ({ children }) => <thead className="border-b border-border">{children}</thead>,
-  tr: ({ children }) => <tr className="border-b border-border last:border-0">{children}</tr>,
-  ul: ({ children }) => <ul className="mb-2 list-disc pl-4">{children}</ul>,
-}
+import { ComposeBar } from './ComposeBar.tsx'
+import { ConversationHeader } from './ConversationHeader.tsx'
+import { TurnItem } from './TurnItem.tsx'
+import { TypingIndicator } from './TypingIndicator.tsx'
 
 export function Conversation() {
   const { sessionId } = useParams()
@@ -72,25 +45,20 @@ export function Conversation() {
     : null
   const pendingClarify = sentClarify !== null && sentClarify.correlationId !== answeredCid ? sentClarify : null
   const clarifyPending = pendingClarify !== null
-  // Keep the clarify input visible (in "Thinking…" state) until the respond settles.
   const showClarifyArea = clarifyPending || clarifyBusy
 
-  // Drop the optimistic bubble once the send settles with no pending clarify
-  // (the key-bus refetch has hydrated the authoritative transcript by then).
   useEffect(() => {
     if (!sendState.waiting && !respondState.waiting && !clarifyPending) {
       setPendingGoal(null)
     }
   }, [sendState.waiting, respondState.waiting, clarifyPending])
 
-  // Clear clarifyBusy once the respond atom settles (response received or error).
   useEffect(() => {
     if (!respondState.waiting && clarifyBusy) {
       setClarifyBusy(false)
     }
   }, [respondState.waiting, clarifyBusy])
 
-  // Avoid a duplicate user bubble once the real turn arrives in the transcript.
   useEffect(() => {
     if (pendingGoal !== null && turns.some(t => t.goal === pendingGoal)) {
       setPendingGoal(null)
@@ -131,44 +99,7 @@ export function Conversation() {
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2">
-        <Button
-          className="sm:hidden"
-          data-testid="conv-back"
-          onClick={() => navigate('/')}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          ← Conversations
-        </Button>
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold">Chat with Georges</h2>
-          <p className="truncate font-mono text-[11px] text-muted-foreground" data-testid="conv-session-id">
-            Session: {sessionId}
-          </p>
-        </div>
-        <Button
-          aria-label="Copy conversation link"
-          className="ml-auto"
-          data-testid="conv-copy-link"
-          onClick={() => {
-            copyLink()
-          }}
-          size="icon"
-          title="Copy conversation link"
-          type="button"
-          variant="ghost"
-        >
-          <svg aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-            <path
-              d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </Button>
-      </div>
+      <ConversationHeader onBack={() => navigate('/')} onCopyLink={copyLink} sessionId={sessionId} />
 
       <div
         aria-label="Conversation with Georges"
@@ -180,6 +111,7 @@ export function Conversation() {
       >
         {turns.length === 0 && pendingGoal === null && !busy && (
           <div className="m-auto flex flex-col items-center gap-3 text-center">
+            <GeorgesLogo size={48} />
             <p className="text-sm font-medium">No messages yet</p>
             <p className="max-w-xs text-xs text-muted-foreground">
               Georges inspects your data handles using tools. Ask it to describe, analyse, or run scripts against a
@@ -192,55 +124,12 @@ export function Conversation() {
         )}
 
         {turns.map((t, i) => (
-          <div className="flex flex-col gap-1" key={t.correlationId}>
-            <p className="ml-auto max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
-              {t.goal}
-            </p>
-            {t.scripts !== undefined &&
-              t.scripts.length > 0 &&
-              t.scripts.map((s, j) => (
-                <Collapsible
-                  className="mr-auto max-w-[80%] rounded-lg bg-muted px-3 py-1 text-sm"
-                  data-testid={`conv-script-${i}-${j}`}
-                  key={`${i}-${j}`}
-                >
-                  <CollapsibleTrigger className="w-full text-left text-xs text-muted-foreground hover:text-foreground">
-                    Georges ran code (exit {s.exitCode}) on {s.handleId}
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <Markdown components={mdComponents} remarkPlugins={[remarkGfm]}>
-                      {`\`\`\`\n${s.script}\n\`\`\``}
-                    </Markdown>
-                  </CollapsibleContent>
-                </Collapsible>
-              ))}
-            {t.reply !== undefined && (
-              <div
-                className="mr-auto max-w-[80%] rounded-lg bg-muted px-3 py-2 text-sm text-foreground"
-                data-testid={`conv-reply-${i}`}
-              >
-                <Markdown components={mdComponents} remarkPlugins={[remarkGfm]}>
-                  {t.reply}
-                </Markdown>
-              </div>
-            )}
-            {t.clarifyQuestion !== undefined && t.reply === undefined && (
-              <p
-                className="mr-auto max-w-[80%] rounded-lg bg-muted px-3 py-2 text-sm italic text-muted-foreground"
-                data-testid={`conv-clarify-${i}`}
-              >
-                Georges asks: {t.clarifyQuestion}
-              </p>
-            )}
-            {t.clarifyAnswer !== undefined && (
-              <p className="ml-auto text-right text-xs text-muted-foreground">You answered: {t.clarifyAnswer}</p>
-            )}
-          </div>
+          <TurnItem index={i} key={t.correlationId} turn={t} />
         ))}
 
         {pendingGoal !== null && (
           <p
-            className="ml-auto max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground opacity-70"
+            className="ml-auto max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground shadow-sm opacity-70"
             data-testid="conv-pending-goal"
           >
             {pendingGoal}
@@ -248,110 +137,35 @@ export function Conversation() {
         )}
 
         {pendingClarify !== null && (
-          <p
-            className="mr-auto max-w-[80%] rounded-lg bg-muted px-3 py-2 text-sm italic text-muted-foreground"
-            data-testid={`conv-clarify-${turns.length}`}
-          >
-            Georges asks: {pendingClarify.question}
-          </p>
-        )}
-
-        {busy && (
-          <div className="mr-auto flex max-w-[80%] items-center gap-1 rounded-lg bg-muted px-3 py-3">
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/40 [animation-delay:0ms]"
-            />
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/40 [animation-delay:150ms]"
-            />
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/40 [animation-delay:300ms]"
-            />
-            <span className="sr-only">Georges is thinking</span>
+          <div className="mr-auto flex max-w-[80%] items-start gap-2">
+            <GeorgesLogo className="mt-0.5 shrink-0" size={24} />
+            <p
+              className="rounded-lg bg-muted px-3 py-2 text-sm italic text-muted-foreground"
+              data-testid={`conv-clarify-${turns.length}`}
+            >
+              Georges asks: {pendingClarify.question}
+            </p>
           </div>
         )}
+
+        {busy && <TypingIndicator />}
       </div>
 
-      <div className="shrink-0 border-t border-border bg-background px-4 py-3">
-        {showClarifyArea && (
-          <div className="flex items-start gap-2" data-testid="conv-clarify-input-area">
-            <Textarea
-              aria-label={pendingClarify !== null ? `Answer: ${pendingClarify.question}` : 'Answering…'}
-              className="flex-1"
-              data-testid="conv-clarify-answer"
-              onChange={e => setClarifyAnswer(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && e.ctrlKey) {
-                  handleClarifySubmit()
-                }
-              }}
-              placeholder={pendingClarify !== null ? `Answer: ${pendingClarify.question}` : 'Answering…'}
-              rows={2}
-              value={clarifyAnswer}
-            />
-            <Button
-              data-testid="conv-clarify-submit"
-              disabled={busy || clarifyBusy}
-              onClick={handleClarifySubmit}
-              size="sm"
-              type="button"
-            >
-              {busy || clarifyBusy ? 'Thinking…' : 'Answer'}
-            </Button>
-          </div>
-        )}
-
-        {!showClarifyArea && (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <div className="flex w-full flex-col gap-0.5 sm:w-36 sm:shrink-0">
-              <label className="text-xs text-muted-foreground" htmlFor="conv-handle-id">
-                Dataset
-              </label>
-              <Input
-                data-testid="conv-handle"
-                id="conv-handle-id"
-                onChange={e => setHandleId(e.target.value)}
-                placeholder="handleId"
-                title="Data handle ID — the dataset Georges will inspect (e.g. synthetic-001)"
-                value={handleId}
-              />
-            </div>
-            <Textarea
-              aria-label="Message Georges"
-              className="flex-1"
-              data-testid="conv-goal"
-              onChange={e => setGoal(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && e.ctrlKey) {
-                  handleSend()
-                }
-              }}
-              placeholder="Ask Georges anything…"
-              rows={2}
-              value={goal}
-            />
-            <Button
-              className="w-full sm:w-auto"
-              data-testid="conv-send"
-              disabled={busy}
-              onClick={handleSend}
-              size="sm"
-              type="button"
-            >
-              {busy ? 'Thinking…' : 'Send'}
-            </Button>
-          </div>
-        )}
-
-        {error && (
-          <pre aria-live="polite" className="mt-2 rounded bg-destructive/10 p-2 text-xs text-destructive" role="alert">
-            {error}
-          </pre>
-        )}
-      </div>
+      <ComposeBar
+        busy={busy}
+        clarifyAnswer={clarifyAnswer}
+        clarifyBusy={clarifyBusy}
+        clarifyQuestion={pendingClarify?.question}
+        error={error}
+        goal={goal}
+        handleId={handleId}
+        onClarifyAnswerChange={setClarifyAnswer}
+        onClarifySubmit={handleClarifySubmit}
+        onGoalChange={setGoal}
+        onHandleChange={setHandleId}
+        onSend={handleSend}
+        showClarifyArea={showClarifyArea}
+      />
     </div>
   )
 }

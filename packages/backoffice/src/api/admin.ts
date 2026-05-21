@@ -1,4 +1,9 @@
+import * as Effect from 'effect/Effect'
 import { authedFetch, getJson, handleErr } from './auth.ts'
+
+// Bridge: wraps the Promise fetch chain in an Effect, converting thrown errors to string.
+const apiEffect = <T>(fn: () => Promise<T>): Effect.Effect<T, string> =>
+  Effect.tryPromise({ catch: e => String(e), try: fn })
 
 export interface LoopHealth {
   eventCount: number
@@ -22,11 +27,17 @@ export interface TodoItem {
   status: string
 }
 
-export const getMetrics = (): Promise<LoopHealth> => getJson('/api/admin/metrics', { method: 'GET' })
+export const getMetrics: Effect.Effect<LoopHealth, string> = apiEffect(() =>
+  getJson('/api/admin/metrics', { method: 'GET' }),
+)
 
-export const getPain = (): Promise<readonly PainItem[]> => getJson('/api/admin/pain', { method: 'GET' })
+export const getPain: Effect.Effect<readonly PainItem[], string> = apiEffect(() =>
+  getJson('/api/admin/pain', { method: 'GET' }),
+)
 
-export const getWork = (): Promise<readonly TodoItem[]> => getJson('/api/admin/work', { method: 'GET' })
+export const getWork: Effect.Effect<readonly TodoItem[], string> = apiEffect(() =>
+  getJson('/api/admin/work', { method: 'GET' }),
+)
 
 // ─── Phase 8 — Exchange review loop ──────────────────────────────────────────
 
@@ -61,54 +72,65 @@ export interface ReplayResult {
   replayCorrelationId: string
 }
 
-export const getSessions = (): Promise<readonly SessionSummary[]> =>
+export const getSessions: Effect.Effect<readonly SessionSummary[], string> = apiEffect(() =>
   authedFetch('/api/sessions', { method: 'GET' })
     .then(handleErr)
-    .then(r => r.json() as Promise<readonly SessionSummary[]>)
+    .then(r => r.json()),
+)
 
-export const getSessionEvents = (sessionId: string): Promise<readonly SessionEvent[]> =>
-  authedFetch(`/api/sessions/${encodeURIComponent(sessionId)}/events`, { method: 'GET' })
-    .then(handleErr)
-    .then(r => r.json() as Promise<readonly SessionEvent[]>)
+export const getSessionEvents = (sessionId: string): Effect.Effect<readonly SessionEvent[], string> =>
+  apiEffect(() =>
+    authedFetch(`/api/sessions/${encodeURIComponent(sessionId)}/events`, { method: 'GET' })
+      .then(handleErr)
+      .then(r => r.json()),
+  )
 
 export const flagExchange = (
   correlationId: string,
   note: string,
   severity: 'observation' | 'issue' | 'blocker',
-): Promise<void> =>
-  authedFetch(`/api/exchanges/${encodeURIComponent(correlationId)}/flag`, {
-    body: JSON.stringify({ note, severity }),
-    method: 'POST',
-  })
-    .then(handleErr)
-    .then(() => undefined)
+): Effect.Effect<void, string> =>
+  apiEffect(() =>
+    authedFetch(`/api/exchanges/${encodeURIComponent(correlationId)}/flag`, {
+      body: JSON.stringify({ note, severity }),
+      method: 'POST',
+    })
+      .then(handleErr)
+      .then(() => undefined),
+  )
 
-export const getPatterns = (): Promise<readonly Pattern[]> =>
+export const getPatterns: Effect.Effect<readonly Pattern[], string> = apiEffect(() =>
   authedFetch('/api/patterns', { method: 'GET' })
     .then(handleErr)
-    .then(r => r.json() as Promise<readonly Pattern[]>)
+    .then(r => r.json()),
+)
 
-export const getAgentMd = (): Promise<{ content: string }> =>
+export const getAgentMd: Effect.Effect<{ content: string }, string> = apiEffect(() =>
   authedFetch('/api/agent-md', { method: 'GET' })
     .then(handleErr)
-    .then(r => r.json() as Promise<{ content: string }>)
+    .then(r => r.json()),
+)
 
 export const patchAgentMd = (
   content: string,
   rationale: string,
   patternIds?: readonly string[],
-): Promise<{ prevHash: string; newHash: string }> =>
-  authedFetch('/api/agent-md', {
-    body: JSON.stringify({ content, patternIds: patternIds ?? [], rationale }),
-    method: 'PATCH',
-  })
-    .then(handleErr)
-    .then(r => r.json() as Promise<{ prevHash: string; newHash: string }>)
+): Effect.Effect<{ prevHash: string; newHash: string }, string> =>
+  apiEffect(() =>
+    authedFetch('/api/agent-md', {
+      body: JSON.stringify({ content, patternIds: patternIds ?? [], rationale }),
+      method: 'PATCH',
+    })
+      .then(handleErr)
+      .then(r => r.json()),
+  )
 
-export const replayExchange = (correlationId: string): Promise<ReplayResult> =>
-  authedFetch(`/api/exchanges/${encodeURIComponent(correlationId)}/replay`, { method: 'POST' })
-    .then(handleErr)
-    .then(r => r.json() as Promise<ReplayResult>)
+export const replayExchange = (correlationId: string): Effect.Effect<ReplayResult, string> =>
+  apiEffect(() =>
+    authedFetch(`/api/exchanges/${encodeURIComponent(correlationId)}/replay`, { method: 'POST' })
+      .then(handleErr)
+      .then(r => r.json()),
+  )
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
 
@@ -118,15 +140,74 @@ export interface AppSettings {
   sessionMaxTurns: number
 }
 
-export const getSettings = (): Promise<AppSettings> =>
+export const getSettings: Effect.Effect<AppSettings, string> = apiEffect(() =>
   authedFetch('/api/settings', { method: 'GET' })
     .then(handleErr)
-    .then(r => r.json() as Promise<AppSettings>)
+    .then(r => r.json()),
+)
 
-export const patchSettings = (updates: Partial<AppSettings>): Promise<AppSettings> =>
-  authedFetch('/api/settings', {
-    body: JSON.stringify(updates),
-    method: 'PATCH',
-  })
+export const patchSettings = (updates: Partial<AppSettings>): Effect.Effect<AppSettings, string> =>
+  apiEffect(() =>
+    authedFetch('/api/settings', {
+      body: JSON.stringify(updates),
+      method: 'PATCH',
+    })
+      .then(handleErr)
+      .then(r => r.json()),
+  )
+
+// ─── Document edits (S4) ──────────────────────────────────────────────────────
+
+export interface DocumentEditProposal {
+  actor: string
+  contentHash: string
+  occurredAt: string
+  payload: {
+    content: string
+    docPath: string
+    evidenceCorrelationIds: readonly string[]
+    rationale: string
+  }
+}
+
+export interface AlfredAnalysisResult {
+  analysisId: string
+  sessionId: string
+}
+
+export const triggerAlfred = (hint?: string): Effect.Effect<AlfredAnalysisResult, string> =>
+  apiEffect(() =>
+    authedFetch('/api/admin/alfred/analyze', {
+      body: JSON.stringify(hint !== undefined ? { hint } : {}),
+      method: 'POST',
+    })
+      .then(handleErr)
+      .then(r => r.json()),
+  )
+
+export const listDocumentEdits: Effect.Effect<readonly DocumentEditProposal[], string> = apiEffect(() =>
+  getJson<readonly DocumentEditProposal[]>('/api/document-edits'),
+)
+
+export const approveDocumentEdit = (proposalId: string): Effect.Effect<{ prevHash: string; newHash: string }, string> =>
+  apiEffect(() =>
+    authedFetch(`/api/document-edits/${encodeURIComponent(proposalId)}/approve`, { method: 'POST' })
+      .then(handleErr)
+      .then(r => r.json()),
+  )
+
+export const rejectDocumentEdit = (proposalId: string, reason?: string): Effect.Effect<{ status: string }, string> =>
+  apiEffect(() =>
+    authedFetch(`/api/document-edits/${encodeURIComponent(proposalId)}/reject`, {
+      body: JSON.stringify({ reason: reason ?? 'rejected by admin' }),
+      method: 'POST',
+    })
+      .then(handleErr)
+      .then(r => r.json()),
+  )
+
+export const triggerIdleCycle: Effect.Effect<{ sessionId: string; eventId: string }, string> = apiEffect(() =>
+  authedFetch('/api/admin/idle', { method: 'POST' })
     .then(handleErr)
-    .then(r => r.json() as Promise<AppSettings>)
+    .then(r => r.json()),
+)

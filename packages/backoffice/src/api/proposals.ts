@@ -1,4 +1,8 @@
+import * as Effect from 'effect/Effect'
 import { getJson } from './auth.ts'
+
+const apiEffect = <T>(fn: () => Promise<T>): Effect.Effect<T, string> =>
+  Effect.tryPromise({ catch: e => String(e), try: fn })
 
 export interface Proposal {
   contentHash: string
@@ -12,7 +16,9 @@ export interface Proposal {
   }
 }
 
-export const listProposals = (): Promise<readonly Proposal[]> => getJson('/api/proposals', { method: 'GET' })
+export const listProposals: Effect.Effect<readonly Proposal[], string> = apiEffect(() =>
+  getJson('/api/proposals', { method: 'GET' }),
+)
 
-export const promoteProposal = (id: string): Promise<{ version: number }> =>
-  getJson(`/api/proposals/${encodeURIComponent(id)}/promote`, { method: 'POST' })
+export const promoteProposal = (id: string): Effect.Effect<{ version: number }, string> =>
+  apiEffect(() => getJson(`/api/proposals/${encodeURIComponent(id)}/promote`, { method: 'POST' }))

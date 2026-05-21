@@ -6,6 +6,7 @@
  *       L2.1 (self-description), L2.2 (role-scoped mutability), L2.6 (single promoter per scope).
  */
 import { DateTime, Effect, FileSystem, Path, Schema } from 'effect'
+import { CurrentSessionActor } from '../../domain/tracing.ts'
 import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner'
 import { Tool, Toolkit } from 'effect/unstable/ai'
 import { CapabilityRegistry } from '../../ports/driven/CapabilityRegistry.ts'
@@ -17,6 +18,11 @@ import { WorkspaceMount } from '../../ports/driven/WorkspaceMount.ts'
 import { EventKind } from '../../domain/events.ts'
 import { bootstrapSessionId, HandleId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
+import {
+  WORKING_METHOD_COOLDOWN_MS,
+  WorkingMethodAllowedPath,
+  checkWorkingMethodEditPolicy,
+} from '../../domain/workingMethodPolicy.ts'
 import { runScriptInTempDir } from '../runScriptInTempDir.ts'
 
 class CapabilityRunError extends Schema.TaggedErrorClass<CapabilityRunError>()('@app/host/CapabilityRunError', {
@@ -116,11 +122,47 @@ export const RequestClarificationTool = Tool.make('request-clarification', {
   success: Schema.Struct({ status: Schema.Literal('pending') }),
 })
 
+export const ReadTracesTool = Tool.make('read-traces', {
+  description:
+    'Returns recent event metadata (actor, kind, occurredAt, correlationId) from the event log. ' +
+    'Payload bytes are never included (L1.3). Use this to ground working-method improvement proposals in evidence.',
+  failure: WorkspaceFailureSchema,
+  failureMode: 'return',
+  parameters: Schema.Struct({ limit: Schema.optionalKey(Schema.Number) }),
+  success: Schema.Array(
+    Schema.Struct({
+      actor: Schema.String,
+      correlationId: Schema.String,
+      kind: Schema.String,
+      occurredAt: Schema.String,
+    }),
+  ),
+})
+
+export const ProposeWorkingMethodEditTool = Tool.make('propose-working-method-edit', {
+  description:
+    'Proposes a full-replacement edit to a working-method document (currently only agent.md). ' +
+    'The edit is queued for Claude review — it does not take effect immediately. ' +
+    'Requires at least one evidenceCorrelationId grounding the rationale. ' +
+    'Rejected proposals enter a 24-hour cooldown per document (L2.8).',
+  failure: WorkspaceFailureSchema,
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    content: Schema.String,
+    docPath: Schema.String,
+    evidenceCorrelationIds: Schema.Array(Schema.String),
+    rationale: Schema.String,
+  }),
+  success: Schema.Struct({ proposalId: Schema.String }),
+})
+
 export const GeorgesToolkit = Toolkit.make(
   CallCapabilityTool,
   FetchHandleShapeTool,
   ListToolsTool,
   ProposeCapabilityTool,
+  ProposeWorkingMethodEditTool,
+  ReadTracesTool,
   ReadWorkspaceTool,
   RequestClarificationTool,
   RunScriptTool,
@@ -133,7 +175,6 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
     const store = yield* EventStore
     const workspace = yield* WorkspaceMount
     const handleRegistry = yield* DataHandleRegistry
-    const policyGate = yield* PolicyGate
     const capabilityRegistry = yield* CapabilityRegistry
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -148,6 +189,9 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
       )
 
     // L1.5: first gate on every tool call — deny by default if no active policy.
+    // Captured at layer build time; Alfred gets a restricted gate by rebuilding the toolkit
+    // layer with InMemoryPolicyGate.layer(restricted) in alfredLayer.ts (see §5c plan).
+    const policyGate = yield* PolicyGate
     const checkPolicy = (toolName: string) =>
       policyGate.check(toolName).pipe(Effect.mapError(e => ({ message: e.reason })))
 
@@ -275,6 +319,104 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
           .pipe(Effect.orDie)
         yield* emitCorroborator('propose-capability', { role, scope: manifest.scope })
         return { proposalId: stored.contentHash }
+      }),
+
+      'propose-working-method-edit': Effect.fn('GeorgesToolkit.proposeWorkingMethodEdit')(function* ({
+        content,
+        docPath,
+        evidenceCorrelationIds,
+        rationale,
+      }: {
+        content: string
+        docPath: string
+        evidenceCorrelationIds: readonly string[]
+        rationale: string
+      }) {
+        yield* checkPolicy('propose-working-method-edit')
+
+        // Type-level whitelist: reject any docPath not in the domain-declared allowed set (AL.3 structural).
+        const allowedPath = yield* Schema.decodeUnknownEffect(WorkingMethodAllowedPath)(docPath).pipe(
+          Effect.mapError(() => ({ message: `'${docPath}' is not an allowed working-method document` })),
+        )
+
+        // L2.8: check cooldown — block re-proposal within 24 h of a rejection on the same
+        // (docPath, actor) pair. Cooldowns are per-actor so Alfred and Georges are independent.
+        const sessionActor = yield* CurrentSessionActor
+        const allEvents = yield* store.query({}).pipe(Effect.orDie)
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now)
+        const recentRejection = allEvents.find(e => {
+          if (e.kind !== EventKind.WorkingMethodEditRejected) {
+            return false
+          }
+          const p = e.payload as { proposalId?: string }
+          // We need the original proposal's docPath and actor — find the proposal by contentHash.
+          const proposalEvent = allEvents.find(
+            pe => pe.kind === EventKind.WorkingMethodEditProposed && pe.contentHash === p.proposalId,
+          )
+          if (proposalEvent === undefined) {
+            return false
+          }
+          const proposalPayload = proposalEvent.payload as { docPath?: string }
+          return (
+            proposalPayload.docPath === allowedPath &&
+            proposalEvent.actor === sessionActor &&
+            nowMs - DateTime.toEpochMillis(DateTime.makeUnsafe(e.occurredAt)) < WORKING_METHOD_COOLDOWN_MS
+          )
+        })
+        if (recentRejection !== undefined) {
+          return yield* Effect.fail({
+            message: `L2.8 cooldown active: '${allowedPath}' was rejected within the last 24 hours`,
+          })
+        }
+
+        // Evidence requirement: at least one correlationId must be cited.
+        if (evidenceCorrelationIds.length === 0) {
+          return yield* Effect.fail({
+            message: 'at least one evidenceCorrelationId is required to ground the rationale',
+          })
+        }
+
+        // Safety policy gate: structural keyword guard (domain pure function).
+        const currentContent = yield* workspace
+          .read(allowedPath)
+          .pipe(Effect.mapError(e => ({ message: `could not read current ${allowedPath}: ${String(e.cause)}` })))
+        const policyViolation = checkWorkingMethodEditPolicy(currentContent, content)
+        if (policyViolation !== null) {
+          return yield* Effect.fail({ message: policyViolation })
+        }
+
+        // Emit the proposal event (queued for Claude review — does not modify the file yet).
+        const correlationId = yield* CurrentCorrelationId
+        const tenantId = yield* CurrentTenantId
+        const stored = yield* store
+          .append({
+            actor: sessionActor, // 'georges' by default; 'alfred' when called from Alfred's daemon
+            correlationId,
+            kind: EventKind.WorkingMethodEditProposed,
+            occurredAt: DateTime.formatIso(yield* DateTime.now),
+            payload: { content, docPath: allowedPath, evidenceCorrelationIds, rationale },
+            schemaV: 1,
+            sessionId: bootstrapSessionId,
+            storyRef: 'S4',
+            tenantId,
+          })
+          .pipe(Effect.orDie)
+        yield* emitCorroborator('propose-working-method-edit', { docPath: allowedPath })
+        return { proposalId: stored.contentHash }
+      }),
+
+      'read-traces': Effect.fn('GeorgesToolkit.readTraces')(function* ({ limit }: { limit?: number }) {
+        yield* checkPolicy('read-traces')
+        const events = yield* store.query({}).pipe(Effect.orDie)
+        const n = limit ?? 20
+        const stripped = events.slice(-n).map(e => ({
+          actor: String(e.actor),
+          correlationId: String(e.correlationId),
+          kind: e.kind,
+          occurredAt: e.occurredAt,
+        }))
+        yield* emitCorroborator('read-traces', { count: stripped.length })
+        return stripped
       }),
 
       'read-workspace': Effect.fn('GeorgesToolkit.readWorkspace')(function* ({ path: wsPath }: { path: string }) {

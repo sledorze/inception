@@ -132,6 +132,15 @@ pre-push:
         File structure violation: multiple components in one TSX file.
         Split into one component per file under src/components/app/
         node --import tsx packages/host/src/checks/check-file-structure.ts
+    # PAIN-archive closure check (P79) — every FIXED block must cite a test path that exists.
+    pain-archive:
+      priority: 3
+      glob: 'docs/PAIN-archive.md'
+      run: node --import tsx packages/host/src/checks/check-pain-archive-format.ts docs/PAIN-archive.md
+      fail_text: |
+        PAIN-archive closure violation: a FIXED block lacks a valid test citation.
+        Run locally for details:
+        node --import tsx packages/host/src/checks/check-pain-archive-format.ts docs/PAIN-archive.md
     e2e:
       priority: 4
       run: pnpm test:e2e

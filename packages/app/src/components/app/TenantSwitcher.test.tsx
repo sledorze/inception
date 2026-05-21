@@ -2,9 +2,13 @@
 import { RegistryProvider } from '@effect/atom-react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TenantSummary } from '../../hooks/chat.ts'
+import { chatClientLayerAtom } from '../../atoms.ts'
+import { ChatClient } from '../../atoms.ts'
 
 const switchTenantMock = vi.fn<(id: string) => void>()
 
@@ -27,22 +31,24 @@ const listTenants = vi.fn<() => Promise<readonly TenantSummary[]>>(() => Promise
 const createTenant = vi.fn<(id: string, name: string) => Promise<void>>(() => Promise.resolve())
 const renameTenant = vi.fn<(id: string, name: string) => Promise<void>>(() => Promise.resolve())
 
-vi.mock('../../hooks/chat.ts', () => ({
-  createTenant: (id: string, name: string) => createTenant(id, name),
-  deleteSession: vi.fn(),
-  getTurns: vi.fn(() => Promise.resolve([])),
-  listSessions: vi.fn(() => Promise.resolve([])),
-  listTenants: () => listTenants(),
-  renameTenant: (id: string, name: string) => renameTenant(id, name),
-  respondToGoal: vi.fn(),
-  sendMessage: vi.fn(),
-}))
+const makeTestLayer = () =>
+  Layer.succeed(ChatClient, {
+    createTenant: (id, name) => Effect.tryPromise({ catch: String, try: () => createTenant(id, name) }),
+    deleteSession: () => Effect.succeed(undefined),
+    getTurns: () => Effect.succeed([] as const),
+    listSessions: Effect.succeed([] as const),
+    listTenants: Effect.tryPromise({ catch: String, try: () => listTenants() }),
+    renameSession: () => Effect.succeed(undefined),
+    renameTenant: (id, name) => Effect.tryPromise({ catch: String, try: () => renameTenant(id, name) }),
+    respondToGoal: () => Effect.succeed({ correlationId: '', sessionId: '' }),
+    sendMessage: () => Effect.succeed({ correlationId: '', sessionId: '' }),
+  })
 
 const { TenantSwitcher } = await import('./TenantSwitcher.tsx')
 
 const renderSwitcher = () =>
   render(
-    <RegistryProvider>
+    <RegistryProvider initialValues={[[chatClientLayerAtom, makeTestLayer()]]}>
       <MemoryRouter>
         <TenantSwitcher />
       </MemoryRouter>
@@ -62,8 +68,6 @@ describe('TenantSwitcher', () => {
 
   it('shows the current tenant name on the trigger button', async () => {
     renderSwitcher()
-    // currentTenantAtom initialises to 'default' (localStorage empty in happy-dom)
-    // tenantsAtom loads and resolves to the mocked list; 'default' maps to 'Default'
     expect(await screen.findByTestId('tenant-switcher-trigger')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId('tenant-switcher-trigger')).toHaveTextContent('Default'))
   })
@@ -94,7 +98,6 @@ describe('TenantSwitcher', () => {
     await userEvent.click(screen.getByTestId('create-tenant-confirm'))
 
     await waitFor(() => expect(createTenant).toHaveBeenCalledWith('acme-two', 'Acme Two'))
-    // form closes after create
     expect(screen.queryByTestId('new-tenant-name')).not.toBeInTheDocument()
   })
 

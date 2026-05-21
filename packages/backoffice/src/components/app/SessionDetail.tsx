@@ -1,5 +1,6 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
+import { VirtualList } from '@app/design-system/virtual-list'
 import { sessionEventsAtom, sessionEventsView } from '../../atoms.ts'
 import { EventRow } from './EventRow.tsx'
 
@@ -27,13 +28,9 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
         </Button>
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
+      {events !== null && events.length === 0 && <p className="text-sm text-muted-foreground">No events.</p>}
       {events !== null && (
-        <div className="space-y-1">
-          {events.length === 0 && <p className="text-sm text-muted-foreground">No events.</p>}
-          {events.map(e => (
-            <EventRow event={e} key={e.id} />
-          ))}
-        </div>
+        <VirtualList estimateSize={44} getKey={e => e.id} items={events} renderItem={e => <EventRow event={e} />} />
       )}
     </div>
   )

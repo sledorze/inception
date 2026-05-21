@@ -968,3 +968,4 @@ The ubiquitous language (Evans) for this SPEC. Alphabetical. Linked from §0; th
 - **Trust domain.** A boundary of mutual trust (Reason, Miller). Tier-1 enforcement must span multiple trust domains (L3.10) so a single compromise doesn't fail every defence.
 - **Variant.** One attempt at a goal — same workflow, different parameters (§4.3). N variants per goal; selection is Pareto + behaviour-archive (§4.5).
 - **Workflow.** A DAG of role performances (§4.2). Versioned artifact. Composing one is a substrate change (L2.6).
+- **Working-method document.** A policy document Georges may propose edits to (S4, L2.8). Currently: `agent.md` only (type-level whitelist, `WorkingMethodAllowedPath`). Edits are queued as `WorkingMethodEditProposed` events; they take effect only after Claude promotion (`AgentMdAmended`). Rejected proposals enter a 24-hour per-docPath cooldown.

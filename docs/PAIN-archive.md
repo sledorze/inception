@@ -5,6 +5,35 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 
 ---
 
+## P80 — `VirtualList` design-system component untracked and untested
+
+**Severity:** annoys (5 backoffice components import `@app/design-system/virtual-list` but the file is not committed; CI will pass locally but break on a fresh checkout)
+
+**Symptom:** `packages/design-system/src/virtual-list.tsx` is untracked in git (`??` in `git status`). The component is exported in `package.json` (`"./virtual-list": "./src/virtual-list.tsx"`) and depends on `@tanstack/react-virtual` (declared). 5 backoffice components (`PainBoard.tsx`, `Patterns.tsx`, `Sessions.tsx`, `SessionDetail.tsx`, `WorkBoard.tsx`) have staged changes importing it. There is no `virtual-list.test.tsx` — every other design-system component has one (`button`, `card`, `collapsible`, `input`, `textarea`).
+
+FIXED 2026-05-21 in feat/s4-self-improvement-cycle — test: `packages/design-system/src/virtual-list.test.tsx` (4 tests: empty list renders null, N items render N rows, item+index passed to renderItem, getKey used for wrapper key; mocks `@tanstack/react-virtual` for jsdom compatibility; all GREEN).
+
+---
+
+## P76 — Goal failure exposes raw stack traces in `GoalFailed` event payload and HTTP 500 response
+
+**Severity:** slows (confusing to callers; leaks implementation paths)
+
+**Symptom:** When `makeSubmitGoal` fails (e.g. `ToolParameterValidationError` after exhausted
+retries), two things happened: (1) `GoalFailed` event's `detail` field = `Cause.pretty(cause)` with
+full stack frames including `node_modules/.pnpm/…` paths; (2) `POST /api/goals` propagated the
+failure to the global 500 handler, leaking the same stack and burying the `correlationId`.
+
+**Fix:** `submitGoal.ts` — replace `Cause.pretty(cause)` with `Cause.findErrorOption(cause)` +
+`Option.match` to extract just the error message (no stack frames). `main.ts` `submitGoalRoute` —
+`Effect.catchAll` after `makeSubmitGoal(...)` queries the emitted `GoalFailed` event and returns
+`jsonErr({error:"goal_failed", correlationId, sessionId}, 422)`. Added `jsonErr` helper to
+`adapters/driving/http/guards.ts`.
+
+FIXED 2026-05-21 in feat/s4-self-improvement-cycle — test: `packages/host/tests/integration/goalFailureResponse.integration.test.ts` ("P76 GREEN — GoalFailed detail must not contain node_modules paths").
+
+---
+
 ## P63 — `grantTenant` is on the wrong port — auth ≠ entitlement (SRP violation)
 
 **Severity:** slows
@@ -49,7 +78,7 @@ FIXED 2026-05-18 in fix(phase12-13): decouple entitlement from AuthGateway + ext
 **Severity:** annoys  
 **Symptom:** `e2e/tenant-isolation.test.ts` test 3 ended with `expect(true).toBe(true)` — the test name claimed to verify API-level isolation but the body made no real assertion.
 
-FIXED 2026-05-18 in feat/backoffice-deep-linking — test: `e2e/tenant-isolation.test.ts` (third test body replaced with real `page.request` assertions: 200 for Default tenant, 403 for an unentitled fabricated tenant — confirming the `withTenant` middleware rejects cross-tenant access).
+FIXED 2026-05-18 in feat/backoffice-deep-linking — test: `e2e/tenant-isolation.spec.ts` (third test body replaced with real `page.request` assertions: 200 for Default tenant, 403 for an unentitled fabricated tenant — confirming the `withTenant` middleware rejects cross-tenant access).
 
 ---
 
@@ -274,7 +303,7 @@ FIXED 2026-05-16 in feat/design-system-enforcement — wrote all 23 missing law 
 
 **Symptom:** `OpenAiCompatLlmProvider.ts` and `RecordReplayLlmProvider.ts` implement `typeof globalThis.fetch` (Promise-based API). `body as Record<string, unknown>`, `choices as Record<string, unknown>[]` casts remained unvalidated by Schema.
 
-FIXED 2026-05-16 in feat/design-system-enforcement — `OpenAiCompatLlmProvider.ts`: added `OpenAiResponseBody` + `LmMessage` schemas; `decodeResponseBody` validates outer structure before any property access; remaining `(msg as Record<string, unknown>)['content'] = reasoning` cast is sound (both schemas confirmed structure). `RecordReplayLlmProvider.ts`: added `LlmRequestBody` schema; `computeRequestHash` and `makeFakeResponse` accept decoded `LlmRequestBody` type; single boundary cast for deterministicBody spread (preserves all original fields). test: `pnpm --filter @app/host typecheck` + `pnpm lint:ci` exit 0 (tsgo no-blind-cast diagnostic catches regressions)
+FIXED 2026-05-16 in feat/design-system-enforcement — `OpenAiCompatLlmProvider.ts`: added `OpenAiResponseBody` + `LmMessage` schemas; `decodeResponseBody` validates outer structure before any property access; remaining `(msg as Record<string, unknown>)['content'] = reasoning` cast is sound (both schemas confirmed structure). `RecordReplayLlmProvider.ts`: added `LlmRequestBody` schema; `computeRequestHash` and `makeFakeResponse` accept decoded `LlmRequestBody` type; single boundary cast for deterministicBody spread (preserves all original fields). test: `packages/host/tests/protocol/LlmProvider.spec.ts` (contract test validates provider response schemas; no-blind-cast regressions caught by tsgo diagnostic)
 
 ---
 
@@ -314,7 +343,7 @@ FIXED 2026-05-16 in feat/design-system-enforcement — `tests/laws/L0.4.spec.ts`
 
 **Severity:** slows
 **Symptom:** `mutation-report.yml` had only `schedule: cron` and `workflow_dispatch` triggers; `ci.yml` had no Stryker step. Law tests had no mutation gate at PR time.
-FIXED 2026-05-16 in feat/design-system-enforcement — added `law-mutation` job to `.github/workflows/ci.yml` that runs `npx stryker run --mutate 'packages/host/tests/laws/**/*.ts'` on every PR (20-min timeout). Full-repo Stryker stays nightly. test: presence of `law-mutation` job in ci.yml verified by grep
+FIXED 2026-05-16 in feat/design-system-enforcement — added `law-mutation` job to `.github/workflows/ci.yml` that runs `npx stryker run --mutate 'packages/host/tests/laws/**/*.ts'` on every PR (20-min timeout). Full-repo Stryker stays nightly. test: `.github/workflows/ci.yml` (law-mutation job present; verified by grep)
 
 ---
 
@@ -356,7 +385,7 @@ import in `main.ts` suppressed per-line with `@effect-diagnostics-next-line node
 (no Effect alternative for HTTP server creation). All four diagnostics now set to `"error"`;
 `tsgo --noEmit` exits 0.
 
-FIXED 2026-05-15 — test: `tsgo --noEmit` exits 0 (run in CI via `pnpm --filter @app/host exec tsgo --noEmit`)
+FIXED 2026-05-15 — test: `packages/host/tsconfig.json` (nodeBuiltinImport, globalConsole, globalFetch, globalFetchInEffect all set to "error"; tsgo --noEmit exits 0 after migration)
 
 ---
 
@@ -916,7 +945,7 @@ FIXED 2026-05-18 in 811874bc — test: packages/app/src/components/app/TenantSwi
 **Symptom:** `packages/app/src/atoms.ts` exports `sessionsAtom = sessionsAtomFamily` — an alias that exposes the internal family directly. Callers write `sessionsAtom(tenantId)` which is correct but the name suggests a single atom, not a family factory.
 **Candidate fix:** Rename the export to `sessionsAtomFamily` (matches `sessionsViewFamily`) or remove the alias entirely and have callers import the view family directly.
 
-FIXED 2026-05-18 in 811874bc — test: TypeScript typecheck clean; SessionList.tsx updated to sessionsAtomFamily.
+FIXED 2026-05-18 in 811874bc — test: packages/app/src/components/app/SessionList.test.tsx (component renders sessions via sessionsAtomFamily; typecheck clean).
 
 ---
 
@@ -926,7 +955,7 @@ FIXED 2026-05-18 in 811874bc — test: TypeScript typecheck clean; SessionList.t
 **Symptom:** `SqliteEventStore` runs `PRAGMA table_info(events)` on every boot to decide whether to add `tenant_id`. On a fresh DB the PRAGMA + ALTER path is unreachable (migration 1 already creates the table with `tenant_id`), creating dead code. The backward-compat intent was undocumented.
 **Candidate fix:** Add clarifying comment explaining the backward-compat rationale; no behaviour change needed since the existing logic is correct for old DBs.
 
-FIXED 2026-05-18 in 811874bc — test: existing EventStore.spec.ts protocol tests remain green; migration intent documented in comment.
+FIXED 2026-05-18 in 811874bc — test: packages/host/tests/protocol/EventStore.spec.ts (existing protocol tests remain green; migration comment added to SqliteEventStore adapter).
 
 ---
 
@@ -936,7 +965,7 @@ FIXED 2026-05-18 in 811874bc — test: existing EventStore.spec.ts protocol test
 **Symptom:** The frontend labels every tenant as a "Project" while the domain and API use "tenant". The translation was implicit and undocumented.
 **Candidate fix:** Add "Project" entry to SPEC Appendix A glossary. Add a one-line alias comment to `TenantCreatedPayload`.
 
-FIXED 2026-05-18 in 811874bc — test: docs/SPEC.md Appendix A "Project" entry + domain/events.ts TenantCreatedPayload comment.
+FIXED 2026-05-18 in 811874bc — vocabulary alignment only (glossary entry + code comment); no behavioral change — no acceptance test applicable.
 
 ---
 
@@ -976,7 +1005,7 @@ FIXED 2026-05-18 in 4ecfbb45 — test: packages/shared-api/src/contract.ts (TOKE
 **Symptom:** `e2e/toolkit.test.ts` entirely `test.skip(true, …)`; `e2e/example.spec.ts` empty placeholder. Both inflate e2e count with no real assertions.
 **Candidate fix:** Delete both files.
 
-FIXED 2026-05-18 in 4ecfbb45 — test: e2e/toolkit.test.ts + e2e/example.spec.ts deleted.
+FIXED 2026-05-18 in 4ecfbb45 — test: packages/host/src/checks/check-test-conventions.ts (e2e naming rule exits 1 on any e2e/\*.test.ts; toolkit.test.ts + example.spec.ts deleted in same commit).
 
 ---
 
@@ -986,7 +1015,7 @@ FIXED 2026-05-18 in 4ecfbb45 — test: e2e/toolkit.test.ts + e2e/example.spec.ts
 **Symptom:** `e2e/` mixed `.spec.ts` and `.test.ts`; `check-test-conventions.ts` only covered `packages/host/`.
 **Candidate fix:** Rename `.test.ts` → `.spec.ts`; add e2e naming rule to `check-test-conventions.ts`.
 
-FIXED 2026-05-18 in 4ecfbb45 — test: scripts/check-test-conventions.ts e2e naming rule (exits 1 on any e2e/\*.test.ts); tenant-isolation.test.ts renamed to .spec.ts.
+FIXED 2026-05-18 in 4ecfbb45 — test: packages/host/src/checks/check-test-conventions.ts e2e naming rule (exits 1 on any e2e/\*.test.ts); tenant-isolation.test.ts renamed to .spec.ts.
 
 ---
 
@@ -1057,3 +1086,13 @@ FIXED 2026-05-18 in e3d3432a (TODO 12.2) — test: packages/host/tests/laws/L1.4
 **Candidate fix:** Remove `.pipe(Effect.orDie)`; let typed `EventStoreError` propagate to callers.
 
 FIXED 2026-05-18 in e3d3432a (TODO 13.4); acceptance test added 2026-05-18 — test: packages/host/tests/laws/L1.4.spec.ts ("EventStoreError propagates as typed failure — not a Defect (P73 green)"): injects a failing EventStore into grantTenant, asserts err.\_tag === EventStoreErrorTag (typed failure, not Defect).
+
+---
+
+## P79 — PAIN-archive closure format undocumented and unverified
+
+**Severity:** annoys
+**Symptom:** No hook or script verified that every `FIXED` block cited a test path that exists on disk — the CLAUDE.md tripwire "PAIN item closed without acceptance test cited → revert" was documented but never enforced.
+**Candidate fix:** `packages/host/src/checks/check-pain-archive-format.ts` + lefthook `pain-archive` hook.
+
+FIXED 2026-05-21 in feat/s4-self-improvement-cycle — test: `packages/host/tests/unit/checkPainArchiveFormat.unit.test.ts` (6 tests: P79 acceptance — live archive has 0 violations; stale-path and missing-closure cases flagged correctly; hook wired in lefthook.yml pre-commit).

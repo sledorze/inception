@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import * as Effect from 'effect/Effect'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
 import { Textarea } from '@app/design-system/textarea'
@@ -17,7 +18,7 @@ export function AgentMd() {
     setErr(null)
     setResult(null)
     try {
-      const r = await getAgentMd()
+      const r = await Effect.runPromise(getAgentMd)
       setContent(r.content)
     } catch (e: unknown) {
       setErr(String(e))
@@ -34,7 +35,7 @@ export function AgentMd() {
     setErr(null)
     setResult(null)
     try {
-      const r = await patchAgentMd(content, rationale)
+      const r = await Effect.runPromise(patchAgentMd(content, rationale))
       setResult(r)
       setRationale('')
     } catch (e: unknown) {

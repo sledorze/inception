@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from '@app/design-system/tooltip'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
@@ -25,6 +26,24 @@ vi.mock('../../atoms.ts', () => ({
   sessionsView: Symbol('sessionsView'),
 }))
 
+vi.mock('@app/design-system/virtual-list', () => ({
+  VirtualList: <T,>({
+    items,
+    renderItem,
+    getKey,
+  }: {
+    items: readonly T[]
+    renderItem: (item: T) => React.ReactNode
+    getKey?: (item: T) => string | number
+  }) => (
+    <>
+      {items.map((item, i) => (
+        <div key={getKey ? getKey(item) : i}>{renderItem(item)}</div>
+      ))}
+    </>
+  ),
+}))
+
 vi.mock('./Patterns.tsx', () => ({ Patterns: () => <div data-testid="patterns-mock" /> }))
 vi.mock('./SessionDetail.tsx', () => ({ SessionDetail: () => <div data-testid="session-detail-mock" /> }))
 
@@ -32,9 +51,11 @@ const { Sessions } = await import('./Sessions.tsx')
 
 const renderSessions = () =>
   render(
-    <MemoryRouter>
-      <Sessions />
-    </MemoryRouter>,
+    <TooltipProvider>
+      <MemoryRouter>
+        <Sessions />
+      </MemoryRouter>
+    </TooltipProvider>,
   )
 
 describe(Sessions, () => {

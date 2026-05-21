@@ -1,6 +1,9 @@
 import { Schema } from 'effect'
 import { CorrelationId, HandleId, SessionId } from './ids.ts'
 
+// §9 — actor taxonomy. Defined here (domain vocabulary) and re-exported from EventStore for convenience.
+export type Actor = 'user' | 'georges' | 'host' | 'claude' | 'supervisor' | 'monitor' | 'witness' | 'alfred'
+
 // Canonical event kind strings for the EventStore (§9).
 // All `store.append({ kind: ... })` and `e.kind === ...` comparisons must use
 // these constants so renaming a kind is one change, not a grep hunt.
@@ -33,6 +36,25 @@ export const EventKind = {
   ToolResultObserved: 'ToolResultObserved',
   UnknownShapeObserved: 'UnknownShapeObserved',
   UserRejected: 'UserRejected',
+  // S4: self-improvement cycle events
+  IdleTick: 'IdleTick',
+  WorkingMethodEditProposed: 'WorkingMethodEditProposed',
+  WorkingMethodEditRejected: 'WorkingMethodEditRejected',
+  // S5: Alfred Coach analysis cycle
+  AlfredAnalysisRequested: 'AlfredAnalysisRequested',
+  AlfredAnalysisStarted: 'AlfredAnalysisStarted',
+  AlfredAnalysisCompleted: 'AlfredAnalysisCompleted',
+  AlfredAnalysisFailed: 'AlfredAnalysisFailed',
+  // S6: Conversation title events
+  ConversationTitled: 'ConversationTitled',
+  ConversationRenamed: 'ConversationRenamed',
+  // S17: Workflow execution events
+  WorkflowRunStarted: 'WorkflowRunStarted',
+  WorkflowRunCompleted: 'WorkflowRunCompleted',
+  WorkflowRunFailed: 'WorkflowRunFailed',
+  WorkflowStepStarted: 'WorkflowStepStarted',
+  WorkflowStepCompleted: 'WorkflowStepCompleted',
+  WorkflowStepFailed: 'WorkflowStepFailed',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -92,6 +114,9 @@ export const AgentMdAmendedPayload = Schema.Struct({
   newHash: Schema.String,
   patternIds: Schema.optional(Schema.Array(Schema.String)),
   prevHash: Schema.String,
+  // Present when the amendment originated from a WorkingMethodEditProposed approval (S4).
+  // Absent on legacy AgentMdAmended events written before Phase 15.
+  proposalId: Schema.optional(Schema.String),
   rationale: Schema.String,
 })
 
@@ -153,4 +178,118 @@ export const AmendAgentMdBody = Schema.Struct({
   content: Schema.String,
   patternIds: Schema.optional(Schema.Array(Schema.String)),
   rationale: Schema.String,
+})
+
+// S4: Georges-proposed working-method document edit (distinct from capability proposals).
+export const WorkingMethodEditProposedPayload = Schema.Struct({
+  // Full replacement content (not a diff — simpler and unambiguous for agent.md sized docs).
+  content: Schema.String,
+  // Constrained to WorkingMethodAllowedPath whitelist; validated at proposal time in GeorgesToolkit.
+  docPath: Schema.String,
+  evidenceCorrelationIds: Schema.Array(Schema.String),
+  rationale: Schema.String,
+})
+
+export const WorkingMethodEditRejectedPayload = Schema.Struct({
+  proposalId: Schema.String,
+  reason: Schema.String,
+})
+
+// S4: emitted when the Host triggers an idle self-improvement cycle (L3.4).
+export const IdleTickPayload = Schema.Struct({
+  budget: Schema.Struct({ mutations: Schema.Number, tokens: Schema.Number }),
+  sessionId: Schema.String,
+})
+
+// S5: Alfred Coach analysis lifecycle payloads.
+export const AlfredAnalysisRequestedPayload = Schema.Struct({
+  analysisId: Schema.String,
+  hint: Schema.optional(Schema.String),
+  sessionId: Schema.String,
+})
+
+export const AlfredAnalysisStartedPayload = Schema.Struct({
+  analysisId: Schema.String,
+  sessionId: Schema.String,
+})
+
+export const AlfredAnalysisCompletedPayload = Schema.Struct({
+  analysisId: Schema.String,
+  durationMs: Schema.Number,
+  proposalCount: Schema.Number,
+  sessionId: Schema.String,
+})
+
+export const AlfredAnalysisFailedPayload = Schema.Struct({
+  analysisId: Schema.String,
+  detail: Schema.String,
+  error: Schema.String,
+  sessionId: Schema.String,
+})
+
+// S5: Request body for POST /api/admin/alfred/analyze.
+export const AlfredAnalyzeBody = Schema.Struct({
+  hint: Schema.optional(Schema.String),
+})
+
+// S6: Conversation title payloads.
+export const ConversationTitledPayload = Schema.Struct({
+  sessionId: SessionId,
+  source: Schema.Literals(['llm', 'user']),
+  title: Schema.String,
+})
+
+export const ConversationRenamedPayload = Schema.Struct({
+  prevTitle: Schema.String,
+  sessionId: SessionId,
+  title: Schema.String,
+})
+
+// S6: Request body for POST /api/sessions/:id/rename.
+export const RenameConversationBody = Schema.Struct({
+  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
+})
+
+// S17: Workflow execution event payloads.
+export const WorkflowRunStartedPayload = Schema.Struct({
+  runId: Schema.String,
+  version: Schema.Number,
+  workflowId: Schema.String,
+})
+
+export const WorkflowRunCompletedPayload = Schema.Struct({
+  durationMs: Schema.Number,
+  runId: Schema.String,
+  stepCount: Schema.Number,
+  workflowId: Schema.String,
+})
+
+export const WorkflowRunFailedPayload = Schema.Struct({
+  durationMs: Schema.Number,
+  error: Schema.String,
+  failedStepId: Schema.optional(Schema.String),
+  runId: Schema.String,
+  workflowId: Schema.String,
+})
+
+export const WorkflowStepStartedPayload = Schema.Struct({
+  runId: Schema.String,
+  stepId: Schema.String,
+  stepType: Schema.String,
+  workflowId: Schema.String,
+})
+
+export const WorkflowStepCompletedPayload = Schema.Struct({
+  durationMs: Schema.Number,
+  runId: Schema.String,
+  stepId: Schema.String,
+  workflowId: Schema.String,
+})
+
+export const WorkflowStepFailedPayload = Schema.Struct({
+  durationMs: Schema.Number,
+  error: Schema.String,
+  runId: Schema.String,
+  stepId: Schema.String,
+  workflowId: Schema.String,
 })

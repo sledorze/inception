@@ -9,6 +9,107 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
+## P82 — Pre-push hooks pass on untracked files that CI cannot see
+
+**Severity:** slows (CI fails on a green pre-push; root cause is invisible until the run completes)
+
+**Symptom:** The pre-push `checks` step runs `tsgo --noEmit` and `depcruise` against the **working tree**, which includes untracked files. CI runs against the **committed tree** only. If an untracked file is imported by a committed file, the import resolves locally but breaks in CI. Observed: `TurnItem.tsx` was committed with an import of `./MarkdownContent.tsx` which was untracked; pre-push typecheck passed, CI typecheck failed with "Cannot find module './MarkdownContent.tsx'".
+
+**Candidate fix:**
+
+- Add a pre-push step that runs `git stash -u --keep-index` → `typecheck` → `git stash pop` (checks against the committed tree only). Alternatively, add a lightweight git-status check that fails pre-push if any file imported by a staged file is untracked: `git ls-files --others --exclude-standard | xargs grep -l` against the staged import graph.
+- A simpler guard: add a `lefthook` step that runs `git status --porcelain | grep '^??' | grep -E '\.(ts|tsx)$'` and warns if any untracked `.ts/.tsx` files exist at push time.
+
+**Acceptance test:** A lefthook pre-push step that emits a warning (not error, to avoid blocking legitimate WIP) when untracked `.ts/.tsx` files exist in committed-source directories at push time.
+
+---
+
+## P81 — `check-file-structure.ts` has inline logic and no test
+
+**Severity:** annoys (script logic is untestable in isolation; a regression in the component-per-file rule can land silently)
+
+**Symptom:** `packages/host/src/checks/check-file-structure.ts` embeds all validation logic inline — unlike `check-pain-archive-format.ts` (→ `PainArchiveChecker.ts` + `checkPainArchiveFormat.unit.test.ts`) and `check-test-conventions.ts` (→ `TestConventionChecker.ts` + `TestConventionChecker.unit.test.ts`), which both follow the pure-checker-module pattern. No unit or integration test exists for the file-structure rules (single-component-per-file enforcement, `components/ui/` prohibition). The `host-package.md` operating constraint requires every `bin/`-style entry-point to have a corresponding integration test.
+
+**Candidate fix:**
+
+1. Extract the validation logic from `check-file-structure.ts` into a pure `FileStructureChecker.ts` module (same pattern as `PainArchiveChecker.ts`).
+2. Write `packages/host/tests/unit/FileStructureChecker.unit.test.ts` covering: single-component file passes; multi-component file flagged; `components/ui/` import flagged.
+3. Rewrite `check-file-structure.ts` to be the thin Effect CLI runner (matching `check-test-conventions.ts`).
+
+**Acceptance test:** `FileStructureChecker.unit.test.ts` asserting the three cases above pass.
+
+---
+
+## P77 — No back-office "Data" section: handles, content store, and memory are invisible
+
+**Severity:** annoys (users must ask Georges to inspect available data; operators can't verify what's registered)
+
+**Symptom:** Four stores exist in the Host; only the EventStore is partially browsable. The other
+three are invisible to admin users in the back-office:
+
+| Store                     | Port                 | Existing UI                      | Gap                                                             |
+| ------------------------- | -------------------- | -------------------------------- | --------------------------------------------------------------- |
+| **Handles**               | `DataHandleRegistry` | None                             | Can't list registered handles or inspect schema/redacted-sample |
+| **Workspace**             | `WorkspaceMount`     | `ReadWorkspace` in Dev tools     | Hard to discover; no directory listing                          |
+| **Memory / ContentStore** | `ContentStore`       | None                             | CAS refs (capabilities, method blobs, snapshots) are invisible  |
+| **EventStore**            | `EventStore`         | `/observability` sessions+events | No kind/actor filter; no raw event JSON view                    |
+
+Observed live: after Georges ran fibonacci on `synthetic-001`, the operator had no way to verify
+what schema/columns the handle exposes, what named refs exist in the ContentStore, or which workspace
+files are currently present — without asking Georges or reading source code.
+
+**Note (L1.3):** Handle and ContentStore routes must NOT expose raw data bytes. `HandleShape`
+(`schema` + `redactedSample`) and ContentStore ref names + hashes are safe to show; actual blob
+content must stay behind `runScript` (code-over-data wall).
+
+**Candidate fix — new "Data" back-office section (three subsections):**
+
+A. **Handles** (`DataHandleRegistry`)
+
+- Add `list: () => Effect.Effect<readonly string[]>` to `DataHandleRegistry` port + adapters.
+- `GET /api/admin/handles` → `[{ id, schema, redactedSample, isAlive }]`.
+- `Handles.tsx`: table of handle IDs; click to expand schema + redacted sample as JSON.
+- Protocol test update: parametrised `list()` assertion over InMemory + FileBackedRegistry.
+
+B. **Content store refs** (`ContentStore`)
+
+- `GET /api/admin/content-refs` → `refList('')` output mapped to `[{ ref, hash }]`.
+- `ContentRefs.tsx`: sortable table; no byte content (L1.3 — hashes only).
+
+C. **Workspace tree** (`WorkspaceMount`)
+
+- Add `list: () => Effect.Effect<readonly string[]>` to `WorkspaceMount` port + adapters.
+- `GET /api/admin/workspace` → file list.
+- `WorkspaceTree.tsx` in the Data section (or promote existing `ReadWorkspace` into it).
+
+All three routes admin-guarded. No new data exposed — all payloads already derivable from existing
+port APIs without touching raw data bytes.
+
+---
+
+## P78 — `loop-health.sh` reports health via gameable proxies and is not wired into any gate
+
+**Severity:** slows (every loop signal is advisory; Pseudo-AUTO failures give false confidence)
+
+**Symptom:** Three measurement failures in `scripts/loop-health.sh`, all confirmed by `docs/META-LOOPS-AUDIT.md` Part 2:
+
+| Loop | Current metric                                                                          | Gameable?                                      | Root cause                                             |
+| ---- | --------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------ |
+| L2   | `git log --grep="hunt"` substring match                                                 | Yes — any commit with "hunt" in message passes | Wrong granularity: "hunt ran" ≠ "hunt produced output" |
+| L3   | `count(*.spec.ts) / count(SPEC-nav rows)` = 40/40 = "100%"                              | Yes — `touch` any `.spec.ts` file              | File presence ≠ assertion content                      |
+| All  | `warn` exits 0; script not in `.github/workflows/`, `lefthook.yml`, or `.claude/hooks/` | —                                              | Universal C6 budget failure                            |
+
+**Candidate fix:**
+
+- L2: Structured hunt-log record (JSON frontmatter in hunt commits) + output-channel quality ratio (hooks+patterns vs PAIN-only). `pending` flag in script acknowledges this.
+- L3: Replace file-count with Stryker mutation score on `packages/host/tests/laws/` (nightly run already exists; needs to feed `loop-health.sh`).
+- C6: Wire `loop-health.sh` into `lefthook.yml` pre-push with per-step policy — AUTO steps fail; HYBRID/JUDGEMENT steps warn only.
+- Long-term: Workflow primitive (Phase 17 in `docs/TODO.md`) supersedes `loop-health.sh` entirely; the primitive has built-in fitness measurement and governance.
+
+**Acceptance test:** A vitest test (or inline bash) that: (a) stubs a fake hunt commit with "hunt" in message but no hook/pattern/PAIN output → asserts `loop-health.sh` L2 block emits a signal; (b) stubs a `tests/laws/` directory with 40 empty files → asserts L3 block emits a signal. Requires the structured hunt-log + mutation-score prerequisites.
+
+---
+
 <!-- Hunt log 2026-05-17
 Triggers that fired: explicit /hunt invocation + 5 open PAIN items (≥3 threshold)
 Hunt start time: 13:58
@@ -102,6 +203,24 @@ Candidates:
      main.ts (IP from HttpServerRequest.remoteAddress, 429 + Retry-After header) has no test coverage;
      review flagged; IP fallback to 'unknown' under a proxy would gate all traffic
      | Heuristic: #1 detection-stage drift | Output channel: docs/PAIN.md (new item P49)
+
+Stopped because: 3 candidates surfaced and landed.
+-->
+
+<!-- Hunt log 2026-05-21
+Triggers that fired: explicit /hunt invocation
+Hunt start time: 08:35
+
+Candidates:
+  1. Target: TriggerBus.ts has no tests/protocol/TriggerBus.spec.ts — CLAUDE.md tripwire
+     "Port lacks parametrised protocol test → L2.14 + §2.13 violation" not caught by any gate
+     | Heuristic: #5 pattern absence + #1 detection-stage drift | Output channel: wrote TriggerBus.spec.ts (5 tests GREEN)
+  2. Target: enforce-conventions.unit.test.ts has no check for every-port-has-protocol-test pairing
+     — new ports (TriggerBus, future) can land without a spec and nothing fires
+     | Heuristic: #1 detection-stage drift | Output channel: added "every driven port has a protocol contract test" suite to enforce-conventions.unit.test.ts
+  3. Target: packages/design-system/src/virtual-list.tsx is untracked (not committed) + has no test;
+     5 backoffice components already import it; @tanstack/react-virtual dependency declared
+     | Heuristic: #5 pattern absence (no virtual-list.test.tsx unlike all other design-system components) | Output channel: docs/PAIN.md (P80)
 
 Stopped because: 3 candidates surfaced and landed.
 -->

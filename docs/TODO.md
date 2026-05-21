@@ -150,6 +150,25 @@ Advances S6 (parked P.2) and S8 (placeholder) to _demonstrated_. Exit: determini
      Deferred (unchanged): append-only multi-turn LLM e2e cassette (LMStudio, `LLM_MODE=record`, temperature=0+seed=42 per 6.3 decision) — recorded human-gated, same pattern as 6.6/6.9.
 - [done] **6.9** Slice 3 — S8 `respond(clarify)`: all code shipped + cassettes recorded (`0138c778...json` seed for "help me" → request-clarification, `0b75a4a6...json` for post-answer LLM call) + `LLM_MODE=replay pnpm e2e` green (2026-05-16). Both fake and replay modes verified.
 
+- [done] **6.11** **Auto-inferred conversation titles (S6)** (2026-05-20).
+  LLM summary of first turn inferred as session title; user-editable via inline rename.
+  Numbered breakdown (all steps GREEN):
+  1. Domain: `ConversationTitled` + `ConversationRenamed` `EventKind`s + payload schemas
+     (`ConversationTitledPayload`, `ConversationRenamedPayload`, `RenameConversationBody`).
+  2. `application/inferConversationTitle.ts`: idempotent; bails if `ConversationTitled` exists;
+     calls `LanguageModel.generateText` (no toolkit); 20s timeout; appends with `actor:'host'`.
+  3. `application/renameConversation.ts`: emits `ConversationRenamed` with `actor:'user'` +
+     `prevTitle` from latest title event (empty string if none).
+  4. `application/submitGoal.ts`: after first `GoalCompleted`, `Effect.forkDetach` daemon
+     fires `inferConversationTitle`; first-turn guard (`GoalSubmitted` count === 1).
+  5. `application/listSessions.ts`: projects `title?` from `ConversationTitled`/`ConversationRenamed`.
+  6. `main.ts`: `POST /api/sessions/:id/rename` route guarded with `withRole('enduser')`.
+  7. Frontend: `api/chat.ts` + `atoms.ts` (`renameSessionAtom`); `SessionList.tsx` shows
+     inferred title or sessionId-slice fallback + inline ✎ rename form.
+  8. Tests: `inferConversationTitle.unit.test.ts` (idempotency) + `conversationTitle.integration.test.ts`
+     (LLM→event chain) + `renameConversation.integration.test.ts` (rename chain) +
+     `listSessions.unit.test.ts` (+3 title projection cases) + `SessionList.test.tsx` (+1 title render).
+
 - [done] **6.10** **Persistent, switchable chat sessions (`packages/app`)** (2026-05-17).
   Consumer chat had no session lifecycle (`Conversation` minted `crypto.randomUUID()` per
   mount — reload silently orphaned the transcript). This is the prerequisite for the
@@ -475,6 +494,96 @@ M1 added `host-driving-adapter-no-application`; M2 added `e2e-no-host-adapters` 
 - [done] **14.2** **`L2.14.spec.ts` programmatic dep-cruiser acceptance test**: import dep-cruiser's `cruise()` API and assert it returns 0 violations against `packages/host/src/` — making the law test a live structural enforcement check, not just a file-existence guard. (Hoare: protocol tests that actually verify behaviour, not just structure.)
 
 **Exit:** `L2.14.spec.ts` green with dep-cruiser acceptance test; arch-dsl unit tests cover both adapter directions; named rules verified by name.
+
+---
+
+## Phase 15 — S4 self-improvement cycle (idle-time)
+
+Advances S4 from "described" to "demonstrated." Georges reads recent traces (curated, payload-stripped per L1.3), proposes edits to `agent.md` from within his session, the Host policy gate rejects safety-weakening diffs (structural, AL.3), accepted edits queue in the back-office for Claude promotion, and a rejection triggers a 24-hour per-docPath cooldown (closing the L2.8 aspirational gap). Exit: unit + integration tests cover the full propose → reject/approve cycle; L2.8 cooldown enforcement is structural (not aspirational); L3.4 `IdleTick` event emitted; back-office shows pending working-method edits.
+
+Enforcement decisions (L3.9 assessment frame):
+
+- `WorkingMethodAllowedPath = Schema.Literal('agent.md')` — type-level whitelist in `domain/workingMethodPolicy.ts` (Bengio/Russell: structural, not prompt-only)
+- `checkWorkingMethodEditPolicy(old, new)` — pure domain fn; keyword-occurrence guard; false negatives impossible at this layer, false positives override-able at approval
+- Cooldown: `WorkingMethodEditRejected` events within `WORKING_METHOD_COOLDOWN_MS` block re-proposal on the same `docPath`; L2.8.spec.ts updated from aspirational → structural
+- `WorkingMethodEdit` ≠ `Capability` — separate event kinds, payloads, and routes (Evans: don't conflate code proposals with document edits)
+
+- [done] **15.0** **SPEC amendment + domain events**: `WorkingMethodEdit` added to SPEC Appendix A; `WorkingMethodEditProposed`, `WorkingMethodEditRejected`, `IdleTick` event kinds + payload schemas + `domain/workingMethodPolicy.ts` (pure whitelist + policy check + `WORKING_METHOD_COOLDOWN_MS`). `workingMethodPolicy.unit.test.ts` (11 tests, all green).
+
+- [done] **15.1** **`read-traces` tool**: Georges calls it with optional `limit` (default 20); returns last-N events stripped of payload bytes (actor, kind, occurredAt, correlationId only — L1.3); corroborator event emitted; added to `tools.yaml` + `GeorgesToolkit.ts`. `Schema.optionalKey` used (not `Schema.optional`) for OpenAI structured-output compatibility.
+
+- [done] **15.2** **`propose-working-method-edit` tool + L2.8 structural cooldown**: tool added to `tools.yaml` + `GeorgesToolkit.ts`; handler runs `checkWorkingMethodEditPolicy` (domain pure) + cooldown check (query `WorkingMethodEditRejected` events for same `docPath` within 24 h); emits `WorkingMethodEditProposed`; `L2.8.spec.ts` red→green — 4 tests (2 existing CapabilityRejected + 2 new structural: cooldown blocks re-proposal + policy gate rejects safety-keyword removal).
+
+- [done] **15.3** **Review routes + application services**: `application/reviewDocumentEdits.ts` (`listPendingDocumentEdits`, `approveDocumentEdit`, `rejectDocumentEdit`); `approveDocumentEdit` writes new content to `WorkspaceMount` + emits `AgentMdAmended`; `rejectDocumentEdit` emits `WorkingMethodEditRejected`; HTTP routes `GET /api/document-edits`, `POST /api/document-edits/:id/approve`, `POST /api/document-edits/:id/reject` (admin-guarded); `reviewDocumentEdits.integration.test.ts` (7 tests) covers list/approve/reject paths.
+
+- [done] **15.4** **Idle trigger + L3.4 + back-office UI**: `POST /api/admin/idle` emits `IdleTick` + submits a structured idle goal to Georges (fake-mode exercisable); `L3.4.spec.ts` updated to cover `IdleTick` emission (closes aspirational gap); `WorkingMethodEdits.tsx` back-office tab showing pending edits queue with approve/reject buttons.
+
+**Exit:** `L2.8.spec.ts` and `L3.4.spec.ts` pass structurally (not aspirationally); a unit test traces the full propose→approve cycle; pending edits visible in back-office; SPEC Appendix A has `WorkingMethodEdit` entry.
+
+---
+
+## Phase 16 — S5 Alfred Coach actor
+
+Adds Alfred — an in-substrate Coach actor with an independent perspective on Georges'
+operating method. Alfred is manually triggered by an admin, reads recent traces via
+`read-traces`, proposes `agent.md` amendments via `propose-working-method-edit`, and has
+a structurally restricted PolicyGate (exactly two tools permitted). All Alfred proposals
+land in the same review queue as Georges' S4 proposals; cooldown is per-(docPath, actor)
+so Georges' rejections don't block Alfred and vice versa. Event lifecycle:
+`AlfredAnalysisRequested` → `AlfredAnalysisStarted` → tool calls → `AlfredAnalysisCompleted|Failed`.
+Exit: Alfred proposals appear in back-office with Author badge; per-actor L2.8 cooldown
+tests green; alfredAnalysis.integration.test.ts green.
+
+- [done] **16.1** **Domain events + Actor taxonomy**: `Actor` union += `'alfred'`; 4 new EventKinds (`AlfredAnalysisRequested/Started/Completed/Failed`) + payload schemas in `domain/events.ts`; `AlfredAnalyzeBody` request schema.
+
+- [done] **16.2** **`CurrentSessionActor` FiberRef + per-actor L2.8 cooldown**: `AgentActor` type + `CurrentSessionActor = Context.Reference` in `domain/tracing.ts`; `propose-working-method-edit` handler uses `yield* CurrentSessionActor` for event `actor` field and cooldown key; `L2.8.spec.ts` extended with 3 per-actor isolation tests.
+
+- [done] **16.3** **`runAgentLoop` extraction**: shared agentic loop extracted from `submitGoal.ts` to `application/runAgentLoop.ts`; `submitGoal.ts` re-exports `AgentBrief` + `buildInitialMessages` for backward compat; `submitGoal-brief.unit.test.ts` updated to import from `runAgentLoop.ts` directly.
+
+- [done] **16.4** **`alfred.md` system prompt**: `packages/host/src/bootstrap/alfred.md` — Alfred's identity, 2-tool surface, evidence-based posture, no-op-is-valid constraint.
+
+- [done] **16.5** **`runAlfredAnalysis` application service** + **`session.ts` additions**: `ALFRED_MD_PATH` constant + `readAlfredMd` helper in `session.ts`; `application/runAlfredAnalysis.ts` — emits `AlfredAnalysisStarted`, builds coach brief (role='coach', no handles/priorTurns), calls `runAgentLoop`, counts `WorkingMethodEditProposed` events, emits `AlfredAnalysisCompleted|Failed` (scrubbed error, no `Cause.pretty`).
+
+- [done] **16.6** **`alfredLayer.ts` composition override**: `src/runtime/alfredLayer.ts` — rebuilds `GeorgesToolkitLive` with `InMemoryPolicyGate.layer(['read-traces','propose-working-method-edit'])` + `Layer.succeed(CurrentSessionActor,'alfred')`; used via `Effect.provide(alfredOverrideLayer)` on the daemon fiber.
+
+- [done] **16.7** **`POST /api/admin/alfred/analyze` route**: `main.ts` — admin-gated; emits `AlfredAnalysisRequested`, forks daemon via `Effect.forkDetach` with `alfredOverrideLayer`; returns `{ analysisId, sessionId }` immediately (HTTP 202-style).
+
+- [done] **16.8** **Back-office UI**: `admin.ts` += `actor` field on `DocumentEditProposal` + `triggerAlfred` function; `atoms.ts` += `triggerAlfredAtom` + `triggerAlfredView`; `WorkingMethodEdits.tsx` += Trigger Alfred action bar (hint input + button + status) + Author badge on proposal cards.
+
+- [done] **16.9** **`alfredAnalysis.integration.test.ts`**: event-chain integration test — `AlfredAnalysisStarted` + `AlfredAnalysisCompleted` with `actor='alfred'`; stub LLM (no tool calls → one-round completion).
+
+**Exit:** Alfred proposals appear in back-office with Author badge ("alfred"/"georges"); admin can trigger Alfred via button; per-actor L2.8 cooldown tests green; alfredAnalysis.integration.test.ts green; typecheck clean.
+
+---
+
+## Phase 17 — Workflow primitive: executable, Alfred-authored, fitness-driven
+
+Introduces `Workflow` as a first-class executable artifact — the substrate's mechanism for
+expressing and adapting multi-step improvement loops. Replaces the current
+`scripts/loop-health.sh` + prose-in-META-LOOPS.md combination with versioned, event-driven,
+schema-validated step graphs that Alfred authors and adjusts based on observed fitness.
+
+Background: `docs/META-LOOPS-AUDIT.md` Part 2 establishes that the current loop health
+signals are gameable proxies (L2 substring-grep, L3 file-count) with advisory-only exit codes
+(C6 universal failure) and no counterparty (L4 still pending). Workflow is the structural fix.
+
+Design spec: `docs/META-LOOPS-AUDIT.md` Part 3.
+
+- [done] **17.0** **Domain + ports + InMemory adapter + WorkflowValidator + acceptance test**: `Workflow`, `WorkflowVersion`, `WorkflowStep` (typed `AUTO|HYBRID|JUDGEMENT`), `TriggerSpec`, `WorkflowRun`, `FitnessVector` domain objects; `WorkflowStore` port + `InMemoryWorkflowStore`; `WorkflowValidator` (schema + cycle-detection + bounded-cost check); acceptance test `workflowDomain.integration.test.ts`.
+
+- [done] **17.1** **Effect-native runner + EventStore integration + observability**: `WorkflowRunner` port + Effect Activity/Saga adapter; `TriggerBus` subscribing to `EventStore`; every step outcome emits a trace event visible in `ObservabilityGateway`.
+
+- [todo] **17.2** **Migrate L1 Friction→Fix onto the primitive**: L1 re-expressed as a `Workflow` with typed AUTO/HYBRID/JUDGEMENT steps; `loop-health.sh` L1 block kept as peer until parity; acceptance test covers the full PAIN-open → archive-with-test-citation path.
+
+- [todo] **17.3** **Alfred authoring path + FitnessLedger + L2.13 diversity reserve**: `proposeWorkflowEdit` application service wired into the Phase-15.3 `reviewDocumentEdits` pipeline; `FitnessLedger` port + rolling metrics per workflow; diversity reserve (L2.13) maintained by Alfred; R9 Pearson check (`correlation(proxy, georgesAcceptanceRate) < 0.5 → FitnessDrift event`).
+
+- [todo] **17.4** **TLA+ scheduler spec + L0.2 enforcement**: `formal/workflow-scheduler.tla` — progress + bounded-cost invariants; `tlc` CI check; Tier-1-touching workflows require a `formal/*.tla` spec.
+
+- [todo] **17.5** **Migrate L2–L7 + retire `loop-health.sh`**: L2–L7 each expressed as a `Workflow`; `loop-health.sh` removed after all loops report via `WorkflowRunner`; `pnpm loop:health` command delegated to the runner.
+
+- [todo] **17.6** **Meta-meta workflow + R9 Pearson gate**: `coach-improve-coach-workflows` workflow authored by Alfred — observes fitness ledger of Alfred's own authored workflows; proposes edits to worst-performing one; recursion depth limit 2 with Claude-escalation at depth 3; bounded by L2.8 cooldown + L3.4 idle budget.
+
+**Exit:** `loop-health.sh` retired; L1–L7 re-expressed as versioned `Workflow` artifacts; Alfred can propose, approve path runs fitness measurement, lowest-fitness workflow is surfaced for improvement; meta-meta workflow cycles once without triggering the recursion-depth escalation.
 
 ---
 

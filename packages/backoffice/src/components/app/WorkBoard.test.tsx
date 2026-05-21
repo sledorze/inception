@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from '@app/design-system/tooltip'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +23,24 @@ vi.mock('@effect/atom-react', async importOriginal => {
 vi.mock('../../atoms.ts', () => ({
   workAtom: Symbol('workAtom'),
   workView: Symbol('workView'),
+}))
+
+vi.mock('@app/design-system/virtual-list', () => ({
+  VirtualList: <T,>({
+    items,
+    renderItem,
+    getKey,
+  }: {
+    items: readonly T[]
+    renderItem: (item: T) => React.ReactNode
+    getKey?: (item: T) => string | number
+  }) => (
+    <>
+      {items.map((item, i) => (
+        <div key={getKey ? getKey(item) : i}>{renderItem(item)}</div>
+      ))}
+    </>
+  ),
 }))
 
 const { WorkBoard } = await import('./WorkBoard.tsx')
@@ -67,5 +86,9 @@ describe(WorkBoard, () => {
 
 function renderWorkBoard() {
   const { WorkBoard: W } = { WorkBoard }
-  return render(<W />)
+  return render(
+    <TooltipProvider>
+      <W />
+    </TooltipProvider>,
+  )
 }

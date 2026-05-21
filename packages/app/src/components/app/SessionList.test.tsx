@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
 import { RegistryProvider } from '@effect/atom-react'
+import { TooltipProvider } from '@app/design-system/tooltip'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '../../hooks/chat.ts'
+import { chatClientLayerAtom } from '../../atoms.ts'
+import { ChatClient } from '../../atoms.ts'
 
 const sessions: readonly SessionSummary[] = [
   { eventCount: 4, goalCount: 2, lastActivity: '2024-01-02T00:00:03.000Z', sessionId: 'sess-aaaaaaaa-1111' },
@@ -13,13 +18,21 @@ const sessions: readonly SessionSummary[] = [
 
 const listSessions = vi.fn<() => Promise<readonly SessionSummary[]>>(() => Promise.resolve(sessions))
 
-vi.mock('../../hooks/chat.ts', () => ({
-  getTurns: vi.fn(() => Promise.resolve([])),
-  listSessions: () => listSessions(),
-  listTenants: vi.fn(() => Promise.resolve([])),
-  respondToGoal: vi.fn(),
-  sendMessage: vi.fn(),
-}))
+const makeTestLayer = (overrideSessions?: readonly SessionSummary[]) =>
+  Layer.succeed(ChatClient, {
+    createTenant: () => Effect.succeed(undefined),
+    deleteSession: () => Effect.succeed(undefined),
+    getTurns: () => Effect.succeed([] as const),
+    listSessions: Effect.tryPromise({
+      catch: String,
+      try: () => (overrideSessions !== undefined ? Promise.resolve(overrideSessions) : listSessions()),
+    }),
+    listTenants: Effect.succeed([] as const),
+    renameSession: () => Effect.succeed(undefined),
+    renameTenant: () => Effect.succeed(undefined),
+    respondToGoal: () => Effect.succeed({ correlationId: '', sessionId: '' }),
+    sendMessage: () => Effect.succeed({ correlationId: '', sessionId: '' }),
+  })
 
 const { SessionList } = await import('./SessionList.tsx')
 
@@ -27,15 +40,17 @@ function LocationProbe() {
   return <div data-testid="location">{useLocation().pathname}</div>
 }
 
-const renderAt = (path: string) =>
+const renderAt = (path: string, testLayer = makeTestLayer()) =>
   render(
-    <RegistryProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route element={<SessionList />} path="/" />
-          <Route element={<LocationProbe />} path="/sessions/:sessionId" />
-        </Routes>
-      </MemoryRouter>
+    <RegistryProvider initialValues={[[chatClientLayerAtom, testLayer]]}>
+      <TooltipProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route element={<SessionList />} path="/" />
+            <Route element={<LocationProbe />} path="/sessions/:sessionId" />
+          </Routes>
+        </MemoryRouter>
+      </TooltipProvider>
     </RegistryProvider>,
   )
 
@@ -66,8 +81,23 @@ describe('SessionList', () => {
   })
 
   it('shows the empty-state when there are no sessions', async () => {
-    listSessions.mockResolvedValue([])
-    renderAt('/')
+    renderAt('/', makeTestLayer([]))
     expect(await screen.findByText('No conversations yet. Start a new one.')).toBeInTheDocument()
+  })
+
+  it('renders inferred title when present and sessionId fallback when absent', async () => {
+    const mixed: readonly SessionSummary[] = [
+      {
+        eventCount: 3,
+        goalCount: 1,
+        lastActivity: '2024-01-02T00:00:03.000Z',
+        sessionId: 'sess-titled-0001-aaaa',
+        title: 'Synthetic data walkthrough',
+      },
+      { eventCount: 1, goalCount: 1, lastActivity: '2024-01-01T00:00:01.000Z', sessionId: 'sess-untitled-000bb' },
+    ]
+    renderAt('/', makeTestLayer(mixed))
+    expect(await screen.findByText('Synthetic data walkthrough')).toBeInTheDocument()
+    expect(screen.getByText('sess-untitled-000bb…')).toBeInTheDocument()
   })
 })

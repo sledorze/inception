@@ -1,5 +1,6 @@
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { Button } from '@app/design-system/button'
+import { GeorgesLogo } from '@app/design-system/logos'
 import { cn, navLinkClass } from '@app/design-system/utils'
 import { Conversation } from './Conversation.tsx'
 import { ConversationEmpty } from './ConversationEmpty.tsx'
@@ -18,11 +19,23 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
       >
         Skip to conversation
       </a>
-      <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 sm:px-6">
-        <h1 className="text-lg font-semibold">Georges</h1>
+      <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 shadow-sm sm:px-6">
+        <div className="flex items-center gap-2">
+          <GeorgesLogo size={28} />
+          <h1 className="text-lg font-semibold">Georges</h1>
+        </div>
         <div className="flex items-center gap-2">
           <TenantSwitcher />
-          <Button data-testid="logout" onClick={onLogout} size="sm" type="button" variant="ghost">
+          <Button
+            data-testid="logout"
+            onClick={onLogout}
+            size="sm"
+            tooltip="Sign out"
+            tooltipDetail="Ends your current session and returns to the login screen."
+            tooltipSide="bottom"
+            type="button"
+            variant="ghost"
+          >
             Sign out
           </Button>
         </div>

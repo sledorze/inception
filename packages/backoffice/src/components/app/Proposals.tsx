@@ -3,13 +3,15 @@ import { useNavigate, useParams } from 'react-router'
 import { useAtomRefresh, useAtomSet, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
+import { EmptyState } from '@app/design-system/empty-state'
+import { ErrorAlert } from '@app/design-system/error-alert'
 import { cn } from '@app/design-system/utils'
 import { promoteProposalAtom, promoteProposalView, proposalsAtom, proposalsView } from '../../atoms.ts'
 
 export function Proposals() {
   const listView = useAtomValue(proposalsView)
   const refresh = useAtomRefresh(proposalsAtom)
-  const promote = useAtomSet(promoteProposalAtom) // (id: string) => void — fire-and-forget dispatch
+  const promote = useAtomSet(promoteProposalAtom)
   const promoteView = useAtomValue(promoteProposalView)
 
   const { contentHash } = useParams()
@@ -20,7 +22,7 @@ export function Proposals() {
   const listError = listView._tag === 'Error' ? listView.message : null
   const promoteMsg = promoteView._tag === 'Ready' ? promoteView.value : null
   const promoteError = promoteView._tag === 'Error' ? promoteView.message : null
-  const msg = promoteError ?? listError ?? promoteMsg
+  const errorMsg = promoteError ?? listError
 
   useEffect(() => {
     if (contentHash) {
@@ -32,13 +34,19 @@ export function Proposals() {
     <Card className="space-y-2 p-4">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">Pending Proposals</h2>
-        <Button data-testid="proposals-refresh" onClick={refresh} size="sm" type="button" variant="secondary">
+        <Button
+          data-testid="proposals-refresh"
+          onClick={refresh}
+          size="sm"
+          tooltip="Reload proposals"
+          tooltipDetail="Fetches pending capability proposals submitted by Georges."
+          type="button"
+          variant="secondary"
+        >
           Refresh
         </Button>
       </div>
-      {proposals.length === 0 && (
-        <p className="text-sm text-muted-foreground">No pending proposals. Submit a goal first.</p>
-      )}
+      {proposals.length === 0 && <EmptyState message="No pending proposals. Submit a goal first." />}
       {proposals.map(p => (
         <Card
           className={cn('space-y-1 p-3 text-sm', p.contentHash === contentHash && 'bg-secondary ring-2 ring-ring')}
@@ -82,7 +90,8 @@ export function Proposals() {
           </div>
         </Card>
       ))}
-      {msg && <p className="text-sm text-muted-foreground">{msg}</p>}
+      <ErrorAlert message={errorMsg} />
+      {!errorMsg && promoteMsg && <p className="text-sm text-muted-foreground">{promoteMsg}</p>}
     </Card>
   )
 }

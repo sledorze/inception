@@ -101,6 +101,56 @@ tools:
         - content
       additionalProperties: false
 
+  - name: read-traces
+    description: >
+      Returns recent event metadata (actor, kind, occurredAt, correlationId) from the event log.
+      Payload bytes are never included (L1.3). Use this to ground working-method improvement
+      proposals in observed evidence before calling propose-working-method-edit.
+    roles:
+      - Architect
+      - Reviewer
+      - coach
+    inputSchema:
+      type: object
+      properties:
+        limit:
+          type: integer
+          description: Maximum number of recent events to return (default 20).
+      additionalProperties: false
+
+  - name: propose-working-method-edit
+    description: >
+      Proposes a full-replacement edit to a working-method document (currently only agent.md).
+      The edit is queued for Claude review and does not take effect immediately.
+      Rejected proposals enter a 24-hour cooldown per document per actor (L2.8).
+      Requires at least one evidenceCorrelationId grounding the rationale.
+    roles:
+      - Architect
+      - coach
+    inputSchema:
+      type: object
+      properties:
+        docPath:
+          type: string
+          description: The document to edit. Currently only 'agent.md' is allowed.
+        content:
+          type: string
+          description: Full replacement content for the document.
+        rationale:
+          type: string
+          description: Why this edit improves Georges' operating context.
+        evidenceCorrelationIds:
+          type: array
+          items:
+            type: string
+          description: Correlation IDs of exchanges that ground this rationale.
+      required:
+        - docPath
+        - content
+        - rationale
+        - evidenceCorrelationIds
+      additionalProperties: false
+
   - name: request-clarification
     description: >
       Ask the User a clarifying question before proceeding with a goal.

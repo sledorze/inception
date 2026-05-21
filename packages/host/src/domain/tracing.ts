@@ -11,3 +11,12 @@ export const CurrentCorrelationId = Context.Reference<CorrelationId>('@app/host/
 export const CurrentTenantId = Context.Reference<string>('@app/host/CurrentTenantId', {
   defaultValue: () => 'default',
 })
+
+// Identity of the current agent session actor (§9 taxonomy).
+// Default 'georges' is backward-compatible for all existing tool calls.
+// Alfred sessions override this to 'alfred' via Effect.provideService in the daemon fiber.
+export type AgentActor = 'georges' | 'alfred'
+
+export const CurrentSessionActor = Context.Reference<AgentActor>('@app/host/CurrentSessionActor', {
+  defaultValue: () => 'georges',
+})

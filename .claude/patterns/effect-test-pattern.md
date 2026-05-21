@@ -127,3 +127,24 @@ layer(testLayer)('RED suite', it => {
 vitest `.fails` semantics: the test is expected to throw/fail — if it unexpectedly _passes_,
 vitest reports it as a test failure (catching regression). This is the correct idiom for
 "a thing that doesn't work yet, proven broken by a test".
+
+---
+
+## `import type { Layer }` trap — always use value imports for Effect namespaces
+
+**Never** write `import type { Layer } from 'effect'` when you call `Layer.provide()` or any
+`Layer.*` method in the same file. TypeScript's namespace-style exports (`Layer.provide`, `Layer.merge`, …)
+make `Layer.provide()` look valid at typecheck time even when `Layer` is a type-only import —
+but it hits as `ReferenceError: Layer is not defined` at runtime.
+
+```ts
+// BAD — TypeScript does NOT flag this, but it crashes at runtime:
+import type { Effect, Layer, ManagedRuntime } from 'effect'
+const rt = Layer.provide(myLayer, dep) // ReferenceError at runtime
+
+// GOOD — always import Effect namespaces as values when calling their methods:
+import { Effect, Layer, ManagedRuntime } from 'effect'
+const rt = Layer.provide(myLayer, dep) // ✓
+```
+
+This applies to any Effect namespace you call methods on: `Layer`, `Effect`, `Schema`, `Stream`, etc.
