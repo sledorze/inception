@@ -1,4 +1,5 @@
 import { Effect, Layer, Random, Schema } from 'effect'
+import type { Statement } from 'effect/unstable/sql'
 import { SqlClient } from 'effect/unstable/sql'
 import * as SqliteClientLib from '@effect/sql-sqlite-node/SqliteClient'
 import * as SqliteMigrator from '@effect/sql-sqlite-node/SqliteMigrator'
@@ -47,6 +48,16 @@ const loader = SqliteMigrator.fromRecord({
     }
     // IF NOT EXISTS — safe whether or not Migration 1 already created this index.
     yield* sql`CREATE INDEX IF NOT EXISTS idx_events_tenant_id ON events(tenant_id)`
+  }),
+
+  '3_kind_index': Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind)`
+  }),
+
+  '4_occurred_at_index': Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_events_occurred_at ON events(occurred_at)`
   }),
 })
 
@@ -126,30 +137,46 @@ export const SqliteEventStore = {
 
           query: filter =>
             Effect.gen(function* () {
-              const conds: string[] = []
-              const params: unknown[] = []
+              // Build WHERE conditions using Effect SQL fragments — no manual
+              // string concatenation or parameter arrays. sql.and([]) → 1=1.
+              const conditions: Statement.Fragment[] = []
+              if (filter.kind !== undefined && filter.kind.length > 0) {
+                conditions.push(sql.in('kind', filter.kind))
+              }
               if (filter.storyRef !== undefined) {
-                conds.push('story_ref = ?')
-                params.push(filter.storyRef)
+                conditions.push(sql`story_ref = ${filter.storyRef}`)
               }
               if (filter.tenantId !== undefined) {
-                conds.push('tenant_id = ?')
-                params.push(filter.tenantId)
+                conditions.push(sql`tenant_id = ${filter.tenantId}`)
               }
               if (filter.sessionId !== undefined) {
-                conds.push('session_id = ?')
-                params.push(filter.sessionId)
+                conditions.push(sql`session_id = ${filter.sessionId}`)
               }
               if (filter.correlationId !== undefined) {
-                conds.push('correlation_id = ?')
-                params.push(filter.correlationId)
+                conditions.push(sql`correlation_id = ${filter.correlationId}`)
               }
-              const where = conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : ''
-              const limit = filter.limit === undefined ? '' : `LIMIT ${Number(filter.limit)}`
+              if (filter.since !== undefined) {
+                conditions.push(sql`occurred_at >= ${filter.since}`)
+              }
+              if (filter.until !== undefined) {
+                conditions.push(sql`occurred_at <= ${filter.until}`)
+              }
 
-              const rows = yield* sql
-                .unsafe<Record<string, unknown>>(`SELECT * FROM events ${where} ORDER BY rowid ${limit}`, params)
-                .pipe(Effect.mapError(toEventStoreError))
+              // Branch on presence of WHERE / LIMIT so no sql.literal('')
+              // is needed — all interpolated values go through Effect SQL parameters.
+              const limit = filter.limit
+              const hasWhere = conditions.length > 0
+              const rows = yield* (
+                hasWhere && limit !== undefined ?
+                  sql<
+                    Record<string, unknown>
+                  >`SELECT * FROM events WHERE ${sql.and(conditions)} ORDER BY rowid LIMIT ${limit}`
+                : hasWhere ?
+                  sql<Record<string, unknown>>`SELECT * FROM events WHERE ${sql.and(conditions)} ORDER BY rowid`
+                : limit !== undefined ? sql<Record<string, unknown>>`SELECT * FROM events ORDER BY rowid LIMIT ${limit}`
+                : sql<Record<string, unknown>>`SELECT * FROM events ORDER BY rowid`).pipe(
+                Effect.mapError(toEventStoreError),
+              )
 
               return rows.map(rowToStoredEvent)
             }),

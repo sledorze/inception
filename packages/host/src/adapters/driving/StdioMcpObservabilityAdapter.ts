@@ -1,6 +1,11 @@
-import { Effect, Layer, Schema } from 'effect'
+import { DateTime, Effect, Layer, Schema } from 'effect'
 import { McpServer, Tool, Toolkit } from 'effect/unstable/ai'
 import * as NodeStdio from '@effect/platform-node/NodeStdio'
+import { EventKind } from '../../domain/events.ts'
+import { bootstrapSessionId } from '../../domain/ids.ts'
+import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
+import { EventStore } from '../../ports/driven/EventStore.ts'
+import { AdminQuery } from '../../ports/driving/AdminQuery.ts'
 import { ObservabilityGateway } from '../../ports/driving/ObservabilityGateway.ts'
 
 const ListEventsTool = Tool.make('list-events', {
@@ -23,12 +28,126 @@ const ReplayTool = Tool.make('replay', {
   success: Schema.Array(Schema.Unknown),
 })
 
-const ObservabilityToolkit = Toolkit.make(ListEventsTool, ReplayTool)
+const FindPainArchiveTool = Tool.make('find-pain-archive', {
+  description:
+    'Query archived PAIN items from the event store. Returns PainArchiveEntry objects. ' +
+    'All filters are optional and can be combined.',
+  failure: Schema.Struct({ message: Schema.String }),
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    closureType: Schema.optional(
+      Schema.Literals(['fixed', 'vocabulary-alignment', 'closed-not-a-bug', 'superseded-by']),
+    ),
+    limit: Schema.optional(Schema.Number),
+    painId: Schema.optional(Schema.String),
+    severity: Schema.optional(Schema.Literals(['P0', 'P1', 'P2', 'P3'])),
+    since: Schema.optional(Schema.String),
+    until: Schema.optional(Schema.String),
+  }),
+  success: Schema.Array(Schema.Unknown),
+})
+
+const CompleteTodoItemTool = Tool.make('complete-todo-item', {
+  description:
+    'Mark a TODO item as completed and emit a TodoItemCompleted event. ' +
+    'Actor policy enforced: only claude may complete TODO items.',
+  failure: Schema.Struct({ message: Schema.String }),
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    commitRef: Schema.optional(Schema.String),
+    phase: Schema.String,
+    title: Schema.String,
+    todoId: Schema.String,
+  }),
+  success: Schema.Struct({ message: Schema.String }),
+})
+
+const StartTodoItemTool = Tool.make('start-todo-item', {
+  description:
+    'Mark a TODO item as started and emit a TodoItemStarted event. ' +
+    'Actor policy enforced: only claude may start TODO items.',
+  failure: Schema.Struct({ message: Schema.String }),
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    phase: Schema.String,
+    title: Schema.String,
+    todoId: Schema.String,
+  }),
+  success: Schema.Struct({ message: Schema.String }),
+})
+
+const FindTodoActivityTool = Tool.make('find-todo-activity', {
+  description:
+    'Query TODO item state transitions from the event store. ' +
+    'Returns TodoActivityEntry objects. All filters are optional and can be combined.',
+  failure: Schema.Struct({ message: Schema.String }),
+  failureMode: 'return',
+  parameters: Schema.Struct({
+    limit: Schema.optional(Schema.Number),
+    since: Schema.optional(Schema.String),
+    status: Schema.optional(Schema.Literals(['started', 'completed'])),
+    todoId: Schema.optional(Schema.String),
+    until: Schema.optional(Schema.String),
+  }),
+  success: Schema.Array(Schema.Unknown),
+})
+
+const ObservabilityToolkit = Toolkit.make(
+  ListEventsTool,
+  ReplayTool,
+  FindPainArchiveTool,
+  CompleteTodoItemTool,
+  StartTodoItemTool,
+  FindTodoActivityTool,
+)
 
 const ObservabilityToolkitLive = ObservabilityToolkit.toLayer(
   Effect.gen(function* () {
     const gw = yield* ObservabilityGateway
+    const adminQuery = yield* AdminQuery
+    const eventStoreService = yield* EventStore
     return ObservabilityToolkit.of({
+      'complete-todo-item': Effect.fn('ObservabilityToolkit.completeTodoItem')(function* (args) {
+        const correlationId = yield* CurrentCorrelationId
+        const tenantId = yield* CurrentTenantId
+        yield* eventStoreService
+          .append({
+            actor: 'claude',
+            correlationId,
+            kind: EventKind.TodoItemCompleted,
+            occurredAt: DateTime.formatIso(yield* DateTime.now),
+            payload: { commitRef: args.commitRef ?? null, phase: args.phase, title: args.title, todoId: args.todoId },
+            schemaV: 1,
+            sessionId: bootstrapSessionId,
+            storyRef: 'TODO',
+            tenantId,
+          })
+          .pipe(Effect.orDie)
+        return { message: `TodoItemCompleted: ${args.todoId}` }
+      }),
+      'find-pain-archive': Effect.fn('ObservabilityToolkit.findPainArchive')(function* (args) {
+        return yield* adminQuery
+          .painArchive({
+            ...(args.closureType !== undefined && { closureType: args.closureType }),
+            ...(args.limit !== undefined && { limit: args.limit }),
+            ...(args.painId !== undefined && { painId: args.painId }),
+            ...(args.severity !== undefined && { severity: args.severity }),
+            ...(args.since !== undefined && { since: args.since }),
+            ...(args.until !== undefined && { until: args.until }),
+          })
+          .pipe(Effect.mapError(error => ({ message: String(error.cause) })))
+      }),
+      'find-todo-activity': Effect.fn('ObservabilityToolkit.findTodoActivity')(function* (args) {
+        return yield* adminQuery
+          .todoActivity({
+            ...(args.limit !== undefined && { limit: args.limit }),
+            ...(args.since !== undefined && { since: args.since }),
+            ...(args.status !== undefined && { status: args.status }),
+            ...(args.todoId !== undefined && { todoId: args.todoId }),
+            ...(args.until !== undefined && { until: args.until }),
+          })
+          .pipe(Effect.mapError(error => ({ message: String(error.cause) })))
+      }),
       'list-events': Effect.fn('ObservabilityToolkit.listEvents')(function* (args) {
         return yield* gw
           .query({
@@ -48,6 +167,24 @@ const ObservabilityToolkitLive = ObservabilityToolkit.toLayer(
           )
           .pipe(Effect.mapError(error => ({ message: String(error.cause) })))
         return collected
+      }),
+      'start-todo-item': Effect.fn('ObservabilityToolkit.startTodoItem')(function* (args) {
+        const correlationId = yield* CurrentCorrelationId
+        const tenantId = yield* CurrentTenantId
+        yield* eventStoreService
+          .append({
+            actor: 'claude',
+            correlationId,
+            kind: EventKind.TodoItemStarted,
+            occurredAt: DateTime.formatIso(yield* DateTime.now),
+            payload: { phase: args.phase, title: args.title, todoId: args.todoId },
+            schemaV: 1,
+            sessionId: bootstrapSessionId,
+            storyRef: 'TODO',
+            tenantId,
+          })
+          .pipe(Effect.orDie)
+        return { message: `TodoItemStarted: ${args.todoId}` }
       }),
     })
   }),
