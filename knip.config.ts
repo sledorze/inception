@@ -14,9 +14,6 @@ const config: KnipConfig = {
       ignoreDependencies: [
         // Frontend UI packages live in root node_modules (pnpm hoisting) but are
         // consumed by packages/app and packages/backoffice — knip attributes them to root instead.
-        '@testing-library/jest-dom',
-        '@testing-library/react',
-        '@testing-library/user-event',
         'class-variance-authority',
         'clsx',
         'tailwind-merge',
@@ -26,11 +23,9 @@ const config: KnipConfig = {
       ],
     },
     'packages/app': {
-      ignore: ['src/lib/utils.ts'],
       project: ['src/**/*.{ts,tsx}'],
     },
     'packages/backoffice': {
-      ignore: ['src/lib/utils.ts'],
       project: ['src/**/*.{ts,tsx}'],
     },
     'packages/host': {

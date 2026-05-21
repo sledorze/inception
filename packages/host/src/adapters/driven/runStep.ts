@@ -22,7 +22,7 @@ import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
 
 // ─── Error ────────────────────────────────────────────────────────────────────
 
-export const RunStepErrorTag = '@app/host/RunStepError' as const
+const RunStepErrorTag = '@app/host/RunStepError' as const
 export class RunStepError extends Schema.TaggedErrorClass<RunStepError>()(RunStepErrorTag, {
   detail: Schema.String,
   stepId: Schema.String,
