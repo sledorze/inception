@@ -601,7 +601,7 @@ UI-trigger + real per-type step execution (AUTO→SandboxExecutor, HYBRID→clue
 
 - [done] **17.exec.11** Admin workflow E2E: `e2e/workflow-trigger.spec.ts` (5 tests). `e2e/helpers/admin.ts:loginAsAdmin` extracted. Covers: RBAC guard, list, 404 on unknown, trigger returns `{runId}`, `WorkflowRunRequested` emitted synchronously. Note: workflow completion not asserted — AUTO step shell/Node mismatch (P84); integration test covers completion.
 
-- [todo] **17.exec.4b** Thread `GeorgesToolkit` + `LlmProvider` into `workflowRunnerLayer` so JUDGEMENT step can call `runAgentLoop` via a `workflowJudgeOverrideLayer` (toolkit restricted to `read-traces`). Prerequisite: resolve P84 (AUTO step shell/Node mismatch) so the workflow can complete.
+- [done] **17.exec.4b** Wire `AgentWorkflowJudge` as `workflowJudgeOverrideLayer` in `fullLayer`: `Context.Reference` noop default keeps `appLayer`/tests LLM-free; adapter captures `LanguageModel` + `EventStore` at layer-build time so `run()` has `R=never`; pre-loads `WorkflowClueSurfaced` evidence per `correlationId` and calls `generateText` once (no tool loop).
 
 - [todo] **17.exec.6b** Upgrade from `WorkflowEngine.layerMemory` to `ClusterWorkflowEngine.layer` + `SqlMessageStorage.layer` + `Sharding.layer` + single-node fakes for durable cross-restart replay. Separate `data/workflows.db` SQLite file.
 
