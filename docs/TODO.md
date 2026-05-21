@@ -605,7 +605,7 @@ UI-trigger + real per-type step execution (AUTO→SandboxExecutor, HYBRID→clue
 
 - [done] **17.exec.6b** Upgrade `WorkflowEngine.layerMemory` → `ClusterWorkflowEngine.layer` + `SingleRunner.layer({ runnerStorage: 'memory' })` + `SqliteClientLib.layer` (`data/workflows.db`). Directory created via `Layer.unwrap` + `FileSystem.makeDirectory` before SQLite opens.
 
-- [todo] **17.exec.12** Acceptance test: `tests/integration/workflowRunDurable.integration.test.ts` — full POST → durable run → replay-dedup assertion (rebuild layer, assert no duplicate step events).
+- [done] **17.exec.12** Acceptance test: `tests/integration/workflowRunDurable.integration.test.ts` — ClusterWorkflowEngine + SqliteEventStore layer rebuilt twice (same temp SQLite files = process restart), same runId re-run, asserts WorkflowStepCompleted appears exactly once per step. Also fixed EffectWorkflowRunner: makeHandler pipes Effect.provideService(WorkflowEngine, engine) so Activity.make finds WorkflowEngine in the Sharding entity fiber.
 
 - [todo] **17.exec.13** Document Effect-Workflow adoption + "unstable" port-firewall strategy in `docs/SPEC.md §13` + `docs/META-LOOPS.md`.
 
