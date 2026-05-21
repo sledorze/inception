@@ -9,6 +9,21 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
+## P80 — `VirtualList` design-system component untracked and untested
+
+**Severity:** annoys (5 backoffice components import `@app/design-system/virtual-list` but the file is not committed; CI will pass locally but break on a fresh checkout)
+
+**Symptom:** `packages/design-system/src/virtual-list.tsx` is untracked in git (`??` in `git status`). The component is exported in `package.json` (`"./virtual-list": "./src/virtual-list.tsx"`) and depends on `@tanstack/react-virtual` (declared). 5 backoffice components (`PainBoard.tsx`, `Patterns.tsx`, `Sessions.tsx`, `SessionDetail.tsx`, `WorkBoard.tsx`) have staged changes importing it. There is no `virtual-list.test.tsx` — every other design-system component has one (`button`, `card`, `collapsible`, `input`, `textarea`).
+
+**Candidate fix:**
+
+1. Write `packages/design-system/src/virtual-list.test.tsx` (render test: given N items, renders N virtualised rows; empty list renders empty container).
+2. Commit `virtual-list.tsx` + `virtual-list.test.tsx` together with the 5 backoffice components.
+
+**Acceptance test:** A vitest + jsdom test asserting `VirtualList` renders `items.length` elements when the container has a non-zero height.
+
+---
+
 ## P77 — No back-office "Data" section: handles, content store, and memory are invisible
 
 **Severity:** annoys (users must ask Georges to inspect available data; operators can't verify what's registered)
@@ -172,6 +187,24 @@ Candidates:
      main.ts (IP from HttpServerRequest.remoteAddress, 429 + Retry-After header) has no test coverage;
      review flagged; IP fallback to 'unknown' under a proxy would gate all traffic
      | Heuristic: #1 detection-stage drift | Output channel: docs/PAIN.md (new item P49)
+
+Stopped because: 3 candidates surfaced and landed.
+-->
+
+<!-- Hunt log 2026-05-21
+Triggers that fired: explicit /hunt invocation
+Hunt start time: 08:35
+
+Candidates:
+  1. Target: TriggerBus.ts has no tests/protocol/TriggerBus.spec.ts — CLAUDE.md tripwire
+     "Port lacks parametrised protocol test → L2.14 + §2.13 violation" not caught by any gate
+     | Heuristic: #5 pattern absence + #1 detection-stage drift | Output channel: wrote TriggerBus.spec.ts (5 tests GREEN)
+  2. Target: enforce-conventions.unit.test.ts has no check for every-port-has-protocol-test pairing
+     — new ports (TriggerBus, future) can land without a spec and nothing fires
+     | Heuristic: #1 detection-stage drift | Output channel: added "every driven port has a protocol contract test" suite to enforce-conventions.unit.test.ts
+  3. Target: packages/design-system/src/virtual-list.tsx is untracked (not committed) + has no test;
+     5 backoffice components already import it; @tanstack/react-virtual dependency declared
+     | Heuristic: #5 pattern absence (no virtual-list.test.tsx unlike all other design-system components) | Output channel: docs/PAIN.md (P80)
 
 Stopped because: 3 candidates surfaced and landed.
 -->

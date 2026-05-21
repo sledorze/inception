@@ -213,3 +213,22 @@ describe('P75 — HTTP guards extracted from main.ts (guards.ts)', () => {
     )
   })
 })
+
+// ── Port → protocol-test coverage (CLAUDE.md tripwire) ───────────────────────
+// Every file in ports/driven/ must have a matching tests/protocol/<Port>.spec.ts.
+// Prevents "port added, protocol test forgotten" drift (caught here rather than at CR time).
+describe('every driven port has a protocol contract test', () => {
+  const PORTS_DIR = join(REPO_ROOT, 'packages', 'host', 'src', 'ports', 'driven')
+  const PROTOCOL_DIR = join(REPO_ROOT, 'packages', 'host', 'tests', 'protocol')
+  const portFiles = readdirSync(PORTS_DIR).filter(f => f.endsWith('.ts'))
+
+  for (const portFile of portFiles) {
+    const specFile = portFile.replace(/\.ts$/, '.spec.ts')
+    it(`${portFile} → tests/protocol/${specFile} exists`, () => {
+      expect(
+        existsSync(join(PROTOCOL_DIR, specFile)),
+        `Missing tests/protocol/${specFile} — add a protocol contract test per CLAUDE.md §2.13`,
+      ).toBe(true)
+    })
+  }
+})
