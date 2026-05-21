@@ -11,7 +11,7 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 **Symptom:** `validateWorkflow` validated structure but not whether AUTO step `command` values were valid Node.js; `OsProcessSandboxExecutor` would fail at execution time with SyntaxError for shell commands.
 **Candidate fix filed:** add shell-syntax heuristic to `validateWorkflow`. Superseded by P84 fix (option b) — shell passthrough means shell commands are now valid AUTO step commands; no validator check needed.
 
-FIXED 2026-05-21 in commit after P84 — moot: OsProcessSandboxExecutor now routes non-JS commands via `bash -c` so shell syntax is valid. Test: `packages/host/tests/protocol/SandboxExecutor.spec.ts` — "shell passthrough: plain shell commands run via bash (P84)" and "shell passthrough: non-zero exit propagates (P84)".
+FIXED 2026-05-21 in commit after P84 — moot: OsProcessSandboxExecutor now routes non-JS commands via `bash -c` so shell syntax is valid. test: `packages/host/tests/protocol/SandboxExecutor.spec.ts` — "shell passthrough: plain shell commands run via bash (P84)" and "shell passthrough: non-zero exit propagates (P84)".
 
 ---
 
