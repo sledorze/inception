@@ -2,9 +2,9 @@
  * OS-process fallback for SandboxExecutor.
  *
  * WARNING: This adapter runs scripts in a plain Node.js child process — not inside
- * a Wasmtime/WASI sandbox. Per §13 + TODO 1.8, this requires explicit per-cycle
- * approval. Wasmtime/WASI is the intended default adapter; this is only for
- * environments where Wasmtime is unavailable.
+ * a Wasmtime/WASI sandbox. Per §13 + Phase 1.8 (documented fallback), this requires
+ * explicit per-cycle approval. Wasmtime/WASI is the intended default adapter; this
+ * is only for environments where Wasmtime is unavailable.
  *
  * Constraints enforced:
  *   wallMs  — via Effect.timeoutOrElse (SIGTERM via scope finalizer after wallMs ms)

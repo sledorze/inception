@@ -9,6 +9,33 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
+## P86 — `validateWorkflow` does not detect shell-syntax commands in AUTO steps
+
+**Severity:** slows (P84's root cause — shell commands in AUTO steps — is undetectable at workflow-definition time; the mismatch surfaces only at execution time as a cryptic Node.js SyntaxError)
+
+**Symptom:** `validateWorkflow` in `domain/workflow.ts` validates structural correctness (unique IDs, valid `dependsOn` refs, no DAG cycles) but does not check whether AUTO step `command` values are valid Node.js. `OsProcessSandboxExecutor` writes the command string to a temp `.js` file and runs it with `node`; shell commands like `pnpm run check-pain-archive-format` or `scripts/loop-health.sh --l1-open-count` fail immediately with a SyntaxError.
+
+The mismatch is first detected at **execution time** (deep inside `runAutoStep`) when it could be caught at **store-save time** (inside `validateWorkflow → InMemoryWorkflowStore.save`). `InMemorySandboxExecutor` in tests ignores the command value, so the gap goes unnoticed in CI.
+
+**Candidate fix:**
+
+Add a shell-syntax heuristic to `validateWorkflow` for AUTO steps:
+
+```ts
+if (step.type === 'AUTO' && step.command) {
+  const shellPattern = /^(pnpm|npm|yarn|bash|sh|node\b|python|scripts\/|\.\/|\.\.\/)[\s/]/
+  if (shellPattern.test(step.command.trimStart())) {
+    return `AUTO step '${step.id}' command looks like shell syntax — OsProcessSandboxExecutor expects a Node.js script; wrap with 'import { execSync } from "node:child_process"; execSync(...)' or choose option (b) from P84`
+  }
+}
+```
+
+This must be resolved in tandem with P84 (fix the L1 workflow commands OR the executor), but the validator guard is additive: it prevents future workflows from landing in the same trap regardless of which P84 option is chosen.
+
+**Acceptance test:** `packages/host/tests/unit/workflowValidator.unit.test.ts` — assert `validateWorkflow({ ..., steps: [{ id:'x', type:'AUTO', command:'pnpm run foo', dependsOn:[] }] })` returns a non-null violation string containing "shell syntax".
+
+---
+
 ## P84 — L1 workflow AUTO steps use shell-command syntax but `OsProcessSandboxExecutor` executes Node.js
 
 **Severity:** slows (AUTO steps always fail in any environment that uses `OsProcessSandboxExecutor`; the production adapter is effectively broken for the L1 workflow)
@@ -312,6 +339,28 @@ Candidates:
      applying it twice in one session without mechanizing it first; Sessions.test.tsx + WorkBoard.test.tsx
      migrated and P85 archived; PAIN backlog 6→5
      | Heuristic: #2 repeated manual touch-up | Output channel: Sessions.test.tsx + WorkBoard.test.tsx + PAIN-archive.md
+
+Stopped because: 3 candidates surfaced and landed.
+-->
+
+<!-- Hunt log 2026-05-21 (fifth pass)
+Triggers that fired: explicit /hunt invocation + 5 open PAIN items (≥3 threshold)
+Hunt start time: ~session-start
+
+Candidates:
+  1. Target: 3 source files with stale "TODO X.XX" comments referencing done items —
+     FileBackedHandle.ts:19 (TODO 1.19 done as DpFileBackedHandle.ts), GitContentStore.ts:2 (TODO 1.22 done),
+     OsProcessSandboxExecutor.ts:5 (TODO 1.8 done) — reader infers work is pending when it shipped
+     | Heuristic: #6 stale doc | Output channel: inline comment fixes in all 3 files
+  2. Target: alfred-coach.md has no guidance for applying the composition override to Workflow JUDGEMENT
+     steps (TODO 17.exec.4b) — agent must re-derive the pattern from alfredLayer.ts + bind.ts without
+     a documented recipe; the LlmProvider + GeorgesToolkit wiring into workflowRunnerLayer is non-obvious
+     | Heuristic: #5 pattern absence | Output channel: .claude/patterns/alfred-coach.md (new section 6 added)
+  3. Target: validateWorkflow does not detect shell-syntax commands in AUTO steps — P84's root cause
+     (shell commands in l1FrictionFixWorkflow.ts) is caught at execution time (SyntaxError in Node.js
+     child process) when it could be caught at store-save time (InMemoryWorkflowStore.save);
+     InMemorySandboxExecutor masks the gap in all current tests
+     | Heuristic: #1 detection-stage drift | Output channel: docs/PAIN.md (new item P86)
 
 Stopped because: 3 candidates surfaced and landed.
 -->
