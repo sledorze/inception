@@ -34,15 +34,13 @@ export class PainItemClosureError extends Schema.TaggedErrorClass<PainItemClosur
 export const closePainItem = Effect.fn('Application.closePainItem')(function* (input: ClosePainItemInput) {
   if (input.closureType === 'fixed') {
     if (input.testPath === null) {
-      yield* new PainItemClosureError({ reason: "closureType 'fixed' requires a non-null testPath" })
-      return
+      return yield* new PainItemClosureError({ reason: "closureType 'fixed' requires a non-null testPath" })
     }
     const fs = yield* FileSystem.FileSystem
     const absPath = `${input.repoRoot}/${input.testPath}`
     const exists = yield* fs.exists(absPath).pipe(Effect.orDie)
     if (!exists) {
-      yield* new PainItemClosureError({ reason: `cited testPath does not exist on disk: ${input.testPath}` })
-      return
+      return yield* new PainItemClosureError({ reason: `cited testPath does not exist on disk: ${input.testPath}` })
     }
   }
 
