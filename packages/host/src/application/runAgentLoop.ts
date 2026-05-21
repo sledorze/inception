@@ -12,7 +12,7 @@ import type { CorrelationId } from '../domain/ids.ts'
 import { CurrentCorrelationId } from '../domain/tracing.ts'
 
 // Max LLM rounds per goal to prevent infinite tool-call loops.
-export const MAX_AGENT_ROUNDS = 4
+const MAX_AGENT_ROUNDS = 4
 
 export type MsgEntry = { role: string; content: unknown }
 

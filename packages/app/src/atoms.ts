@@ -94,7 +94,7 @@ export const renameSessionAtom = atomRuntime.fn(({ sessionId, title }: { session
     yield* Reactivity.invalidate([sessionsKey(tenantId)])
   }),
 )
-export const renameSessionView = Atom.map(renameSessionAtom, toView)
+const renameSessionView = Atom.map(renameSessionAtom, toView)
 
 export const createTenantAtom = atomRuntime.fn(({ id, name }: { id: string; name: string }) =>
   Effect.gen(function* () {
