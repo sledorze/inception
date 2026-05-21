@@ -3,7 +3,6 @@ import Markdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
-import { Check, Copy } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
 import { useAtomSet, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
@@ -12,43 +11,8 @@ import { Input } from '@app/design-system/input'
 import { Textarea } from '@app/design-system/textarea'
 import { GeorgesLogo } from '@app/design-system/logos'
 import { copyLinkAtom, respondAtom, respondView, sendGoalAtom, sendGoalView, turnsView } from '../../atoms.ts'
+import { CodeBlock } from './CodeBlock.tsx'
 import 'highlight.js/styles/atom-one-dark.css'
-
-function CodeBlock({ children }: { children: React.ReactNode }) {
-  const [copied, setCopied] = useState(false)
-  const preRef = useRef<HTMLPreElement>(null)
-
-  useEffect(() => {
-    if (!copied) {
-      return
-    }
-    const id = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(id)
-  }, [copied])
-
-  return (
-    <div className="group relative mb-2 overflow-hidden rounded-lg shadow-md">
-      <pre ref={preRef} className="overflow-x-auto p-4 font-mono text-sm leading-relaxed">
-        {children}
-      </pre>
-      <Button
-        aria-label={copied ? 'Copied' : 'Copy code'}
-        className="code-copy-btn absolute right-2 top-2 z-10 h-auto w-auto rounded-md p-1.5 opacity-0 transition-all group-hover:opacity-100"
-        onClick={() => {
-          void navigator.clipboard.writeText(preRef.current?.innerText ?? '')
-          setCopied(true)
-        }}
-        size="icon"
-        type="button"
-        variant="ghost"
-      >
-        {copied ?
-          <Check className="size-3.5" />
-        : <Copy className="size-3.5" />}
-      </Button>
-    </div>
-  )
-}
 
 const mdComponents: Components = {
   code({ className, children, ...props }) {
