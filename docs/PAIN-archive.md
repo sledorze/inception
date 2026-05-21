@@ -5,6 +5,25 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 
 ---
 
+## P76 — Goal failure exposes raw stack traces in `GoalFailed` event payload and HTTP 500 response
+
+**Severity:** slows (confusing to callers; leaks implementation paths)
+
+**Symptom:** When `makeSubmitGoal` fails (e.g. `ToolParameterValidationError` after exhausted
+retries), two things happened: (1) `GoalFailed` event's `detail` field = `Cause.pretty(cause)` with
+full stack frames including `node_modules/.pnpm/…` paths; (2) `POST /api/goals` propagated the
+failure to the global 500 handler, leaking the same stack and burying the `correlationId`.
+
+**Fix:** `submitGoal.ts` — replace `Cause.pretty(cause)` with `Cause.findErrorOption(cause)` +
+`Option.match` to extract just the error message (no stack frames). `main.ts` `submitGoalRoute` —
+`Effect.catchAll` after `makeSubmitGoal(...)` queries the emitted `GoalFailed` event and returns
+`jsonErr({error:"goal_failed", correlationId, sessionId}, 422)`. Added `jsonErr` helper to
+`adapters/driving/http/guards.ts`.
+
+FIXED 2026-05-21 in feat/s4-self-improvement-cycle — test: `packages/host/tests/integration/goalFailureResponse.integration.test.ts` ("P76 GREEN — GoalFailed detail must not contain node_modules paths").
+
+---
+
 ## P63 — `grantTenant` is on the wrong port — auth ≠ entitlement (SRP violation)
 
 **Severity:** slows

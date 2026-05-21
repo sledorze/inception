@@ -105,7 +105,15 @@ import { InvalidCredentialsTag } from './ports/driving/AuthGateway.ts'
 import { CurrentTenantId } from './domain/tracing.ts'
 import { GeorgesToolkit, fullLayer } from './runtime/bind.ts'
 import { UserGateway } from './ports/driving/UserGateway.ts'
-import { jsonOk, parseBody, textErr, withPrincipal, withRole, withTenant } from './adapters/driving/http/guards.ts'
+import {
+  jsonErr,
+  jsonOk,
+  parseBody,
+  textErr,
+  withPrincipal,
+  withRole,
+  withTenant,
+} from './adapters/driving/http/guards.ts'
 
 // URL-based path avoids node:path import (P24).
 const DIST = new URL('../../app/dist', import.meta.url).pathname
@@ -251,7 +259,21 @@ const submitGoalRoute = HttpRouter.add(
       if (yield* isSessionDeleted(sessionId)) {
         return textErr('session deleted', 410)
       }
-      const { correlationId } = yield* makeSubmitGoal(toolkit)({ goal, handleId, sessionId })
+      const goalResult = yield* makeSubmitGoal(toolkit)({ goal, handleId, sessionId }).pipe(
+        Effect.map(result => ({ _tag: 'ok' as const, ...result })),
+        Effect.catchCause(() =>
+          Effect.gen(function* () {
+            const store = yield* EventStore
+            const events = yield* store.query({ sessionId })
+            const failedEvent = events.findLast(e => e.kind === EventKind.GoalFailed)
+            return { _tag: 'failed' as const, correlationId: failedEvent?.correlationId ?? 'unknown' }
+          }),
+        ),
+      )
+      if (goalResult._tag === 'failed') {
+        return jsonErr({ correlationId: goalResult.correlationId, error: 'goal_failed', sessionId }, 422)
+      }
+      const { correlationId } = goalResult
       const store = yield* EventStore
       const events = yield* store.query({ correlationId })
       const clarifyEvent = events.findLast(e => e.kind === EventKind.ClarifyRequested)

@@ -79,6 +79,9 @@ export const jsonOk = (data: unknown): HttpServerResponse.HttpServerResponse => 
 export const textErr = (msg: string, status: number): HttpServerResponse.HttpServerResponse =>
   HttpServerResponse.text(msg, { status })
 
+export const jsonErr = (data: unknown, status: number): HttpServerResponse.HttpServerResponse =>
+  HttpServerResponse.jsonUnsafe(data, { status })
+
 // Parse the request JSON body against a schema; returns null on parse failure.
 export const parseBody = <A, I, RD, RE>(
   schema: Schema.Codec<A, I, RD, RE>,

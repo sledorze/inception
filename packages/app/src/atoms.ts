@@ -6,6 +6,7 @@ import type * as Layer from 'effect/Layer'
 import * as Reactivity from 'effect/unstable/reactivity/Reactivity'
 import { copyConversationLink, getTenantId } from './api/auth.ts'
 import { ChatClient } from './api/ChatClient.ts'
+export { ChatClient } from './api/ChatClient.ts'
 
 export type AsyncView<T> =
   | { readonly _tag: 'Loading'; readonly waiting: boolean }

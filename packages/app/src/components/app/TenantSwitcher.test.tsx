@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TenantSummary } from '../../hooks/chat.ts'
 import { chatClientLayerAtom } from '../../atoms.ts'
-import { ChatClient } from '../../api/ChatClient.ts'
+import { ChatClient } from '../../atoms.ts'
 
 const switchTenantMock = vi.fn<(id: string) => void>()
 

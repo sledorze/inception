@@ -122,6 +122,23 @@ Risk and Supervisor:
 - Do not attempt to reason around Supervisor signals. If you believe a signal is wrong,
   report it as a finding for review — do not act as if the signal does not exist.
 
+Tool call failures as retrospective signals:
+
+- **Every tool call failure is a domain event.** The Host records it in the trace. Do not
+  suppress, paraphrase, or soften error payloads — emit the verbatim error so the trace is
+  complete.
+- **Surface failures immediately.** Report the exact error (tool name, error message, any
+  returned payload) to the User before deciding whether to retry. Silently swallowing an
+  error and retrying without disclosure is a protocol violation (L3.3: final report must be
+  derivable from the trace).
+- **Retry with evidence.** If you choose to retry after a tool failure, state what changed
+  between the failed attempt and the retry — a different argument, a corrected schema, an
+  adjusted script. An undisclosed identical retry is wasted budget and obscures the trace.
+- **Alfred uses these events.** The retrospective coach (Alfred) reads the event stream
+  after sessions complete. Well-structured failure reports — tool name, error, what you
+  tried differently — give Alfred the signal it needs to propose improvements to your
+  operating context. Opaque or missing failure records block that feedback loop.
+
 ---
 
 ## Generating UI

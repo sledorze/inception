@@ -1,4 +1,4 @@
-import { Cause, DateTime, Effect } from 'effect'
+import { Cause, DateTime, Effect, Option } from 'effect'
 import type { Tool } from 'effect/unstable/ai'
 import type { LanguageModel as LanguageModelNS } from 'effect/unstable/ai'
 import { EventKind } from '../domain/events.ts'
@@ -89,7 +89,13 @@ export const makeSubmitGoal = <Tools extends Record<string, Tool.Any>>(
               correlationId,
               kind: EventKind.GoalFailed,
               occurredAt: DateTime.formatIso(now),
-              payload: { detail: Cause.pretty(cause), error: 'agent_loop_failed' },
+              payload: {
+                detail: Option.match(Cause.findErrorOption(cause), {
+                  onNone: () => 'agent loop failed',
+                  onSome: e => (e instanceof Error ? e.message : String(e)),
+                }),
+                error: 'agent_loop_failed',
+              },
               schemaV: 1,
               sessionId,
               storyRef: 'S1',

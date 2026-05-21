@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '../../hooks/chat.ts'
 import { chatClientLayerAtom } from '../../atoms.ts'
-import { ChatClient } from '../../api/ChatClient.ts'
+import { ChatClient } from '../../atoms.ts'
 
 const sessions: readonly SessionSummary[] = [
   { eventCount: 4, goalCount: 2, lastActivity: '2024-01-02T00:00:03.000Z', sessionId: 'sess-aaaaaaaa-1111' },

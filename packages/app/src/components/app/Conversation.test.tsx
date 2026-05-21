@@ -8,7 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RespondResult, SendResult, Turn } from '../../hooks/chat.ts'
 import { chatClientLayerAtom } from '../../atoms.ts'
-import { ChatClient } from '../../api/ChatClient.ts'
+import { ChatClient } from '../../atoms.ts'
 
 const getTurns = vi.fn<(s: string) => Promise<readonly Turn[]>>()
 const sendMessage = vi.fn<(s: string, g: string, h: string) => Promise<SendResult>>()

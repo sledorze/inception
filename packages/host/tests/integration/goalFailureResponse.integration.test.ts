@@ -107,9 +107,7 @@ layer(TestLayer)('P76 — goal failure response', it => {
     }),
   )
 
-  // RED: GoalFailed event detail currently contains Cause.pretty() output with
-  // node_modules file paths. After the fix this assertion must pass (no path leakage).
-  it.effect.fails('P76 RED — GoalFailed detail must not contain node_modules paths', () =>
+  it.effect('P76 GREEN — GoalFailed detail must not contain node_modules paths', () =>
     Effect.gen(function* () {
       const toolkit = yield* GeorgesToolkit
       const store = yield* EventStore
