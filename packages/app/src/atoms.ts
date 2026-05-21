@@ -7,7 +7,7 @@ import * as Reactivity from 'effect/unstable/reactivity/Reactivity'
 import { copyConversationLink, getTenantId } from './api/auth.ts'
 import { ChatClient } from './api/ChatClient.ts'
 export { ChatClient } from './api/ChatClient.ts'
-export type { Turn, SessionSummary } from './api/chat.ts'
+export type { Turn } from './api/chat.ts'
 
 export type AsyncView<T> =
   | { readonly _tag: 'Loading'; readonly waiting: boolean }
