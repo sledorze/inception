@@ -1,5 +1,6 @@
 import { Config, ConfigProvider, Effect, FileSystem, Layer, Logger, Schema } from 'effect'
-import { WorkflowEngine } from 'effect/unstable/workflow'
+import { ClusterWorkflowEngine, SingleRunner } from 'effect/unstable/cluster'
+import * as SqliteClientLib from '@effect/sql-sqlite-node/SqliteClient'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { SessionError } from '../application/session.ts'
 import { CapabilityAwareToolRegistry } from '../adapters/driven/CapabilityAwareToolRegistry.ts'
@@ -40,6 +41,7 @@ const DATA_DIR = new URL('../../data/', import.meta.url).pathname
 const CREDENTIALS_PATH = new URL('../../data/credentials.json', import.meta.url).pathname
 const SESSIONS_PATH = new URL('../../data/sessions.json', import.meta.url).pathname
 const SETTINGS_PATH = new URL('../../data/settings.json', import.meta.url).pathname
+const WORKFLOWS_DB_PATH = new URL('../../data/workflows.db', import.meta.url).pathname
 
 const CredentialEntrySchema = Schema.Struct({
   role: Schema.Literals(['admin', 'enduser']),
@@ -154,12 +156,20 @@ const sandboxLayer = OsProcessSandboxExecutor.layer
 const BOOT_WORKFLOWS = [makeL1FrictionFixWorkflow()]
 const workflowStoreLayer = InMemoryWorkflowStore.layerWithSeed(BOOT_WORKFLOWS)
 
-// WorkflowEngine.layerMemory: in-memory engine; sufficient for Phase 17.exec.
-// Replace with ClusterWorkflowEngine.layer + SqlMessageStorage for durable cross-restart replay (Phase 17.exec.6b).
-// Intentionally NOT added to appLayer.mergeAll — WorkflowEngine is an internal implementation
-// detail of workflowRunnerLayer. No other service in appLayer needs it directly; exposing it
-// would let callers bypass the WorkflowRunner port contract.
-const workflowEngineLayer = WorkflowEngine.layerMemory
+// ClusterWorkflowEngine + SingleRunner + SQLite: durable cross-restart workflow replay (17.exec.6b).
+// SingleRunner wires Sharding + MessageStorage for single-node; SqlMessageStorage persists to workflows.db.
+// Intentionally NOT in appLayer.mergeAll — WorkflowEngine is an internal detail of workflowRunnerLayer;
+// no other service needs it directly, and exposing it would let callers bypass the WorkflowRunner port contract.
+const workflowEngineLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    yield* fs.makeDirectory(DATA_DIR, { recursive: true }).pipe(Effect.orDie)
+    return ClusterWorkflowEngine.layer.pipe(
+      Layer.provide(Layer.orDie(SingleRunner.layer({ runnerStorage: 'memory' }))),
+      Layer.provide(SqliteClientLib.layer({ filename: WORKFLOWS_DB_PATH })),
+    )
+  }),
+)
 
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
   Layer.provide(workflowStoreLayer),

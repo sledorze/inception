@@ -603,7 +603,7 @@ UI-trigger + real per-type step execution (AUTO→SandboxExecutor, HYBRID→clue
 
 - [done] **17.exec.4b** Wire `AgentWorkflowJudge` as `workflowJudgeOverrideLayer` in `fullLayer`: `Context.Reference` noop default keeps `appLayer`/tests LLM-free; adapter captures `LanguageModel` + `EventStore` at layer-build time so `run()` has `R=never`; pre-loads `WorkflowClueSurfaced` evidence per `correlationId` and calls `generateText` once (no tool loop).
 
-- [todo] **17.exec.6b** Upgrade from `WorkflowEngine.layerMemory` to `ClusterWorkflowEngine.layer` + `SqlMessageStorage.layer` + `Sharding.layer` + single-node fakes for durable cross-restart replay. Separate `data/workflows.db` SQLite file.
+- [done] **17.exec.6b** Upgrade `WorkflowEngine.layerMemory` → `ClusterWorkflowEngine.layer` + `SingleRunner.layer({ runnerStorage: 'memory' })` + `SqliteClientLib.layer` (`data/workflows.db`). Directory created via `Layer.unwrap` + `FileSystem.makeDirectory` before SQLite opens.
 
 - [todo] **17.exec.12** Acceptance test: `tests/integration/workflowRunDurable.integration.test.ts` — full POST → durable run → replay-dedup assertion (rebuild layer, assert no duplicate step events).
 
