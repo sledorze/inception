@@ -295,3 +295,23 @@ Candidates:
 
 Stopped because: 3 candidates surfaced and landed.
 -->
+
+<!-- Hunt log 2026-05-21 (fourth pass)
+Triggers that fired: explicit /hunt invocation + end of Phase 17.exec slice + 6 PAIN items open (≥3 threshold)
+Hunt start time: ~11:45
+
+Candidates:
+  1. Target: dep-boundary.md missing "adapter-shared-helper" pattern — this session runStep.ts was
+     placed in application/ (wrong) and caught by deps-check at commit time; had to re-derive the
+     siblingsIsolated regex semantics from arch-dsl source before finding the correct location
+     | Heuristic: #5 pattern absence | Output channel: .claude/patterns/dep-boundary.md (new section added)
+  2. Target: project_phase_status.md memory — showed Phase 17.2 / 4 PAIN items; actual state is
+     Phase 17.exec complete / 5 PAIN items (P85 just closed)
+     | Heuristic: #6 stale doc | Output channel: memory/project_phase_status.md (updated)
+  3. Target: P85 (vi.mock→RegistryProvider) — same pattern applied this session in Workflows.test.tsx;
+     applying it twice in one session without mechanizing it first; Sessions.test.tsx + WorkBoard.test.tsx
+     migrated and P85 archived; PAIN backlog 6→5
+     | Heuristic: #2 repeated manual touch-up | Output channel: Sessions.test.tsx + WorkBoard.test.tsx + PAIN-archive.md
+
+Stopped because: 3 candidates surfaced and landed.
+-->
