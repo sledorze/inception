@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "inception": {
-      "args": ["--filter", "@app/host", "run", "mcp"],
-      "command": "pnpm",
+      "args": ["packages/host/bin/observe.ts"],
+      "command": "node_modules/.bin/tsx",
       "type": "stdio"
     },
     "serena": {
