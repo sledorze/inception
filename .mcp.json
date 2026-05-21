@@ -1,5 +1,10 @@
 {
   "mcpServers": {
+    "inception": {
+      "args": ["packages/host/bin/observe.ts"],
+      "command": "tsx",
+      "type": "stdio"
+    },
     "serena": {
       "args": ["start-mcp-server", "--context", "ide-assistant", "--enable-web-dashboard", "False"],
       "command": "serena",
