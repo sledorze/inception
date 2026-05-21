@@ -9,6 +9,21 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
+## P82 — Pre-push hooks pass on untracked files that CI cannot see
+
+**Severity:** slows (CI fails on a green pre-push; root cause is invisible until the run completes)
+
+**Symptom:** The pre-push `checks` step runs `tsgo --noEmit` and `depcruise` against the **working tree**, which includes untracked files. CI runs against the **committed tree** only. If an untracked file is imported by a committed file, the import resolves locally but breaks in CI. Observed: `TurnItem.tsx` was committed with an import of `./MarkdownContent.tsx` which was untracked; pre-push typecheck passed, CI typecheck failed with "Cannot find module './MarkdownContent.tsx'".
+
+**Candidate fix:**
+
+- Add a pre-push step that runs `git stash -u --keep-index` → `typecheck` → `git stash pop` (checks against the committed tree only). Alternatively, add a lightweight git-status check that fails pre-push if any file imported by a staged file is untracked: `git ls-files --others --exclude-standard | xargs grep -l` against the staged import graph.
+- A simpler guard: add a `lefthook` step that runs `git status --porcelain | grep '^??' | grep -E '\.(ts|tsx)$'` and warns if any untracked `.ts/.tsx` files exist at push time.
+
+**Acceptance test:** A lefthook pre-push step that emits a warning (not error, to avoid blocking legitimate WIP) when untracked `.ts/.tsx` files exist in committed-source directories at push time.
+
+---
+
 ## P81 — `check-file-structure.ts` has inline logic and no test
 
 **Severity:** annoys (script logic is untestable in isolation; a regression in the component-per-file rule can land silently)
