@@ -16,6 +16,8 @@ import { OpenAiCompatLlmProvider } from '../adapters/driven/OpenAiCompatLlmProvi
 import { OsProcessSandboxExecutor } from '../adapters/driven/OsProcessSandboxExecutor.ts'
 import { RecordReplayLlmProvider } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import type { RecordReplayMode } from '../adapters/driven/RecordReplayLlmProvider.ts'
+import { GitContentStore } from '../adapters/driven/GitContentStore.ts'
+import { PolicyEnforcedEventStore } from '../adapters/driven/PolicyEnforcedEventStore.ts'
 import { SqliteEventStore } from '../adapters/driven/SqliteEventStore.ts'
 import { CliUserGateway } from '../adapters/driving/CliUserGateway.ts'
 import { EventStoreAdminQuery } from '../adapters/driving/EventStoreAdminQuery.ts'
@@ -53,7 +55,7 @@ const eventStoreLayer = Layer.unwrap(
     )
     const fs = yield* FileSystem.FileSystem
     yield* fs.makeDirectory(DATA_DIR, { recursive: true }).pipe(Effect.orDie)
-    return SqliteEventStore.layer(dbPath)
+    return PolicyEnforcedEventStore.layer.pipe(Layer.provide(SqliteEventStore.layer(dbPath)))
   }),
 )
 
@@ -132,14 +134,15 @@ const toolkitLayer = GeorgesToolkitLive.pipe(
 export const InMemoryCapabilityRegistryLayer = InMemoryCapabilityRegistry.layer
 
 const PAIN_MD_PATH = new URL('../../../../docs/PAIN.md', import.meta.url).pathname
-const PAIN_ARCHIVE_MD_PATH = new URL('../../../../docs/PAIN-archive.md', import.meta.url).pathname
 const TODO_MD_PATH = new URL('../../../../docs/TODO.md', import.meta.url).pathname
 
+const WORKSPACE_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
+const contentStoreLayer = GitContentStore.layer(WORKSPACE_ROOT)
+
 const adminQueryLayer = EventStoreAdminQuery.layer({
-  archiveMd: PAIN_ARCHIVE_MD_PATH,
   painMd: PAIN_MD_PATH,
   todoMd: TODO_MD_PATH,
-}).pipe(Layer.provide(eventStoreLayer))
+}).pipe(Layer.provide(eventStoreLayer), Layer.provide(contentStoreLayer))
 
 const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH)
 

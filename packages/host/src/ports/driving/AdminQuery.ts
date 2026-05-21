@@ -3,16 +3,57 @@ import { Context, Schema } from 'effect'
 import type { LoopHealth, PainItem, TodoItem } from '../../domain/loopHealth.ts'
 import type { ObservedEvent, TraceQuery } from './ObservabilityGateway.ts'
 
+export interface TodoActivityEntry {
+  readonly eventId: string
+  readonly todoId: string
+  readonly phase: string
+  readonly title: string
+  readonly status: 'started' | 'completed'
+  readonly commitRef: string | null // null for 'started'
+  readonly occurredAt: string // ISO-8601
+}
+
+export interface TodoActivityFilter {
+  readonly todoId?: string
+  readonly status?: 'started' | 'completed'
+  readonly since?: string // ISO-8601
+  readonly until?: string // ISO-8601
+  readonly limit?: number
+}
+
 export const AdminQueryErrorTag = '@app/host/AdminQueryError' as const
 export class AdminQueryError extends Schema.TaggedErrorClass<AdminQueryError>()(AdminQueryErrorTag, {
   cause: Schema.Defect,
 }) {}
+
+export interface PainArchiveEntry {
+  readonly eventId: string
+  readonly painId: string
+  readonly severity: 'P0' | 'P1' | 'P2' | 'P3'
+  readonly closureType: 'fixed' | 'vocabulary-alignment' | 'closed-not-a-bug' | 'superseded-by'
+  readonly commitRef: string
+  readonly testPath: string | null
+  readonly bodyRef: string
+  readonly body: string | null // resolved from ContentStore; null if not yet stored
+  readonly closedAt: string // ISO-8601
+}
+
+export interface PainArchiveFilter {
+  readonly painId?: string
+  readonly severity?: 'P0' | 'P1' | 'P2' | 'P3'
+  readonly closureType?: 'fixed' | 'vocabulary-alignment' | 'closed-not-a-bug' | 'superseded-by'
+  readonly since?: string // ISO-8601
+  readonly until?: string // ISO-8601
+  readonly limit?: number
+}
 
 export class AdminQuery extends Context.Service<
   AdminQuery,
   {
     readonly metrics: () => Effect.Effect<LoopHealth, AdminQueryError>
     readonly pain: () => Effect.Effect<readonly PainItem[], AdminQueryError>
+    readonly painArchive: (filter?: PainArchiveFilter) => Effect.Effect<readonly PainArchiveEntry[], AdminQueryError>
+    readonly todoActivity: (filter?: TodoActivityFilter) => Effect.Effect<readonly TodoActivityEntry[], AdminQueryError>
     readonly trace: (q: TraceQuery) => Effect.Effect<readonly ObservedEvent[], AdminQueryError>
     readonly work: () => Effect.Effect<readonly TodoItem[], AdminQueryError>
   }

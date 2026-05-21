@@ -6,13 +6,14 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { Layer } from 'effect'
-import { Effect, ManagedRuntime } from 'effect'
+import { Effect, Layer, ManagedRuntime } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
+import { PolicyEnforcedEventStore } from '../../src/adapters/driven/PolicyEnforcedEventStore.ts'
 import { SqliteEventStore } from '../../src/adapters/driven/SqliteEventStore.ts'
+import { ActorKindViolation } from '../../src/domain/actorPolicy.ts'
 import { EventKind } from '../../src/domain/events.ts'
-import { computeContentHash, EventStore } from '../../src/ports/driven/EventStore.ts'
+import { computeContentHash, EventStore, EventStoreError } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
 
 const baseEvent = (): NewEvent => ({
@@ -187,6 +188,50 @@ function runContract(name: string, makeLayer: () => Layer.Layer<EventStore>) {
       expect(acmeResults.some(e => e.tenantId === 'default')).toBeFalsy()
     })
 
+    it('query filters by kind — only matching event kinds are returned', async () => {
+      await run(
+        Effect.all([
+          append({ ...baseEvent(), actor: 'user', kind: EventKind.GoalSubmitted }),
+          append({ ...baseEvent(), actor: 'host', kind: EventKind.GoalCompleted }),
+          append({ ...baseEvent(), actor: 'host', kind: EventKind.GoalFailed }),
+        ]),
+      )
+      const results = await run(query({ kind: [EventKind.GoalSubmitted, EventKind.GoalCompleted] }))
+      expect(results.every(e => e.kind === EventKind.GoalSubmitted || e.kind === EventKind.GoalCompleted)).toBeTruthy()
+      expect(results.some(e => e.kind === EventKind.GoalFailed)).toBeFalsy()
+      expect(results.length).toBeGreaterThanOrEqual(2)
+    })
+
+    it('query with kind=[] returns all events (empty filter is a no-op)', async () => {
+      await run(
+        Effect.all([
+          append({ ...baseEvent(), actor: 'user', kind: EventKind.GoalSubmitted }),
+          append({ ...baseEvent(), actor: 'host', kind: EventKind.GoalCompleted }),
+        ]),
+      )
+      const results = await run(query({ kind: [] }))
+      expect(results.length).toBeGreaterThanOrEqual(2)
+    })
+
+    it('query filters by since — events before the cutoff are excluded', async () => {
+      const session = randomUUID()
+      const past = new Date(Date.now() - 60_000).toISOString()
+      const future = new Date(Date.now() + 60_000).toISOString()
+      await run(append({ ...baseEvent(), sessionId: session }))
+      const results = await run(query({ sessionId: session, since: future }))
+      expect(results).toHaveLength(0)
+      const all = await run(query({ sessionId: session, since: past }))
+      expect(all).toHaveLength(1)
+    })
+
+    it('query filters by until — events after the cutoff are excluded', async () => {
+      const session = randomUUID()
+      const past = new Date(Date.now() - 60_000).toISOString()
+      await run(append({ ...baseEvent(), sessionId: session }))
+      const results = await run(query({ sessionId: session, until: past }))
+      expect(results).toHaveLength(0)
+    })
+
     it('tenantId is NOT part of contentHash — cross-tenant dedup does not occur (L1.9 §13)', async () => {
       const base = baseEvent()
       // Same content, different tenants — must produce different stored events
@@ -207,6 +252,60 @@ function runContract(name: string, makeLayer: () => Layer.Layer<EventStore>) {
 runContract('InMemoryEventStore', () => InMemoryEventStore.layer)
 
 runContract('SqliteEventStore', () => SqliteEventStore.layer(join(tmpdir(), `event-store-test-${randomUUID()}.db`)))
+
+// ─── PolicyEnforcedEventStore: actor-kind enforcement contract ────────────────
+// Parametrised over both raw adapters to prove enforcement is adapter-independent.
+
+function runEnforcementContract(name: string, makeInner: () => Layer.Layer<EventStore>) {
+  describe(`${name} + PolicyEnforcedEventStore`, () => {
+    const enforcedLayer = () => PolicyEnforcedEventStore.layer.pipe(Layer.provide(makeInner()))
+    const run = <A>(eff: Effect.Effect<A, unknown, EventStore>) => Effect.provide(eff, enforcedLayer())
+
+    it.effect('valid actor-kind pair (user/GoalSubmitted) is accepted', () =>
+      run(
+        Effect.gen(function* () {
+          const stored = yield* append(baseEvent())
+          expect(stored.kind).toBe(EventKind.GoalSubmitted)
+        }),
+      ),
+    )
+
+    it.effect('georges cannot emit PainItemArchived — EventStoreError with ActorKindViolation cause', () =>
+      run(
+        Effect.gen(function* () {
+          const err = yield* Effect.flip(append({ ...baseEvent(), actor: 'georges', kind: EventKind.PainItemArchived }))
+          expect(err).toBeInstanceOf(EventStoreError)
+          expect((err as EventStoreError).cause).toBeInstanceOf(ActorKindViolation)
+        }),
+      ),
+    )
+
+    it.effect('user cannot emit GoalCompleted — only host may', () =>
+      run(
+        Effect.gen(function* () {
+          const err = yield* Effect.flip(append({ ...baseEvent(), actor: 'user', kind: EventKind.GoalCompleted }))
+          expect(err).toBeInstanceOf(EventStoreError)
+          expect((err as EventStoreError).cause).toBeInstanceOf(ActorKindViolation)
+        }),
+      ),
+    )
+
+    it.effect('host can emit GoalCompleted', () =>
+      run(
+        Effect.gen(function* () {
+          const stored = yield* append({ ...baseEvent(), actor: 'host', kind: EventKind.GoalCompleted })
+          expect(stored.actor).toBe('host')
+        }),
+      ),
+    )
+  })
+}
+
+runEnforcementContract('InMemoryEventStore', () => InMemoryEventStore.layer)
+
+runEnforcementContract('SqliteEventStore', () =>
+  SqliteEventStore.layer(join(tmpdir(), `event-store-enforcement-${randomUUID()}.db`)),
+)
 
 // ─── SQLite durability: cross-restart persistence (P33) ──────────────────────
 //

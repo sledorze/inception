@@ -58,6 +58,11 @@ export const EventKind = {
   WorkflowStepFailed: 'WorkflowStepFailed',
   WorkflowClueSurfaced: 'WorkflowClueSurfaced',
   WorkflowJudgementRendered: 'WorkflowJudgementRendered',
+  // PAIN lifecycle: closed pain items archived as events (P87)
+  PainItemArchived: 'PainItemArchived',
+  // TODO lifecycle: task state transitions tracked as events
+  TodoItemCompleted: 'TodoItemCompleted',
+  TodoItemStarted: 'TodoItemStarted',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -320,6 +325,28 @@ export const WorkflowJudgementRenderedPayload = Schema.Struct({
   stepId: Schema.String,
   verdict: Schema.String,
   workflowId: Schema.String,
+})
+
+export const PainItemArchivedPayload = Schema.Struct({
+  bodyRef: Schema.String,
+  closureType: Schema.Literals(['fixed', 'vocabulary-alignment', 'closed-not-a-bug', 'superseded-by']),
+  commitRef: Schema.String,
+  painId: Schema.String,
+  severity: Schema.Literals(['P0', 'P1', 'P2', 'P3']),
+  testPath: Schema.NullOr(Schema.String),
+})
+
+export const TodoItemCompletedPayload = Schema.Struct({
+  commitRef: Schema.NullOr(Schema.String),
+  phase: Schema.String,
+  title: Schema.String,
+  todoId: Schema.String,
+})
+
+export const TodoItemStartedPayload = Schema.Struct({
+  phase: Schema.String,
+  title: Schema.String,
+  todoId: Schema.String,
 })
 
 // Request body for POST /api/admin/workflows/:id/run.

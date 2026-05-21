@@ -31,6 +31,10 @@ export const InMemoryEventStore = {
           Effect.gen(function* () {
             const events = yield* Ref.get(store)
             let result = [...events]
+            if (filter.kind !== undefined && filter.kind.length > 0) {
+              const kindSet = new Set(filter.kind)
+              result = result.filter(e => kindSet.has(e.kind))
+            }
             if (filter.storyRef !== undefined) {
               result = result.filter(e => e.storyRef === filter.storyRef)
             }
@@ -42,6 +46,14 @@ export const InMemoryEventStore = {
             }
             if (filter.correlationId !== undefined) {
               result = result.filter(e => e.correlationId === filter.correlationId)
+            }
+            if (filter.since !== undefined) {
+              const since = filter.since
+              result = result.filter(e => e.occurredAt >= since)
+            }
+            if (filter.until !== undefined) {
+              const until = filter.until
+              result = result.filter(e => e.occurredAt <= until)
             }
             if (filter.limit !== undefined) {
               result = result.slice(0, filter.limit)

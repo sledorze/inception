@@ -25,10 +25,13 @@ export interface StoredEvent {
 export type NewEvent = Omit<StoredEvent, 'id' | 'contentHash' | 'prevHash'>
 
 export interface EventStoreQuery {
+  readonly kind?: readonly string[]
   readonly storyRef?: string
   readonly tenantId?: string
   readonly sessionId?: SessionId
   readonly correlationId?: CorrelationId
+  readonly since?: string // ISO-8601; filters occurredAt >= since
+  readonly until?: string // ISO-8601; filters occurredAt <= until
   readonly limit?: number
 }
 
