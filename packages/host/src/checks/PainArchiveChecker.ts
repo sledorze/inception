@@ -58,6 +58,14 @@ function extractTestPaths(block: string): string[] {
   return paths
 }
 
+export function listArchiveTestPaths(content: string): readonly string[] {
+  const paths: string[] = []
+  for (const block of content.split(/\n---\n/)) {
+    paths.push(...extractTestPaths(block))
+  }
+  return [...new Set(paths)]
+}
+
 export function checkPainArchiveFormat(
   content: string,
   fileExists: (path: string) => boolean,

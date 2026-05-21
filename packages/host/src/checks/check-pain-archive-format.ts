@@ -1,26 +1,41 @@
 /** @effect-diagnostics strictEffectProvide:off */
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { checkPainArchiveFormat } from './PainArchiveChecker.ts'
+import { Effect, FileSystem, Layer, Path } from 'effect'
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
+import * as NodePath from '@effect/platform-node/NodePath'
+import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
+import { checkPainArchiveFormat, listArchiveTestPaths } from './PainArchiveChecker.ts'
 
 const archivePath = process.argv[2] ?? 'docs/PAIN-archive.md'
-const root = process.cwd()
-const fullPath = resolve(root, archivePath)
 
-if (!existsSync(fullPath)) {
-  process.stderr.write(`check-pain-archive-format: cannot read ${fullPath}\n`)
-  process.exit(1)
-}
+const program = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
 
-const content = readFileSync(fullPath, 'utf8')
+  const root = path.resolve(import.meta.dirname ?? '.', '../../../..')
+  const content = yield* fs.readFileString(path.join(root, archivePath)).pipe(Effect.orDie)
 
-const violations = checkPainArchiveFormat(content, p => existsSync(resolve(root, p)))
+  const testPaths = listArchiveTestPaths(content)
+  const existenceEntries = yield* Effect.forEach(
+    testPaths,
+    p =>
+      fs.exists(path.join(root, p)).pipe(
+        Effect.orElseSucceed(() => false),
+        Effect.map(exists => [p, exists] as const),
+      ),
+    { concurrency: 10 },
+  )
+  const existenceMap = new Map(existenceEntries)
 
-if (violations.length > 0) {
-  for (const v of violations) {
-    process.stderr.write(`PAIN-archive violation: ${v.reason}\n  ${v.line}\n`)
+  const violations = checkPainArchiveFormat(content, p => existenceMap.get(p) ?? false)
+
+  if (violations.length > 0) {
+    for (const v of violations) {
+      process.stderr.write(`PAIN-archive violation: ${v.reason}\n  ${v.line}\n`)
+    }
+    process.exit(1)
+  } else {
+    process.stdout.write('check-pain-archive-format: OK\n')
   }
-  process.exit(1)
-}
+})
 
-process.stdout.write('check-pain-archive-format: OK\n')
+program.pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)), NodeRuntime.runMain)
