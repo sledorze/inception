@@ -25,13 +25,11 @@ const toView = <T>(result: AsyncResult.AsyncResult<T, string>): AsyncView<T> =>
     onSuccess: r => ({ _tag: 'Ready' as const, value: r.value, waiting: r.waiting }),
   })
 
-const fetchAtom = <T>(fn: () => Promise<T>) => Atom.make(Effect.tryPromise({ catch: e => String(e), try: fn }))
-
-export const metricsAtom = fetchAtom(getMetrics)
-export const painAtom = fetchAtom(getPain)
-export const patternsAtom = fetchAtom(getPatterns)
-export const sessionsAtom = fetchAtom(getSessions)
-export const workAtom = fetchAtom(getWork)
+export const metricsAtom = Atom.make(getMetrics)
+export const painAtom = Atom.make(getPain)
+export const patternsAtom = Atom.make(getPatterns)
+export const sessionsAtom = Atom.make(getSessions)
+export const workAtom = Atom.make(getWork)
 
 export const metricsView = Atom.map(metricsAtom, toView)
 export const painView = Atom.map(painAtom, toView)
@@ -39,7 +37,7 @@ export const patternsView = Atom.map(patternsAtom, toView)
 export const sessionsView = Atom.map(sessionsAtom, toView)
 export const workView = Atom.map(workAtom, toView)
 
-export const sessionEventsAtom = Atom.family((sessionId: string) => fetchAtom(() => getSessionEvents(sessionId)))
+export const sessionEventsAtom = Atom.family((sessionId: string) => Atom.make(getSessionEvents(sessionId)))
 export const sessionEventsView = Atom.family((sessionId: string) => Atom.map(sessionEventsAtom(sessionId), toView))
 
 // ── Proposals — read pair + dispatch atom (decoupled via Reactivity key-bus) ──
@@ -47,7 +45,7 @@ export const sessionEventsView = Atom.family((sessionId: string) => Atom.map(ses
 // Read atom subscribes to the "proposals" topic: self-refreshes when any
 // mutation publishes to that key — publisher and subscriber share only the
 // string "proposals", no direct import of each other.
-export const proposalsAtom = Atom.withReactivity(['proposals'])(fetchAtom(listProposals))
+export const proposalsAtom = Atom.withReactivity(['proposals'])(Atom.make(listProposals))
 export const proposalsView = Atom.map(proposalsAtom, toView) // AsyncView<readonly Proposal[]>
 
 // AtomRuntime<never> — shares defaultMemoMap with Atom.withReactivity so the
@@ -59,59 +57,34 @@ const atomRuntime = Atom.runtime(Layer.empty)
 // success. Default = takeLatest (interrupt-prior run on re-dispatch —
 // stale-write race structurally eliminated).
 export const promoteProposalAtom = atomRuntime.fn(
-  (id: string) =>
-    Effect.tryPromise({
-      catch: e => String(e),
-      try: () => promoteProposal(id),
-    }).pipe(Effect.map(({ version }) => `Promoted → registry v${version}`)),
+  (id: string) => promoteProposal(id).pipe(Effect.map(({ version }) => `Promoted → registry v${version}`)),
   { reactivityKeys: ['proposals'] },
 )
 export const promoteProposalView = Atom.map(promoteProposalAtom, toView) // AsyncView<string>
 
 // ── Document edits (S4) ──────────────────────────────────────────────────────
 
-export const documentEditsAtom = Atom.withReactivity(['document-edits'])(fetchAtom(listDocumentEdits))
+export const documentEditsAtom = Atom.withReactivity(['document-edits'])(Atom.make(listDocumentEdits))
 export const documentEditsView = Atom.map(documentEditsAtom, toView)
 
-export const approveDocumentEditAtom = atomRuntime.fn(
-  (proposalId: string) =>
-    Effect.tryPromise({
-      catch: e => String(e),
-      try: () => approveDocumentEdit(proposalId),
-    }),
-  { reactivityKeys: ['document-edits'] },
-)
+export const approveDocumentEditAtom = atomRuntime.fn((proposalId: string) => approveDocumentEdit(proposalId), {
+  reactivityKeys: ['document-edits'],
+})
 
 export const rejectDocumentEditAtom = atomRuntime.fn(
-  ([proposalId, reason]: [string, string?]) =>
-    Effect.tryPromise({
-      catch: e => String(e),
-      try: () => rejectDocumentEdit(proposalId, reason),
-    }),
+  ([proposalId, reason]: [string, string?]) => rejectDocumentEdit(proposalId, reason),
   { reactivityKeys: ['document-edits'] },
 )
 
 export const approveDocumentEditView = Atom.map(approveDocumentEditAtom, toView)
 export const rejectDocumentEditView = Atom.map(rejectDocumentEditAtom, toView)
 
-export const idleCycleAtom = atomRuntime.fn(
-  () =>
-    Effect.tryPromise({
-      catch: e => String(e),
-      try: () => triggerIdleCycle(),
-    }),
-  {},
-)
+export const idleCycleAtom = atomRuntime.fn(() => triggerIdleCycle, {})
 export const idleCycleView = Atom.map(idleCycleAtom, toView)
 
 // ── Alfred Coach (S5) ────────────────────────────────────────────────────────
 
-export const triggerAlfredAtom = atomRuntime.fn(
-  (hint: string | undefined) =>
-    Effect.tryPromise({
-      catch: e => String(e),
-      try: () => triggerAlfred(hint),
-    }),
-  { reactivityKeys: ['document-edits'] },
-)
+export const triggerAlfredAtom = atomRuntime.fn((hint: string | undefined) => triggerAlfred(hint), {
+  reactivityKeys: ['document-edits'],
+})
 export const triggerAlfredView = Atom.map(triggerAlfredAtom, toView)

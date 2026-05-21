@@ -25,6 +25,24 @@ vi.mock('../../atoms.ts', () => ({
   workView: Symbol('workView'),
 }))
 
+vi.mock('@app/design-system/virtual-list', () => ({
+  VirtualList: <T,>({
+    items,
+    renderItem,
+    getKey,
+  }: {
+    items: readonly T[]
+    renderItem: (item: T) => React.ReactNode
+    getKey?: (item: T) => string | number
+  }) => (
+    <>
+      {items.map((item, i) => (
+        <div key={getKey ? getKey(item) : i}>{renderItem(item)}</div>
+      ))}
+    </>
+  ),
+}))
+
 const { WorkBoard } = await import('./WorkBoard.tsx')
 
 describe(WorkBoard, () => {

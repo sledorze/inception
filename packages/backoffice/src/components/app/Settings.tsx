@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import * as Effect from 'effect/Effect'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
 import { Input } from '@app/design-system/input'
@@ -14,7 +15,7 @@ export function Settings() {
   const load = async () => {
     setError(null)
     try {
-      const s = await getSettings()
+      const s = await Effect.runPromise(getSettings)
       setSettings(s)
       setDraft({ llmBaseUrl: s.llmBaseUrl, llmModel: s.llmModel, sessionMaxTurns: s.sessionMaxTurns })
     } catch (err: unknown) {
@@ -26,7 +27,7 @@ export function Settings() {
     setSaving(true)
     setError(null)
     try {
-      const updated = await patchSettings(draft)
+      const updated = await Effect.runPromise(patchSettings(draft))
       setSettings(updated)
       setDraft({
         llmBaseUrl: updated.llmBaseUrl,

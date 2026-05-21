@@ -2,9 +2,13 @@
 import { RegistryProvider } from '@effect/atom-react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RespondResult, SendResult, Turn } from '../../hooks/chat.ts'
+import { chatClientLayerAtom } from '../../atoms.ts'
+import { ChatClient } from '../../api/ChatClient.ts'
 
 const getTurns = vi.fn<(s: string) => Promise<readonly Turn[]>>()
 const sendMessage = vi.fn<(s: string, g: string, h: string) => Promise<SendResult>>()
@@ -16,19 +20,24 @@ vi.mock('@app/shared-api', async importOriginal => {
   return { ...actual, copyConversationLink: () => writeText(globalThis.location.href) }
 })
 
-vi.mock('../../hooks/chat.ts', () => ({
-  getTurns: (s: string) => getTurns(s),
-  listSessions: vi.fn(() => Promise.resolve([])),
-  listTenants: vi.fn(() => Promise.resolve([])),
-  respondToGoal: (s: string, c: string, a: string) => respondToGoal(s, c, a),
-  sendMessage: (s: string, g: string, h: string) => sendMessage(s, g, h),
-}))
+const makeTestLayer = () =>
+  Layer.succeed(ChatClient, {
+    createTenant: () => Effect.succeed(undefined),
+    deleteSession: () => Effect.succeed(undefined),
+    getTurns: (s: string) => Effect.tryPromise({ catch: String, try: () => getTurns(s) }),
+    listSessions: Effect.succeed([] as const),
+    listTenants: Effect.succeed([] as const),
+    renameSession: () => Effect.succeed(undefined),
+    renameTenant: () => Effect.succeed(undefined),
+    respondToGoal: (s, c, a) => Effect.tryPromise({ catch: String, try: () => respondToGoal(s, c, a) }),
+    sendMessage: (s, g, h) => Effect.tryPromise({ catch: String, try: () => sendMessage(s, g, h) }),
+  })
 
 const { Conversation } = await import('./Conversation.tsx')
 
 const renderAt = (sessionId: string) =>
   render(
-    <RegistryProvider>
+    <RegistryProvider initialValues={[[chatClientLayerAtom, makeTestLayer()]]}>
       <MemoryRouter initialEntries={[`/sessions/${sessionId}`]}>
         <Routes>
           <Route element={<Conversation />} path="/sessions/:sessionId" />
@@ -78,8 +87,6 @@ describe('Conversation', () => {
   })
 
   it('surfaces a clarify question from the send response and dispatches the answer', async () => {
-    // ClarifyRequested is persisted under sessionId='bootstrap', so it never
-    // appears in /turns — the question comes from the POST /api/goals response.
     sendMessage.mockResolvedValue({ clarifyQuestion: 'Which dataset?', correlationId: 'c2', sessionId: 'sess-2' })
     respondToGoal.mockResolvedValue({ correlationId: 'c2', sessionId: 'sess-2' })
     renderAt('sess-2')

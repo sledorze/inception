@@ -26,6 +26,24 @@ vi.mock('../../atoms.ts', () => ({
   sessionsView: Symbol('sessionsView'),
 }))
 
+vi.mock('@app/design-system/virtual-list', () => ({
+  VirtualList: <T,>({
+    items,
+    renderItem,
+    getKey,
+  }: {
+    items: readonly T[]
+    renderItem: (item: T) => React.ReactNode
+    getKey?: (item: T) => string | number
+  }) => (
+    <>
+      {items.map((item, i) => (
+        <div key={getKey ? getKey(item) : i}>{renderItem(item)}</div>
+      ))}
+    </>
+  ),
+}))
+
 vi.mock('./Patterns.tsx', () => ({ Patterns: () => <div data-testid="patterns-mock" /> }))
 vi.mock('./SessionDetail.tsx', () => ({ SessionDetail: () => <div data-testid="session-detail-mock" /> }))
 

@@ -255,7 +255,7 @@ export function Conversation() {
                   data-testid={`conv-script-${i}-${j}`}
                   key={`${i}-${j}`}
                 >
-                  <CollapsibleTrigger className="w-full text-left text-xs text-muted-foreground hover:text-foreground">
+                  <CollapsibleTrigger className="w-full text-left text-xs text-muted-foreground hover:text-foreground/80">
                     Georges ran code (exit {s.exitCode}) on {s.handleId}
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -273,7 +273,7 @@ export function Conversation() {
               <div className="mr-auto flex max-w-[80%] items-start gap-2">
                 <GeorgesLogo className="mt-0.5 shrink-0" size={24} />
                 <div
-                  className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground shadow-sm"
+                  className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground/80 shadow-sm"
                   data-testid={`conv-reply-${i}`}
                 >
                   <Markdown
