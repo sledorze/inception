@@ -5,6 +5,18 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 
 ---
 
+## P81 — `check-file-structure.ts` has inline logic and no test
+
+**Severity:** annoys (script logic is untestable in isolation; a regression in the component-per-file rule can land silently)
+
+**Symptom:** `packages/host/src/checks/check-file-structure.ts` embedded all validation logic inline — unlike `check-pain-archive-format.ts` and `check-test-conventions.ts`, which both follow the pure-checker-module pattern.
+
+**Candidate fix:** Extracted `countComponents` + violation detection into a pure `FileStructureChecker.ts`; `check-file-structure.ts` became a thin Effect CLI runner that walks the filesystem and feeds `SourceFile` records to the pure checker. `components/ui/` exclusion stays in the CLI walker (it's a scan-scope concern, not a validation rule — the prohibition called out in the original PAIN text was about the CLI excluding that subdirectory from the scan, not about flagging imports).
+
+FIXED 2026-05-22 in this commit — test: `packages/host/tests/unit/FileStructureChecker.unit.test.ts` (7 cases: single-component passes, multi-component flagged with count, `export default` counted, `export` counted, lowercase helpers/hooks not counted, multi-file pass-through preserves order, good files left alone).
+
+---
+
 ## P85 — No automatic oversized-file detector to guide modularity
 
 **Severity:** slows (humongous files silently accumulate concerns; AI agents waste tokens reading/searching them; opportunities to tighten import-rights between split modules are missed)

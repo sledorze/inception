@@ -3,14 +3,7 @@ import { Effect, FileSystem, Layer, Path } from 'effect'
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import * as NodePath from '@effect/platform-node/NodePath'
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
-
-// Matches top-level React component definitions by PascalCase function name.
-// Covers: function Foo(, export function Foo(, export default function Foo(
-const COMPONENT_DEF_RE = /^(?:export\s+(?:default\s+)?)?function\s+[A-Z][a-zA-Z0-9]*/mu
-
-function countComponents(content: string): number {
-  return (content.match(new RegExp(COMPONENT_DEF_RE.source, 'gmu')) ?? []).length
-}
+import { checkFileStructure, type SourceFile } from './FileStructureChecker.ts'
 
 const EXCLUDED_DIRS = ['components/ui', 'node_modules', 'dist', '.stryker-tmp']
 
@@ -53,20 +46,21 @@ const program = Effect.gen(function* () {
 
   const files = [...(yield* findTsxFiles(appSrc, appSrc)), ...(yield* findTsxFiles(backofficeSrc, backofficeSrc))]
 
-  type Violation = { path: string; count: number }
-  const violations: Violation[] = []
+  const records: SourceFile[] = yield* Effect.forEach(
+    files,
+    filePath =>
+      fs.readFileString(filePath).pipe(
+        Effect.orDie,
+        Effect.map(content => ({ content, path: path.relative(rootDir, filePath) })),
+      ),
+    { concurrency: 16 },
+  )
 
-  for (const file of files) {
-    const content = yield* fs.readFileString(file).pipe(Effect.orDie)
-    const count = countComponents(content)
-    if (count > 1) {
-      violations.push({ count, path: path.relative(rootDir, file) })
-    }
-  }
+  const violations = checkFileStructure(records)
 
   if (violations.length > 0) {
     for (const v of violations) {
-      process.stderr.write(`  ${v.path}: ${String(v.count)} components (max 1 per file)\n`)
+      process.stderr.write(`  ${v.path}: ${String(v.componentCount)} components (max 1 per file)\n`)
     }
     process.stderr.write(
       `\n${String(violations.length)} file-structure violation(s). Split into one component per file.\n`,
