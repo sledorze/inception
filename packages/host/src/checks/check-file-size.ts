@@ -10,7 +10,6 @@ const THRESHOLD = 400
 // Legacy outliers tracked under PAIN P84 (MCP find-pain-archive) — remediation removes the entry.
 const EXEMPTIONS: Readonly<Record<string, string>> = {
   'packages/arch-dsl/src/hexagon.ts': 'P84 — DSL grammar; split once stable',
-  'packages/host/src/adapters/driving/GeorgesToolkit.ts': 'P84 — split tool surface by concern',
   'packages/host/tests/unit/oxlint-rules.unit.test.ts': 'P84 — split fixture cases by rule',
 }
 

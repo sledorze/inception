@@ -46,6 +46,10 @@ export const architecture = defineWorkspace({
   hexagons: {
     host: {
       entrypoint: { file: 'main.ts', only: 'adapters/driving/http', routes: 'routes' },
+      // P86 fractal-hex sub-case c: GeorgesToolkit handlers are split into one
+      // file per tool under `adapters/driving/tools/`. Siblings must not
+      // cross-import — shared code lives in `tools/helpers/`.
+      flatSiblings: [{ name: 'tools', path: 'adapters/driving/tools' }],
       layers: {
         adapters: {
           driven: siblingsIsolated(dependsOn('ports')),

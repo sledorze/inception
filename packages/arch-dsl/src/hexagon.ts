@@ -66,6 +66,10 @@ interface HexDef {
   layers: Record<string, unknown>
   entrypoint?: { file: string; only: string; routes?: string }
   unitTests?: { neverImport: string }
+  // Mini-hex sub-folders that need flat-sibling isolation (P86 fractal-hex):
+  // each entry generates a `${hexName}-no-cross-${name}` rule barring `<path>/X.ts`
+  // from importing `<path>/Y.ts`. Shared code goes under `<path>/<subdir>/`.
+  flatSiblings?: { name: string; path: string }[]
 }
 interface WorkspaceDef {
   hexagons: Record<string, HexDef>
@@ -286,6 +290,23 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
         name: `${hexName}-no-cross-${routes}`,
         severity: 'error',
         to: { path: `${routePrefix}[^/]+\\.ts$`, pathNot: [`${routePrefix}$1\\.ts$`] },
+      })
+    }
+  }
+
+  // Mini-hex flat-sibling isolation for sub-folders (P86 fractal-hex).
+  // For each declared `flatSiblings` entry, emit a cross-sibling ban using the
+  // same backref pattern as routes/. Files in a sub-directory of the path
+  // (e.g. `helpers/`) are not flat siblings and are not caught.
+  if (hex.flatSiblings) {
+    for (const { name, path: subPath } of hex.flatSiblings) {
+      const parentPath = `^${root}/${subPath}/`
+      forbidden.push({
+        comment: `${subPath}/ siblings must not import each other — compose through the parent (P86 fractal-hex, ${name} mini-hex).`,
+        from: { path: `${parentPath}([^/]+)\\.ts$` },
+        name: `${hexName}-no-cross-${name}`,
+        severity: 'error',
+        to: { path: `${parentPath}[^/]+\\.ts$`, pathNot: [`${parentPath}$1\\.ts$`] },
       })
     }
   }
