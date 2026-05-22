@@ -6,8 +6,6 @@
 import { randomUUID } from 'node:crypto'
 import { Effect, Layer } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
-import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
-import * as NodeServices from '@effect/platform-node/NodeServices'
 import { InMemoryAdminQuery } from '../../src/adapters/driving/InMemoryAdminQuery.ts'
 import { EventStoreAdminQuery } from '../../src/adapters/driving/EventStoreAdminQuery.ts'
 import { EventStoreWorkItemGateway } from '../../src/adapters/driving/EventStoreWorkItemGateway.ts'
@@ -124,35 +122,84 @@ runContract('InMemoryAdminQuery', () =>
 )
 
 const eventStoreAdminQueryLayer = () =>
-  EventStoreAdminQuery.layer({
-    painMd: new URL('../../../../docs/PAIN.md', import.meta.url).pathname,
-    todoMd: new URL('../../../../docs/TODO.md', import.meta.url).pathname,
-  }).pipe(
-    Layer.provide(InMemoryEventStore.layer),
-    Layer.provide(InMemoryContentStore.layer),
-    Layer.provide(NodeFileSystem.layer),
-    Layer.provide(NodeServices.layer),
-  )
+  EventStoreAdminQuery.layer.pipe(Layer.provide(InMemoryEventStore.layer), Layer.provide(InMemoryContentStore.layer))
 
 runContract('EventStoreAdminQuery', eventStoreAdminQueryLayer)
+
+// ─── EventStoreAdminQuery .pain()/.work() event projection (S19 Phase C) ──────
+
+describe('EventStoreAdminQuery — pain/work event projection', () => {
+  const storeLayer = InMemoryEventStore.layer
+  const contentLayer = InMemoryContentStore.layer
+  const adminQueryLayer = EventStoreAdminQuery.layer.pipe(Layer.provide(storeLayer), Layer.provide(contentLayer))
+  const gatewayLayer = EventStoreWorkItemGateway.layer.pipe(Layer.provide(storeLayer), Layer.provide(contentLayer))
+  const fullLayer = Layer.mergeAll(storeLayer, contentLayer, adminQueryLayer, gatewayLayer)
+
+  it.effect('pain() returns open items projected from events (excludes archived)', () =>
+    Effect.gen(function* () {
+      const gateway = yield* WorkItemGateway
+      yield* gateway.openPainItem({
+        body: '## P101 — Open one\n\n**Severity:** slows\n\n**Symptom:** sym1',
+        painId: 'P101',
+        severity: 'slows',
+        title: 'Open one',
+      })
+      yield* gateway.openPainItem({
+        body: '## P102 — Open two\n\n**Severity:** annoys',
+        painId: 'P102',
+        severity: 'annoys',
+        title: 'Open two',
+      })
+      yield* gateway.openPainItem({
+        body: '## P103 — Will archive\n\n**Severity:** blocks',
+        painId: 'P103',
+        severity: 'blocks',
+        title: 'Will archive',
+      })
+      yield* gateway.closePainItem({
+        body: 'fix',
+        closureType: 'fixed',
+        commitRef: 'abc1234',
+        painId: 'P103',
+        severity: 'P0',
+        testPath: 'packages/host/tests/protocol/AdminQuery.spec.ts',
+      })
+
+      const adminQuery = yield* AdminQuery
+      const items = yield* adminQuery.pain()
+      expect(items.map(i => i.id).toSorted()).toEqual(['P101', 'P102'])
+      expect(items.find(i => i.id === 'P101')?.title).toBe('Open one')
+      expect(items.find(i => i.id === 'P101')?.status).toBe('open')
+    }).pipe(Effect.provide(fullLayer)),
+  )
+
+  it.effect('work() returns latest-status-per-todoId projected from events', () =>
+    Effect.gen(function* () {
+      const gateway = yield* WorkItemGateway
+      yield* gateway.openTodoItem({ phase: '1', status: 'todo', title: 'A', todoId: '1.1' })
+      yield* gateway.openTodoItem({ phase: '1', status: 'todo', title: 'B', todoId: '1.2' })
+      yield* gateway.startTodoItem({ phase: '1', title: 'A', todoId: '1.1' })
+      yield* gateway.openTodoItem({ phase: '2', status: 'todo', title: 'C', todoId: '2.1' })
+      yield* gateway.completeTodoItem({ commitRef: 'abc1234', phase: '2', title: 'C', todoId: '2.1' })
+
+      const adminQuery = yield* AdminQuery
+      const items = yield* adminQuery.work()
+      expect(items.find(i => i.id === '1.1')?.status).toBe('in-progress')
+      expect(items.find(i => i.id === '1.2')?.status).toBe('todo')
+      expect(items.find(i => i.id === '2.1')?.status).toBe('done')
+      expect(items.find(i => i.id === '1.1')?.phase).toBe('1')
+    }).pipe(Effect.provide(fullLayer)),
+  )
+})
 
 // ─── EventStoreAdminQuery painArchive roundtrip ────────────────────────────────
 
 describe('EventStoreAdminQuery — painArchive roundtrip', () => {
-  // Base services must be shared between closePainItem and EventStoreAdminQuery
-  // so both write and read from the same InMemoryEventStore instance.
   const storeLayer = InMemoryEventStore.layer
   const contentLayer = InMemoryContentStore.layer
-  const fsLayer = NodeFileSystem.layer
-  const servicesLayer = NodeServices.layer
-
-  const adminQueryLayer = EventStoreAdminQuery.layer({
-    painMd: new URL('../../../../docs/PAIN.md', import.meta.url).pathname,
-    todoMd: new URL('../../../../docs/TODO.md', import.meta.url).pathname,
-  }).pipe(Layer.provide(storeLayer), Layer.provide(contentLayer), Layer.provide(fsLayer), Layer.provide(servicesLayer))
-
+  const adminQueryLayer = EventStoreAdminQuery.layer.pipe(Layer.provide(storeLayer), Layer.provide(contentLayer))
   const gatewayLayer = EventStoreWorkItemGateway.layer.pipe(Layer.provide(storeLayer), Layer.provide(contentLayer))
-  const fullLayer = Layer.mergeAll(storeLayer, contentLayer, fsLayer, adminQueryLayer, gatewayLayer)
+  const fullLayer = Layer.mergeAll(storeLayer, contentLayer, adminQueryLayer, gatewayLayer)
 
   it.effect('painArchive returns appended items and filters by painId', () =>
     Effect.gen(function* () {
@@ -188,15 +235,9 @@ describe('EventStoreAdminQuery — painArchive roundtrip', () => {
 describe('EventStoreAdminQuery — todoActivity roundtrip', () => {
   const storeLayer = InMemoryEventStore.layer
   const contentLayer = InMemoryContentStore.layer
-  const fsLayer = NodeFileSystem.layer
-
-  const adminQueryLayer = EventStoreAdminQuery.layer({
-    painMd: new URL('../../../../docs/PAIN.md', import.meta.url).pathname,
-    todoMd: new URL('../../../../docs/TODO.md', import.meta.url).pathname,
-  }).pipe(Layer.provide(storeLayer), Layer.provide(contentLayer), Layer.provide(fsLayer))
-
+  const adminQueryLayer = EventStoreAdminQuery.layer.pipe(Layer.provide(storeLayer), Layer.provide(contentLayer))
   const gatewayLayer = EventStoreWorkItemGateway.layer.pipe(Layer.provide(storeLayer), Layer.provide(contentLayer))
-  const fullLayer = Layer.mergeAll(storeLayer, contentLayer, fsLayer, adminQueryLayer, gatewayLayer)
+  const fullLayer = Layer.mergeAll(storeLayer, contentLayer, adminQueryLayer, gatewayLayer)
 
   it.effect('todoActivity returns started and completed entries', () =>
     Effect.gen(function* () {
