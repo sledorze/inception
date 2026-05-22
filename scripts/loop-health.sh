@@ -102,21 +102,28 @@ fi
 echo ""
 echo "L3  Assessment Frame → Test → Coverage"
 
-# HYBRID until 17.7c lands the mutation-score feeder: file presence ≠ assertion content.
-LAW_SPEC_COUNT=$(grep -c "^| L[0-9]\." docs/SPEC-nav.md 2>/dev/null || echo 0)
-LAW_TEST_COUNT=$(ls packages/host/tests/laws/*.spec.ts 2>/dev/null | wc -l | tr -d ' ')
-
-if [ "$LAW_SPEC_COUNT" -gt 0 ]; then
-  COV_PCT=$(( LAW_TEST_COUNT * 100 / LAW_SPEC_COUNT ))
-  if   [ "$COV_PCT" -lt 50 ]; then
-    hybrid_red "Law test coverage: ${COV_PCT}% (${LAW_TEST_COUNT}/${LAW_SPEC_COUNT} laws)"
-  elif [ "$COV_PCT" -lt 80 ]; then
-    hybrid_red "Law test coverage: ${COV_PCT}% (${LAW_TEST_COUNT}/${LAW_SPEC_COUNT} laws) — growing"
+# L3 was file-count based (gameable: touching empty .spec.ts files satisfied
+# the metric). Now driven by Stryker mutation score (17.7c). The nightly
+# `mutation-report.yml` workflow runs `stryker run --reporters json` and
+# uploads the resulting `reports/mutation/mutation.json` as an artifact.
+# Locally: `pnpm stryker run --reporters json` produces the same file.
+STRYKER_JSON="reports/mutation/mutation.json"
+if [ -f "$STRYKER_JSON" ]; then
+  STRYKER_AGE_DAYS=$(( ( $(date +%s) - $(stat -c %Y "$STRYKER_JSON" 2>/dev/null || stat -f %m "$STRYKER_JSON" 2>/dev/null || echo 0) ) / 86400 ))
+  MUT_SCORE=$(node scripts/stryker-mutation-score.mjs "$STRYKER_JSON" 2>/dev/null || echo "-1")
+  if [ "$MUT_SCORE" = "-1" ]; then
+    hybrid_red "Stryker JSON present but mutationScore not parseable (${STRYKER_JSON})"
+  elif [ "$STRYKER_AGE_DAYS" -gt 7 ]; then
+    hybrid_red "Stryker mutation score: ${MUT_SCORE}% (artifact ${STRYKER_AGE_DAYS}d old — refresh nightly)"
+  elif [ "$MUT_SCORE" -lt 60 ]; then
+    auto_fail "Stryker mutation score: ${MUT_SCORE}% (target ≥60% to ship; tests don't kill mutants)"
+  elif [ "$MUT_SCORE" -lt 80 ]; then
+    hybrid_red "Stryker mutation score: ${MUT_SCORE}% (target ≥80% for healthy law-test pyramid)"
   else
-    pass HYBRID "Law test coverage: ${COV_PCT}% (${LAW_TEST_COUNT}/${LAW_SPEC_COUNT} laws)"
+    pass AUTO "Stryker mutation score: ${MUT_SCORE}% (≥80% threshold)"
   fi
 else
-  hybrid_red "Could not count laws from docs/SPEC-nav.md"
+  hybrid_red "Stryker mutation report missing (${STRYKER_JSON}) — run \`pnpm stryker run\` or fetch the nightly artifact"
 fi
 
 # Dep-cruiser violations are AUTO — boundaries are mechanically enforced.
