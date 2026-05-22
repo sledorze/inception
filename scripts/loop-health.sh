@@ -2,19 +2,25 @@
 # loop-health.sh — objective loop health metrics computed from repo artifacts.
 #
 # Each check produces a concrete number from code/git/files — not from doc-reading.
-# Exit 0 if all green or only warnings; non-zero (1) if any red signal detected.
 #
-# Usage: pnpm loop:health
+# Severity policy (P78 / 17.7a):
+#   AUTO       — fully objective measurement. Red signal exits non-zero (pre-push fails).
+#   HYBRID     — partly objective, partly judgement-driven. Red signal warns; exit 0.
+#   JUDGEMENT  — purely informational; never fails.
+#
 # Spec:  docs/META-LOOPS.md
+# Usage: pnpm loop:health
 
-FAIL=0
-WARN=0
+AUTO_FAIL=0
+HYBRID_RED=0
 
-pass()    { echo "  ✅ $1"; }
-fail()    { echo "  ❌ $1"; FAIL=1; }
-warn()    { echo "  ⚠  $1"; WARN=1; }
-info()    { echo "  ℹ  $1"; }
-pending() { echo "  ⏸ $1 (pending: requires $2)"; }
+# ── output helpers — severity-tagged ─────────────────────────────────────────
+pass()         { echo "  ✅ [$1] $2"; }
+auto_fail()    { echo "  ❌ [AUTO] $1"; AUTO_FAIL=1; }
+hybrid_red()   { echo "  ⚠  [HYBRID] $1"; HYBRID_RED=1; }
+judgement()    { echo "  ℹ  [JUDGEMENT] $1"; }
+info()         { echo "  ℹ  $1"; }
+pending()      { echo "  ⏸ [$1] $2 (pending: requires $3)"; }
 
 echo ""
 echo "╔══════════════════════════════════════════════════╗"
@@ -29,27 +35,16 @@ echo "L1  Friction → Fix"
 SUMMARY=$(node packages/host/bin/session-summary.mjs 2>/dev/null)
 PAIN_OPEN=$(echo "$SUMMARY" | grep '^PAIN:' | sed -E 's/^PAIN: ([0-9]+) .*/\1/' | head -1)
 PAIN_OPEN=${PAIN_OPEN:-0}
-PAIN_ARCHIVED=0  # see find-pain-archive for a count; not used by remaining checks
-PAIN_TOTAL=$(( PAIN_OPEN + PAIN_ARCHIVED ))
 
 if   [ "$PAIN_OPEN" -gt 4 ]; then
-  fail "PAIN backlog: $PAIN_OPEN open (target ≤4) — loop not closing"
+  auto_fail "PAIN backlog: $PAIN_OPEN open (target ≤4) — loop not closing"
 elif [ "$PAIN_OPEN" -gt 2 ]; then
-  warn "PAIN backlog: $PAIN_OPEN open (watch)"
+  hybrid_red "PAIN backlog: $PAIN_OPEN open (watch)"
 else
-  pass "PAIN backlog: $PAIN_OPEN open"
+  pass AUTO "PAIN backlog: $PAIN_OPEN open"
 fi
 
-if [ "$PAIN_TOTAL" -gt 0 ]; then
-  ARCHIVE_PCT=$(( PAIN_ARCHIVED * 100 / PAIN_TOTAL ))
-  if [ "$ARCHIVE_PCT" -lt 30 ]; then
-    warn "Archive rate: ${ARCHIVE_PCT}% (${PAIN_ARCHIVED}/${PAIN_TOTAL}) — most items never close"
-  else
-    pass "Archive rate: ${ARCHIVE_PCT}% (${PAIN_ARCHIVED}/${PAIN_TOTAL})"
-  fi
-fi
-
-pending "Detection stage at fix" "structured created-at + stage fields in PAIN items"
+pending HYBRID "Detection stage at fix" "structured created-at + stage fields in PAIN items"
 
 # ── L2: Cycle-Hunt ────────────────────────────────────────────────────────────
 echo ""
@@ -62,59 +57,53 @@ if [ -n "$LAST_HUNT_UNIX" ] && [ "$LAST_HUNT_UNIX" -gt 0 ] 2>/dev/null; then
   NOW_UNIX=$(date +%s)
   DAYS_AGO=$(( (NOW_UNIX - LAST_HUNT_UNIX) / 86400 ))
   if [ "$DAYS_AGO" -gt 14 ]; then
-    fail "Last hunt: ${DAYS_AGO} days ago (${LAST_HUNT_DATE}) — target ≤14 days"
+    # HYBRID (not AUTO) until 17.7b lands the structured hunt-log: today the
+    # "hunt" substring match is gameable, so we don't fail the gate on it.
+    hybrid_red "Last hunt: ${DAYS_AGO} days ago (${LAST_HUNT_DATE}) — target ≤14 days"
   else
-    pass "Last hunt: ${DAYS_AGO} days ago (${LAST_HUNT_DATE})"
+    pass HYBRID "Last hunt: ${DAYS_AGO} days ago (${LAST_HUNT_DATE})"
   fi
 else
-  warn "No hunt commits found in git log"
+  hybrid_red "No hunt commits found in git log"
 fi
 
-pending "Output channel quality (hook+pattern vs PAIN-only ratio)" "structured hunt log"
+pending HYBRID "Output channel quality (hook+pattern vs PAIN-only ratio)" "structured hunt log (17.7b)"
 
 # ── L3: Assessment Frame → Test → Coverage ───────────────────────────────────
 echo ""
 echo "L3  Assessment Frame → Test → Coverage"
 
+# HYBRID until 17.7c lands the mutation-score feeder: file presence ≠ assertion content.
 LAW_SPEC_COUNT=$(grep -c "^| L[0-9]\." docs/SPEC-nav.md 2>/dev/null || echo 0)
 LAW_TEST_COUNT=$(ls packages/host/tests/laws/*.spec.ts 2>/dev/null | wc -l | tr -d ' ')
 
 if [ "$LAW_SPEC_COUNT" -gt 0 ]; then
   COV_PCT=$(( LAW_TEST_COUNT * 100 / LAW_SPEC_COUNT ))
   if   [ "$COV_PCT" -lt 50 ]; then
-    warn "Law test coverage: ${COV_PCT}% (${LAW_TEST_COUNT}/${LAW_SPEC_COUNT} laws)"
+    hybrid_red "Law test coverage: ${COV_PCT}% (${LAW_TEST_COUNT}/${LAW_SPEC_COUNT} laws)"
   elif [ "$COV_PCT" -lt 80 ]; then
-    warn "Law test coverage: ${COV_PCT}% (${LAW_TEST_COUNT}/${LAW_SPEC_COUNT} laws) — growing"
+    hybrid_red "Law test coverage: ${COV_PCT}% (${LAW_TEST_COUNT}/${LAW_SPEC_COUNT} laws) — growing"
   else
-    pass "Law test coverage: ${COV_PCT}% (${LAW_TEST_COUNT}/${LAW_SPEC_COUNT} laws)"
+    pass HYBRID "Law test coverage: ${COV_PCT}% (${LAW_TEST_COUNT}/${LAW_SPEC_COUNT} laws)"
   fi
 else
-  warn "Could not count laws from docs/SPEC-nav.md"
+  hybrid_red "Could not count laws from docs/SPEC-nav.md"
 fi
 
-if pnpm deps:check 2>&1 | grep -q "no dependency violations found" 2>/dev/null; then
-  pass "Dep boundaries: 0 violations"
+# Dep-cruiser violations are AUTO — boundaries are mechanically enforced.
+if pnpm deps:check > /dev/null 2>&1; then
+  pass AUTO "Dep boundaries: 0 violations"
 else
-  DEP_OUTPUT=$(pnpm deps:check 2>&1 || true)
-  if echo "$DEP_OUTPUT" | grep -q "no dependency violations"; then
-    pass "Dep boundaries: 0 violations"
-  else
-    # Run it for real and capture result
-    if pnpm deps:check > /dev/null 2>&1; then
-      pass "Dep boundaries: 0 violations"
-    else
-      fail "Dep boundaries: violations — run pnpm deps:check for details"
-    fi
-  fi
+  auto_fail "Dep boundaries: violations — run pnpm deps:check for details"
 fi
 
-info "Code coverage: enforced by CI ratchet — run pnpm test:coverage:ci for report"
+judgement "Code coverage: enforced by CI ratchet — run pnpm test:coverage:ci for report"
 
 # ── L4: Supervisor → Monitor → Divergence ────────────────────────────────────
 echo ""
 echo "L4  Supervisor → Monitor → Divergence"
 
-pending "Signal coverage, divergence rate, resolution time" "production event store traffic"
+pending JUDGEMENT "Signal coverage, divergence rate, resolution time" "production event store traffic"
 
 # ── L5: Capability Proposal → Promotion ──────────────────────────────────────
 echo ""
@@ -130,7 +119,7 @@ if command -v sqlite3 >/dev/null 2>&1 && [ -f "$DB_PATH" ]; then
     info "L5 active (Phase 4 complete) — 0 proposals in event store yet"
   else
     PROMO_PCT=$(( PROMOTED * 100 / PROPOSED ))
-    pass "L5: ${PROMOTED}/${PROPOSED} proposals promoted (${PROMO_PCT}% acceptance)"
+    pass AUTO "L5: ${PROMOTED}/${PROPOSED} proposals promoted (${PROMO_PCT}% acceptance)"
   fi
 
   # ── S4/S5 working-method improvement loops ──────────────────────────────
@@ -140,7 +129,7 @@ if command -v sqlite3 >/dev/null 2>&1 && [ -f "$DB_PATH" ]; then
       ACTIVE=$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM events WHERE kind='WorkingMethodEditProposed' AND actor='${ACTOR}' AND json_extract(payload,'$.status') IS NULL;" 2>/dev/null || echo 0)
       APPROVED=$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM events WHERE kind='AgentMdAmended' AND actor='${ACTOR}' AND occurredAt > '${CUTOFF_24H}';" 2>/dev/null || echo 0)
       PROPOSED_24H=$(sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM events WHERE kind='WorkingMethodEditProposed' AND actor='${ACTOR}' AND occurredAt > '${CUTOFF_24H}';" 2>/dev/null || echo 0)
-      info "L5  ${ACTOR}:active=${ACTIVE}  proposals_24h=${PROPOSED_24H}  approved_24h=${APPROVED}"
+      judgement "L5  ${ACTOR}:active=${ACTIVE}  proposals_24h=${PROPOSED_24H}  approved_24h=${APPROVED}"
     done
   else
     info "L5  per-actor breakdown: date arithmetic unavailable in this env"
@@ -155,29 +144,28 @@ echo "L6  Session Context → Orientation"
 
 PAIN_TOP=$(echo "$SUMMARY" | grep '^PAIN:' | sed -E 's/^PAIN: [0-9]+ open — top: //' | head -1)
 if [ -n "$PAIN_TOP" ]; then
-  pass "Top PAIN surfaceable: '${PAIN_TOP}'"
+  pass JUDGEMENT "Top PAIN surfaceable: '${PAIN_TOP}'"
 else
   info "PAIN: 0 open items — inter-phase healthy state (session hook prompts /hunt)"
 fi
 
 TODO_LABEL=$(echo "$SUMMARY" | grep '^TODO:' | sed 's/^TODO: //' | cut -c1-60)
 if [ -n "$TODO_LABEL" ]; then
-  pass "Next TODO/in-progress: '${TODO_LABEL}'"
+  pass JUDGEMENT "Next TODO/in-progress: '${TODO_LABEL}'"
 else
   info "TODO: no todo/in-progress — inter-phase healthy state (open next phase to proceed)"
 fi
 
-pending "Priming token cost per session" "session token instrumentation"
+pending JUDGEMENT "Priming token cost per session" "session token instrumentation"
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
 echo "──────────────────────────────────────────────────"
-if [ "$FAIL" -eq 1 ]; then
-  echo "  RESULT  ❌  Red signals — action required"
-  echo "          Apply judgement: is this a real problem or a metric artifact?"
+if [ "$AUTO_FAIL" -eq 1 ]; then
+  echo "  RESULT  ❌  AUTO red — pre-push fails. Fix the AUTO signals above."
   exit 1
-elif [ "$WARN" -eq 1 ]; then
-  echo "  RESULT  ⚠   Warnings — review and apply judgement"
+elif [ "$HYBRID_RED" -eq 1 ]; then
+  echo "  RESULT  ⚠   HYBRID/JUDGEMENT signals — review; pre-push continues."
   exit 0
 else
   echo "  RESULT  ✅  All green"
