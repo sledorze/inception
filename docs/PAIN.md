@@ -15,14 +15,14 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 **Symptom:** The repo's hex model in `packages/arch-dsl/src/model.ts` covers the _package_-level layers (domain / ports / application / adapters / runtime) but each of those layers contains its own mini-hexagon whose boundaries are unenforced:
 
-| Mini-hex                                                                                                          | Today's silent failure                                                                                                                          |
-| ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Each route** under `src/routes/` ([[P84]] split)                                                                | Sibling-route imports allowed (no `routes/X` → `routes/Y` ban)                                                                                  |
-| **GeorgesToolkit tool handlers** (`adapters/driving/GeorgesToolkit.ts` ~550 lines hosts 30+ handlers in one file) | Once split per handler, nothing prevents one handler importing another's internals instead of going through the toolkit registry                |
-| **Driven adapter siblings**                                                                                       | `SqliteEventStore` could `import` from `FileBackedHandle` instead of going through a port — currently allowed                                   |
-| **Application services**                                                                                          | `submitGoal` calling `respondToGoal` directly bypasses the route-layer composition; should be banned except for explicit "saga"-tagged services |
-| **Test layer pyramid**                                                                                            | `tests/laws/` can import `tests/protocol/` helpers; `tests/unit/` can import `tests/integration/` fixtures — no friction-direction rule         |
-| **Skip-the-application leak**                                                                                     | `routes/goals.ts` queries `EventStore` directly; routes should be "decode → call application → encode" only, not reach driven ports             |
+| Mini-hex                                                                                                          | Today's silent failure                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ~~**Each route** under `src/routes/` ([[P84]] split)~~ — ENFORCED                                                 | ~~Sibling-route imports allowed~~ — `host-no-cross-routes` dep-cruiser rule (arch-dsl `entrypoint.routes` → backref pathNot); test `tests/arch-dsl.unit.test.ts` — "P86 sub-case a" |
+| **GeorgesToolkit tool handlers** (`adapters/driving/GeorgesToolkit.ts` ~550 lines hosts 30+ handlers in one file) | Once split per handler, nothing prevents one handler importing another's internals instead of going through the toolkit registry                                                    |
+| **Driven adapter siblings**                                                                                       | `SqliteEventStore` could `import` from `FileBackedHandle` instead of going through a port — currently allowed                                                                       |
+| **Application services**                                                                                          | `submitGoal` calling `respondToGoal` directly bypasses the route-layer composition; should be banned except for explicit "saga"-tagged services                                     |
+| **Test layer pyramid**                                                                                            | `tests/laws/` can import `tests/protocol/` helpers; `tests/unit/` can import `tests/integration/` fixtures — no friction-direction rule                                             |
+| **Skip-the-application leak**                                                                                     | `routes/goals.ts` queries `EventStore` directly; routes should be "decode → call application → encode" only, not reach driven ports                                                 |
 
 The arch-dsl already has the vocabulary (`pureLeaf`, `siblingsIsolated`, `dependsOn`); it just isn't applied at the sub-hex scale.
 
@@ -33,7 +33,7 @@ The arch-dsl already has the vocabulary (`pureLeaf`, `siblingsIsolated`, `depend
 3. Add a "skip-the-application" rule: `routes/*` may not import `ports/driven/*` directly; an explicit allowlist for routes that legitimately need raw EventStore access (only `replay`, `events`, `flag` should remain after migration).
 4. Split `GeorgesToolkit.ts` ([[P84]] outlier) into one file per tool; apply `subHex` to enforce the sibling isolation immediately.
 
-**Acceptance test:** A unit test against the arch-dsl model with a fixture where (a) `routes/foo.ts` imports `routes/bar.ts` → violation, (b) `application/georgesA.ts` imports `application/georgesB.ts` (neither tagged saga) → violation, (c) `routes/foo.ts` imports `ports/driven/EventStore.ts` without allowlist → violation.
+**Acceptance test:** A unit test against the arch-dsl model with a fixture where (b) `application/georgesA.ts` imports `application/georgesB.ts` (neither tagged saga) → violation, (c) `routes/foo.ts` imports `ports/driven/EventStore.ts` without allowlist → violation. Sub-case (a) — routes sibling isolation — landed 2026-05-22 via `host-no-cross-routes` rule; remaining mini-hexes (GeorgesToolkit handlers, driven adapter siblings, application sagas, test pyramid, skip-the-application) are still open.
 
 ---
 

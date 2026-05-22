@@ -99,3 +99,30 @@ describe('arch-dsl eDSL — cross-direction isolation', () => {
     expect(architecture.forbidden.length).toBeGreaterThanOrEqual(31)
   })
 })
+
+describe('arch-dsl eDSL — routes sibling isolation (P86 sub-case a)', () => {
+  const rule = architecture.forbidden.find((r: { name: string }) => r.name === 'host-no-cross-routes')
+
+  it('generates host-no-cross-routes rule when entrypoint.routes is declared', () => {
+    expect(rule).toBeDefined()
+  })
+
+  it('from-path matches a flat .ts file inside routes/ with a backref group', () => {
+    if (!rule) {
+      return
+    }
+    const fromPath = (rule.from as { path: string }).path
+    expect(fromPath).toContain('routes/')
+    expect(fromPath).toContain('([^/]+)')
+    expect(fromPath).toMatch(/\\\.ts\$$/u)
+  })
+
+  it('pathNot uses $1 backref to exclude self-import (cross-sibling only)', () => {
+    if (!rule) {
+      return
+    }
+    const to = rule.to as { path: string; pathNot: string[] }
+    expect(to.path).toContain('routes/')
+    expect(to.pathNot.some(p => p.includes('$1'))).toBe(true)
+  })
+})
