@@ -157,3 +157,41 @@ describe('arch-dsl eDSL — routes sibling isolation (P86 sub-case a)', () => {
     expect(to.pathNot.some(p => p.includes('$1'))).toBe(true)
   })
 })
+
+describe('arch-dsl eDSL — skip-the-application route ban (P77/P86)', () => {
+  const rule = architecture.forbidden.find((r: { name: string }) => r.name === 'host-routes-no-driven-ports')
+
+  it('generates host-routes-no-driven-ports rule', () => {
+    expect(rule).toBeDefined()
+  })
+
+  it('forbids routes/* → ports/driven/* by default', () => {
+    if (!rule) {
+      return
+    }
+    const from = rule.from as { path: string; pathNot?: string[] }
+    const to = rule.to as { path: string }
+    expect(from.path).toContain('routes/')
+    expect(to.path).toContain('ports/driven/')
+  })
+
+  it('legacy routes are explicitly exempted; new files have no escape hatch', () => {
+    if (!rule) {
+      return
+    }
+    const from = rule.from as { path: string; pathNot?: string[] }
+    const pathNot = from.pathNot ?? []
+    expect(pathNot).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('routes/admin'),
+        expect.stringContaining('routes/goals'),
+        expect.stringContaining('routes/sessions'),
+        expect.stringContaining('routes/settings'),
+        expect.stringContaining('routes/tenants'),
+        expect.stringContaining('routes/working-method'),
+      ]),
+    )
+    // routes/data.ts (the new modular template) is NOT in the exemption list.
+    expect(pathNot.some(p => p.includes('routes/data'))).toBeFalsy()
+  })
+})
