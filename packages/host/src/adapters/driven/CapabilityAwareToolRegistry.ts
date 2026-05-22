@@ -13,7 +13,7 @@
 import { Effect, Layer } from 'effect'
 import { CapabilityRegistry } from '../../ports/driven/CapabilityRegistry.ts'
 import { ToolRegistry } from '../../ports/driven/ToolRegistry.ts'
-import { loadYamlTools, makeRegistry } from './InMemoryToolRegistry.ts'
+import { loadYamlTools, makeRegistry } from './helpers/toolsYaml.ts'
 
 export const CapabilityAwareToolRegistry = {
   layerFromYamlFile: (filePath: string) =>
