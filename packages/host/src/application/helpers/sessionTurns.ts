@@ -1,5 +1,5 @@
 import { Effect, Schema } from 'effect'
-import { type CorrelationId } from '../domain/ids.ts'
+import { type CorrelationId } from '../../domain/ids.ts'
 import {
   ClarifyAnsweredPayload,
   ClarifyRequestedPayload,
@@ -7,8 +7,8 @@ import {
   GoalCompletedPayload,
   GoalSubmittedPayload,
   ScriptExecutedPayload,
-} from '../domain/events.ts'
-import type { StoredEvent } from '../ports/driven/EventStore.ts'
+} from '../../domain/events.ts'
+import type { StoredEvent } from '../../ports/driven/EventStore.ts'
 
 export interface ScriptEntry {
   readonly exitCode: number

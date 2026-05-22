@@ -3,7 +3,7 @@ import { DateTime, Effect, FileSystem, Option, Schema } from 'effect'
 import * as HttpRouter from 'effect/unstable/http/HttpRouter'
 import * as HttpServerResponse from 'effect/unstable/http/HttpServerResponse'
 import { jsonOk, parseBody, textErr, withRole } from '../adapters/driving/http/guards.ts'
-import { AGENT_MD_PATH } from '../application/session.ts'
+import { AGENT_MD_PATH } from '../application/helpers/session.ts'
 import { makeSubmitGoal } from '../application/submitGoal.ts'
 import {
   AmendAgentMdBody,

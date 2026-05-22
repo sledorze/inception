@@ -11,7 +11,7 @@ import { DateTime, Effect, Layer } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { grantTenant } from '../../src/application/grantTenant.ts'
-import { deleteSession } from '../../src/application/deleteSession.ts'
+import { deleteSession } from '../../src/application/helpers/deleteSession.ts'
 import {
   computeContentHash,
   EventStore,

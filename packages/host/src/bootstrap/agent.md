@@ -193,7 +193,7 @@ what you did and offer to undo it.
 
 This file is maintained by Claude (the Host builder) in `packages/host/src/bootstrap/agent.md`.
 It is injected into Georges' context via the LlmProvider system prompt, read at session init
-and prepended as the system message (wired in `application/session.ts`).
+and prepended as the system message (wired in `application/helpers/session.ts`).
 
 To add a behavioral constraint for Georges: edit this file.
 To add a constraint for Claude: edit `.claude/rules/` or `CLAUDE.md`.

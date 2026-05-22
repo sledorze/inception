@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
-import { AGENT_MD_PATH, SessionError, readAgentMd } from '../../src/application/session.ts'
+import { AGENT_MD_PATH, SessionError, readAgentMd } from '../../src/application/helpers/session.ts'
 
 describe(readAgentMd, () => {
   it.effect('returns the bootstrap agent.md content with a stable marker', () =>

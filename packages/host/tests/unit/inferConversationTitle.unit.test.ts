@@ -9,7 +9,7 @@ import { describe, expect, it } from '@effect/vitest'
 import { Effect, Layer, Stream } from 'effect'
 import { LanguageModel } from 'effect/unstable/ai'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
-import { inferConversationTitle } from '../../src/application/inferConversationTitle.ts'
+import { inferConversationTitle } from '../../src/application/helpers/inferConversationTitle.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 

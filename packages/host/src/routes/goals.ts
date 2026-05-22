@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect'
 import * as HttpRouter from 'effect/unstable/http/HttpRouter'
 import * as HttpServerResponse from 'effect/unstable/http/HttpServerResponse'
 import { jsonErr, jsonOk, parseBody, textErr, withRole, withTenant } from '../adapters/driving/http/guards.ts'
-import { isSessionDeleted } from '../application/deleteSession.ts'
+import { isSessionDeleted } from '../application/helpers/deleteSession.ts'
 import { recordRejection } from '../application/rejectionPattern.ts'
 import { makeSubmitGoal } from '../application/submitGoal.ts'
 import {

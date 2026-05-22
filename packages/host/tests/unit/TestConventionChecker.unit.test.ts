@@ -25,7 +25,10 @@ describe('checkTestConventions — file categorisation', () => {
   })
 
   it('ignores non-test files', () => {
-    const violations = checkTestConventions([file('packages/host/src/application/session.ts', '')], defaultCategories)
+    const violations = checkTestConventions(
+      [file('packages/host/src/application/helpers/session.ts', '')],
+      defaultCategories,
+    )
     expect(violations).toHaveLength(0)
   })
 

@@ -3,7 +3,7 @@ import { EventKind, TenantGrantedPayload } from '../domain/events.ts'
 import { SYSTEM_TENANT_ID, TENANTS_SESSION_ID } from '../domain/tenantRegistry.ts'
 import { CurrentCorrelationId } from '../domain/tracing.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
-import { listTenants } from './listTenants.ts'
+import { listTenants } from './helpers/listTenants.ts'
 
 export const TenantNotFoundTag = '@app/host/TenantNotFound' as const
 class TenantNotFound extends Schema.TaggedErrorClass<TenantNotFound>()(TenantNotFoundTag, {

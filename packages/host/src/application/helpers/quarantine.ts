@@ -6,9 +6,9 @@
  * + release cycles are handled correctly via ordering by event insertion order.
  */
 import { Effect, Schema } from 'effect'
-import { EventKind } from '../domain/events.ts'
-import { SessionId } from '../domain/ids.ts'
-import { EventStore } from '../ports/driven/EventStore.ts'
+import { EventKind } from '../../domain/events.ts'
+import { SessionId } from '../../domain/ids.ts'
+import { EventStore } from '../../ports/driven/EventStore.ts'
 
 export class SessionQuarantinedError extends Schema.TaggedErrorClass<SessionQuarantinedError>()(
   '@app/host/SessionQuarantinedError',

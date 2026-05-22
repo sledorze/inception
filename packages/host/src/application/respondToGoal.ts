@@ -8,10 +8,10 @@ import { DataHandleRegistry } from '../ports/driven/DataHandle.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import type { StoredEvent } from '../ports/driven/EventStore.ts'
 import { ToolRegistry } from '../ports/driven/ToolRegistry.ts'
-import { AGENT_MD_PATH, readAgentMd } from './session.ts'
-import { buildInitialMessages, RECALL_WINDOW } from './submitGoal.ts'
-import { projectSessionTurns } from './sessionTurns.ts'
-import { checkSessionDeleted } from './deleteSession.ts'
+import { AGENT_MD_PATH, readAgentMd } from './helpers/session.ts'
+import { buildInitialMessages, RECALL_WINDOW } from './helpers/runAgentLoop.ts'
+import { projectSessionTurns } from './helpers/sessionTurns.ts'
+import { checkSessionDeleted } from './helpers/deleteSession.ts'
 
 export class ClarifyNotFoundError extends Schema.TaggedErrorClass<ClarifyNotFoundError>()(
   '@app/host/ClarifyNotFoundError',

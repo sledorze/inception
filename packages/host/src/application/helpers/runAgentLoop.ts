@@ -7,9 +7,9 @@
 import { Cause, Effect, Option, Random } from 'effect'
 import { AiError, LanguageModel } from 'effect/unstable/ai'
 import type { LanguageModel as LanguageModelNS, Tool } from 'effect/unstable/ai'
-import { canonicalJson } from '../ports/driven/EventStore.ts'
-import type { CorrelationId } from '../domain/ids.ts'
-import { CurrentCorrelationId } from '../domain/tracing.ts'
+import { canonicalJson } from '../../ports/driven/EventStore.ts'
+import type { CorrelationId } from '../../domain/ids.ts'
+import { CurrentCorrelationId } from '../../domain/tracing.ts'
 
 // Max LLM rounds per goal to prevent infinite tool-call loops.
 const MAX_AGENT_ROUNDS = 4
@@ -24,6 +24,9 @@ export interface AgentBrief {
   readonly handles: readonly { id: string; schema: unknown; redactedSample: unknown }[]
   readonly priorTurns: readonly { goal: string; reply: string }[]
 }
+
+// §12 Bootstrap inventory: S6 session recall window. bootstrap=true; L3.5/S6. SPEC:459-463.
+export const RECALL_WINDOW = 3
 
 // Pure function — testable without Effect context.
 // Message layout (most-stable → most-volatile) optimises llama.cpp prefix-KV reuse:
