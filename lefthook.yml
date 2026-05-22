@@ -157,6 +157,15 @@ pre-push:
         File-size threshold exceeded (P85). Split by concern or add a P84-referenced exemption.
         Pattern ref → .claude/patterns/breakdown-strategy.md
         node --import tsx packages/host/src/checks/check-file-size.ts
+    # Test-pyramid isolation (P86) — laws/protocol/integration/unit are mutually
+    # isolated; shared code lives in tests/helpers/ or tests/fixtures/.
+    test-pyramid:
+      priority: 3
+      run: node --import tsx packages/host/src/checks/check-test-pyramid.ts
+      fail_text: |
+        Test-pyramid violation (P86 fractal-hex). Cross-tier import detected.
+        Move shared code into tests/helpers/ or tests/fixtures/.
+        node --import tsx packages/host/src/checks/check-test-pyramid.ts
     # PAIN-archive closure check (P79) — every FIXED block must cite a test path that exists.
     pain-archive:
       priority: 3
