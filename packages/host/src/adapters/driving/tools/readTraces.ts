@@ -1,7 +1,9 @@
 import { Effect, Schema } from 'effect'
 import { Tool } from 'effect/unstable/ai'
 import { makeCorrelationId } from '../../../domain/ids.ts'
-import type { ToolHandlerDeps } from './helpers/deps.ts'
+import { EventStore } from '../../../ports/driven/EventStore.ts'
+import { checkPolicy } from './helpers/checkPolicy.ts'
+import { emitCorroborator } from './helpers/emitCorroborator.ts'
 
 const WorkspaceFailureSchema = Schema.Struct({ message: Schema.String })
 
@@ -23,18 +25,24 @@ export const ReadTracesTool = Tool.make('read-traces', {
   ),
 })
 
-export const makeReadTracesHandler = (deps: Pick<ToolHandlerDeps, 'checkPolicy' | 'store' | 'emitCorroborator'>) =>
-  Effect.fn('GeorgesToolkit.readTraces')(function* ({ limit, runId }: { limit?: number; runId?: string }) {
-    yield* deps.checkPolicy('read-traces')
-    const query = runId !== undefined ? { correlationId: makeCorrelationId(runId) } : {}
-    const events = yield* deps.store.query(query).pipe(Effect.orDie)
-    const n = limit ?? 20
-    const stripped = events.slice(-n).map(e => ({
-      actor: String(e.actor),
-      correlationId: String(e.correlationId),
-      kind: e.kind,
-      occurredAt: e.occurredAt,
-    }))
-    yield* deps.emitCorroborator('read-traces', { count: stripped.length })
-    return stripped
-  })
+export const readTracesHandler = Effect.fn('GeorgesToolkit.readTraces')(function* ({
+  limit,
+  runId,
+}: {
+  limit?: number
+  runId?: string
+}) {
+  yield* checkPolicy('read-traces')
+  const store = yield* EventStore
+  const query = runId !== undefined ? { correlationId: makeCorrelationId(runId) } : {}
+  const events = yield* store.query(query).pipe(Effect.orDie)
+  const n = limit ?? 20
+  const stripped = events.slice(-n).map(e => ({
+    actor: String(e.actor),
+    correlationId: String(e.correlationId),
+    kind: e.kind,
+    occurredAt: e.occurredAt,
+  }))
+  yield* emitCorroborator('read-traces', { count: stripped.length })
+  return stripped
+})

@@ -1,6 +1,8 @@
 import { Effect, Schema } from 'effect'
 import { Tool } from 'effect/unstable/ai'
-import type { ToolHandlerDeps } from './helpers/deps.ts'
+import { ToolRegistry } from '../../../ports/driven/ToolRegistry.ts'
+import { checkPolicy } from './helpers/checkPolicy.ts'
+import { emitCorroborator } from './helpers/emitCorroborator.ts'
 
 const ToolDescriptorSchema = Schema.Struct({
   description: Schema.String,
@@ -18,10 +20,10 @@ export const ListToolsTool = Tool.make('list-tools', {
   success: Schema.Array(ToolDescriptorSchema),
 })
 
-export const makeListToolsHandler = (deps: Pick<ToolHandlerDeps, 'checkPolicy' | 'registry' | 'emitCorroborator'>) =>
-  Effect.fn('GeorgesToolkit.listTools')(function* ({ role }: { role: string }) {
-    yield* deps.checkPolicy('list-tools')
-    const tools = yield* deps.registry.listTools(role)
-    yield* deps.emitCorroborator('list-tools', { role })
-    return tools.map(t => ({ description: t.description, inputSchema: t.inputSchema, name: t.name }))
-  })
+export const listToolsHandler = Effect.fn('GeorgesToolkit.listTools')(function* ({ role }: { role: string }) {
+  yield* checkPolicy('list-tools')
+  const registry = yield* ToolRegistry
+  const tools = yield* registry.listTools(role)
+  yield* emitCorroborator('list-tools', { role })
+  return tools.map(t => ({ description: t.description, inputSchema: t.inputSchema, name: t.name }))
+})

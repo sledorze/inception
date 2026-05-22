@@ -1,12 +1,12 @@
 /**
- * L1.5 gate wrapper. Adapts `PolicyGate.check`'s structured error to the
- * shape every toolkit handler must return (`{ message }`). Captured once at
- * layer build time and passed via `ToolHandlerDeps.checkPolicy`.
+ * L1.5 gate. Yields `PolicyGate` from context and adapts its structured
+ * error to the `{ message }` shape every toolkit handler must return.
  */
-import { type Context, Effect } from 'effect'
-import type { PolicyGate } from '../../../../ports/driven/PolicyGate.ts'
+import { Effect } from 'effect'
+import { PolicyGate } from '../../../../ports/driven/PolicyGate.ts'
 
-export const makeCheckPolicy =
-  (policyGate: Context.Service.Shape<typeof PolicyGate>) =>
-  (toolName: string): Effect.Effect<void, { message: string }> =>
-    policyGate.check(toolName).pipe(Effect.mapError(e => ({ message: e.reason })))
+export const checkPolicy = (toolName: string): Effect.Effect<void, { message: string }, PolicyGate> =>
+  Effect.gen(function* () {
+    const policyGate = yield* PolicyGate
+    yield* policyGate.check(toolName).pipe(Effect.mapError(e => ({ message: e.reason })))
+  })

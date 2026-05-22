@@ -1,8 +1,10 @@
 /**
  * Inner MCP driving adapter — Georges' tool surface (Phase 2, §10.1 Q1).
- * Composition root for the tool handlers under `./tools/`: yields each
- * service once, builds shared `checkPolicy` / `emitCorroborator` wrappers,
- * and wires every handler factory into a single `Toolkit`.
+ * Each handler under `./tools/` is an `Effect.fn` that yields the services
+ * it needs from context — no factory deps, no manual dependency record.
+ * The composer captures the layer's context once and provides it to each
+ * handler so the toolkit's `R = never` constraint is satisfied without
+ * having to enumerate dependencies per tool.
  *
  * Sibling handlers under `./tools/` are isolated by the `host-no-cross-tools`
  * dep-cruiser rule (P86 fractal-hex, sub-case c) — shared code lives in
@@ -11,27 +13,25 @@
  * Laws: L1.1 (mediation), L1.3 (code-over-data), L1.5 (policy gate — deny by default),
  *       L2.1 (self-description), L2.2 (role-scoped mutability), L2.6 (single promoter per scope).
  */
-import { Effect, FileSystem, Path } from 'effect'
-import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner'
+import { Effect, type FileSystem, type Path } from 'effect'
+import type { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner'
 import { Toolkit } from 'effect/unstable/ai'
-import { CapabilityRegistry } from '../../ports/driven/CapabilityRegistry.ts'
-import { DataHandleRegistry } from '../../ports/driven/DataHandle.ts'
-import { EventStore } from '../../ports/driven/EventStore.ts'
-import { PolicyGate } from '../../ports/driven/PolicyGate.ts'
-import { ToolRegistry } from '../../ports/driven/ToolRegistry.ts'
-import { WorkspaceMount } from '../../ports/driven/WorkspaceMount.ts'
-import { CallCapabilityTool, makeCallCapabilityHandler } from './tools/callCapability.ts'
-import { FetchHandleShapeTool, makeFetchHandleShapeHandler } from './tools/fetchHandleShape.ts'
-import { ListToolsTool, makeListToolsHandler } from './tools/listTools.ts'
-import { ProposeCapabilityTool, makeProposeCapabilityHandler } from './tools/proposeCapability.ts'
-import { ProposeWorkingMethodEditTool, makeProposeWorkingMethodEditHandler } from './tools/proposeWorkingMethodEdit.ts'
-import { ReadTracesTool, makeReadTracesHandler } from './tools/readTraces.ts'
-import { ReadWorkspaceTool, makeReadWorkspaceHandler } from './tools/readWorkspace.ts'
-import { RequestClarificationTool, makeRequestClarificationHandler } from './tools/requestClarification.ts'
-import { RunScriptTool, makeRunScriptHandler } from './tools/runScript.ts'
-import { WriteWorkspaceTool, makeWriteWorkspaceHandler } from './tools/writeWorkspace.ts'
-import { makeCheckPolicy } from './tools/helpers/checkPolicy.ts'
-import { makeEmitCorroborator } from './tools/helpers/emitCorroborator.ts'
+import type { CapabilityRegistry } from '../../ports/driven/CapabilityRegistry.ts'
+import type { DataHandleRegistry } from '../../ports/driven/DataHandle.ts'
+import type { EventStore } from '../../ports/driven/EventStore.ts'
+import type { PolicyGate } from '../../ports/driven/PolicyGate.ts'
+import type { ToolRegistry } from '../../ports/driven/ToolRegistry.ts'
+import type { WorkspaceMount } from '../../ports/driven/WorkspaceMount.ts'
+import { CallCapabilityTool, callCapabilityHandler } from './tools/callCapability.ts'
+import { FetchHandleShapeTool, fetchHandleShapeHandler } from './tools/fetchHandleShape.ts'
+import { ListToolsTool, listToolsHandler } from './tools/listTools.ts'
+import { ProposeCapabilityTool, proposeCapabilityHandler } from './tools/proposeCapability.ts'
+import { ProposeWorkingMethodEditTool, proposeWorkingMethodEditHandler } from './tools/proposeWorkingMethodEdit.ts'
+import { ReadTracesTool, readTracesHandler } from './tools/readTraces.ts'
+import { ReadWorkspaceTool, readWorkspaceHandler } from './tools/readWorkspace.ts'
+import { RequestClarificationTool, requestClarificationHandler } from './tools/requestClarification.ts'
+import { RunScriptTool, runScriptHandler } from './tools/runScript.ts'
+import { WriteWorkspaceTool, writeWorkspaceHandler } from './tools/writeWorkspace.ts'
 
 export {
   CallCapabilityTool,
@@ -59,48 +59,38 @@ export const GeorgesToolkit = Toolkit.make(
   WriteWorkspaceTool,
 )
 
+// Union of every service yielded by any handler. The composer captures this
+// once and provides it to each handler so `Toolkit.of` sees `R = never`.
+type ToolkitServices =
+  | CapabilityRegistry
+  | DataHandleRegistry
+  | EventStore
+  | PolicyGate
+  | ToolRegistry
+  | WorkspaceMount
+  | FileSystem.FileSystem
+  | Path.Path
+  | ChildProcessSpawner
+
 export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
   Effect.gen(function* () {
-    const registry = yield* ToolRegistry
-    const store = yield* EventStore
-    const workspace = yield* WorkspaceMount
-    const handleRegistry = yield* DataHandleRegistry
-    const capabilityRegistry = yield* CapabilityRegistry
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const spawner = yield* ChildProcessSpawner
-
-    // L1.5: first gate on every tool call — deny by default if no active policy.
-    // Captured at layer build time; Alfred gets a restricted gate by rebuilding the toolkit
-    // layer with InMemoryPolicyGate.layer(restricted) in alfredLayer.ts (see §5c plan).
-    const policyGate = yield* PolicyGate
-    const checkPolicy = makeCheckPolicy(policyGate)
-    const emitCorroborator = makeEmitCorroborator(store)
-
-    const deps = {
-      capabilityRegistry,
-      checkPolicy,
-      emitCorroborator,
-      fs,
-      handleRegistry,
-      path,
-      registry,
-      spawner,
-      store,
-      workspace,
-    } as const
+    const ctx = yield* Effect.context<ToolkitServices>()
+    const wrap =
+      <Args extends readonly unknown[], A, E>(h: (...args: Args) => Effect.Effect<A, E, ToolkitServices>) =>
+      (...args: Args): Effect.Effect<A, E, never> =>
+        h(...args).pipe(Effect.provide(ctx))
 
     return GeorgesToolkit.of({
-      'call-capability': makeCallCapabilityHandler(deps),
-      'fetch-handle-shape': makeFetchHandleShapeHandler(deps),
-      'list-tools': makeListToolsHandler(deps),
-      'propose-capability': makeProposeCapabilityHandler(deps),
-      'propose-working-method-edit': makeProposeWorkingMethodEditHandler(deps),
-      'read-traces': makeReadTracesHandler(deps),
-      'read-workspace': makeReadWorkspaceHandler(deps),
-      'request-clarification': makeRequestClarificationHandler(deps),
-      'run-script': makeRunScriptHandler(deps),
-      'write-workspace': makeWriteWorkspaceHandler(deps),
+      'call-capability': wrap(callCapabilityHandler),
+      'fetch-handle-shape': wrap(fetchHandleShapeHandler),
+      'list-tools': wrap(listToolsHandler),
+      'propose-capability': wrap(proposeCapabilityHandler),
+      'propose-working-method-edit': wrap(proposeWorkingMethodEditHandler),
+      'read-traces': wrap(readTracesHandler),
+      'read-workspace': wrap(readWorkspaceHandler),
+      'request-clarification': wrap(requestClarificationHandler),
+      'run-script': wrap(runScriptHandler),
+      'write-workspace': wrap(writeWorkspaceHandler),
     })
   }),
 )
