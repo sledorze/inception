@@ -75,25 +75,35 @@ if [ -n "$LAST_HUNT_UNIX" ] && [ "$LAST_HUNT_UNIX" -gt 0 ] 2>/dev/null; then
   #     "PAIN-only"   — only opened a PAIN item (no fix landed this cycle)
   #     "none"        — no output (informational hunt)
   # See `.claude/patterns/cycle-hunt.md` for the contract.
-  HUNT_LOG_LINE=$(git show -s --format=%B "$LAST_HUNT_SHA" 2>/dev/null | grep -E '^hunt-log:' | head -1 || echo "")
-  if [ -z "$HUNT_LOG_LINE" ]; then
-    hybrid_red "Hunt commit ${LAST_HUNT_SHA:0:8} lacks the 'hunt-log: {…}' frontmatter line (17.7b)"
-  else
-    HUNT_LOG_JSON=$(echo "$HUNT_LOG_LINE" | sed -E 's/^hunt-log:[[:space:]]*//')
-    OUTPUTS=$(echo "$HUNT_LOG_JSON" | python3 -c "import json,sys; d=json.loads(sys.stdin.read()); print(' '.join(d.get('outputs', [])))" 2>/dev/null || echo "")
-    if [ -z "$OUTPUTS" ]; then
-      hybrid_red "Hunt-log frontmatter present but unparseable or outputs[] empty"
-    else
-      # Quality ratio: how many of the listed outputs are NOT 'PAIN-only' or 'none'?
-      HIGH_QUALITY=$(echo "$OUTPUTS" | tr ' ' '\n' | grep -cvE '^(PAIN-only|none)$' || true)
-      TOTAL_OUTPUTS=$(echo "$OUTPUTS" | tr ' ' '\n' | grep -c . || true)
-      if [ "$HIGH_QUALITY" -ge 1 ]; then
-        pass HYBRID "Hunt output quality: ${HIGH_QUALITY}/${TOTAL_OUTPUTS} non-PAIN-only (outputs: ${OUTPUTS})"
+  HUNT_BODY=$(git show -s --format=%B "$LAST_HUNT_SHA" 2>/dev/null || echo "")
+  HUNT_REPORT=$(printf '%s' "$HUNT_BODY" | node scripts/parse-hunt-log.mjs 2>/dev/null || echo "missing")
+  case "$HUNT_REPORT" in
+    missing)
+      hybrid_red "Hunt commit ${LAST_HUNT_SHA:0:8} lacks the 'hunt-log: {…}' frontmatter line (17.7b)"
+      ;;
+    unparseable)
+      hybrid_red "Hunt-log frontmatter is not valid JSON (commit ${LAST_HUNT_SHA:0:8})"
+      ;;
+    empty)
+      hybrid_red "Hunt-log frontmatter outputs[] is empty (commit ${LAST_HUNT_SHA:0:8})"
+      ;;
+    quality:*)
+      # Format: quality:<high>:<total>:<csv outputs>
+      QUALITY_DETAIL=${HUNT_REPORT#quality:}
+      HIGH=${QUALITY_DETAIL%%:*}
+      REST=${QUALITY_DETAIL#*:}
+      TOTAL=${REST%%:*}
+      OUTPUTS=${REST#*:}
+      if [ "$HIGH" -ge 1 ]; then
+        pass HYBRID "Hunt output quality: ${HIGH}/${TOTAL} non-PAIN-only (outputs: ${OUTPUTS})"
       else
-        hybrid_red "Hunt produced only PAIN-only/none outputs (0/${TOTAL_OUTPUTS} non-PAIN-only) — see ${LAST_HUNT_SHA:0:8}"
+        hybrid_red "Hunt produced only PAIN-only/none outputs (0/${TOTAL}) — see ${LAST_HUNT_SHA:0:8}"
       fi
-    fi
-  fi
+      ;;
+    *)
+      hybrid_red "Hunt-log parser returned unexpected output: ${HUNT_REPORT}"
+      ;;
+  esac
 else
   hybrid_red "No hunt commits found in git log"
 fi
@@ -111,17 +121,14 @@ STRYKER_JSON="reports/mutation/mutation.json"
 if [ -f "$STRYKER_JSON" ]; then
   STRYKER_AGE_DAYS=$(( ( $(date +%s) - $(stat -c %Y "$STRYKER_JSON" 2>/dev/null || stat -f %m "$STRYKER_JSON" 2>/dev/null || echo 0) ) / 86400 ))
   MUT_SCORE=$(node scripts/stryker-mutation-score.mjs "$STRYKER_JSON" 2>/dev/null || echo "-1")
-  if [ "$MUT_SCORE" = "-1" ]; then
-    hybrid_red "Stryker JSON present but mutationScore not parseable (${STRYKER_JSON})"
-  elif [ "$STRYKER_AGE_DAYS" -gt 7 ]; then
-    hybrid_red "Stryker mutation score: ${MUT_SCORE}% (artifact ${STRYKER_AGE_DAYS}d old — refresh nightly)"
-  elif [ "$MUT_SCORE" -lt 60 ]; then
-    auto_fail "Stryker mutation score: ${MUT_SCORE}% (target ≥60% to ship; tests don't kill mutants)"
-  elif [ "$MUT_SCORE" -lt 80 ]; then
-    hybrid_red "Stryker mutation score: ${MUT_SCORE}% (target ≥80% for healthy law-test pyramid)"
-  else
-    pass AUTO "Stryker mutation score: ${MUT_SCORE}% (≥80% threshold)"
-  fi
+  GRADE=$(node scripts/grade-mutation-score.mjs "$MUT_SCORE" "$STRYKER_AGE_DAYS" 2>/dev/null || echo "hybrid-low")
+  case "$GRADE" in
+    pass-auto)    pass AUTO "Stryker mutation score: ${MUT_SCORE}% (≥80% threshold)" ;;
+    hybrid-low)   hybrid_red "Stryker mutation score: ${MUT_SCORE}% (target ≥80% for healthy law-test pyramid)" ;;
+    hybrid-stale) hybrid_red "Stryker mutation score: ${MUT_SCORE}% (artifact ${STRYKER_AGE_DAYS}d old — refresh nightly)" ;;
+    auto-fail)    auto_fail "Stryker mutation score: ${MUT_SCORE}% (target ≥60% to ship; tests don't kill mutants)" ;;
+    *)            hybrid_red "Unexpected grade from grade-mutation-score: ${GRADE}" ;;
+  esac
 else
   hybrid_red "Stryker mutation report missing (${STRYKER_JSON}) — run \`pnpm stryker run\` or fetch the nightly artifact"
 fi

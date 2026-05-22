@@ -1,44 +1,53 @@
 #!/usr/bin/env node
 /**
- * Print the mutation score from `reports/mutation/mutation.json` to stdout.
+ * Compute the mutation score from a Stryker JSON report.
  *
- * Stryker's `json` reporter emits a per-file mutation report that follows the
- * mutation-testing-report-schema (no top-level mutationScore field). This
- * helper aggregates mutants across all files and computes:
+ * Stryker's `json` reporter emits the standard mutation-testing-report-schema
+ * (no top-level mutationScore field). This helper aggregates mutants across
+ * all files and computes:
  *
- *   mutationScore = (killed + timeout) / (killed + survived + timeout + runtimeError) * 100
+ *   mutationScore = (killed + timeout) /
+ *                   (killed + survived + timeout + runtimeError) * 100
  *
- * NoCoverage and Ignored mutants are excluded from the denominator (consistent
- * with Stryker's own dashboard). Output is the integer percentage, or "-1" if
- * the report has no testable mutants.
+ * `NoCoverage` and `Ignored` mutants are excluded from the denominator
+ * (consistent with Stryker's own dashboard). Output is the integer
+ * percentage, or `-1` if the report has no testable mutants.
  *
- * Used by `scripts/loop-health.sh` L3 (P78 / 17.7c) and by the adversarial
- * acceptance test in `packages/host/tests/unit/loopHealthScript.unit.test.ts`.
+ * Used by `scripts/loop-health.sh` L3 (P78 / 17.7c) and by the acceptance
+ * test in `packages/host/tests/unit/loopHealthHelpers.unit.test.ts`.
+ *
+ * Pure logic exported as `computeMutationScore(report)` so the helper is
+ * unit-testable without disk I/O.
  */
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
 
-const path = process.argv[2] ?? 'reports/mutation/mutation.json'
+const KILL_STATUSES = new Set(['Killed', 'Timeout'])
+const TESTABLE_STATUSES = new Set(['Killed', 'Survived', 'Timeout', 'RuntimeError'])
 
-const raw = readFileSync(path, 'utf8')
-const report = JSON.parse(raw)
-
-const counts = { killed: 0, runtimeError: 0, survived: 0, timeout: 0 }
-const files = report.files ?? {}
-for (const file of Object.values(files)) {
-  for (const mutant of file.mutants ?? []) {
-    if (mutant.status === 'Killed') {
-      counts.killed += 1
-    } else if (mutant.status === 'Survived') {
-      counts.survived += 1
-    } else if (mutant.status === 'Timeout') {
-      counts.timeout += 1
-    } else if (mutant.status === 'RuntimeError') {
-      counts.runtimeError += 1
+/**
+ * @param {{ files?: Record<string, { mutants?: { status: string }[] }> }} report
+ * @returns {number} integer mutation score 0..100, or -1 if no testable mutants
+ */
+export const computeMutationScore = report => {
+  let killed = 0
+  let denom = 0
+  for (const file of Object.values(report.files ?? {})) {
+    for (const mutant of file.mutants ?? []) {
+      if (TESTABLE_STATUSES.has(mutant.status)) {
+        denom += 1
+        if (KILL_STATUSES.has(mutant.status)) {
+          killed += 1
+        }
+      }
     }
   }
+  return denom === 0 ? -1 : Math.round((killed / denom) * 100)
 }
 
-const denom = counts.killed + counts.survived + counts.timeout + counts.runtimeError
-const score = denom === 0 ? -1 : Math.round(((counts.killed + counts.timeout) / denom) * 100)
-process.stdout.write(String(score))
+// ── CLI bridge ─────────────────────────────────────────────────────────────
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const path = process.argv[2] ?? 'reports/mutation/mutation.json'
+  const report = JSON.parse(readFileSync(path, 'utf8'))
+  process.stdout.write(String(computeMutationScore(report)))
+}
