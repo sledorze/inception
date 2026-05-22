@@ -22,15 +22,6 @@
       {
         "hooks": [
           {
-            "command": "/workspaces/inception/.claude/hooks/check-pain-closure.sh",
-            "type": "command"
-          }
-        ],
-        "matcher": "Edit|Write"
-      },
-      {
-        "hooks": [
-          {
             "command": "/workspaces/inception/.claude/hooks/tsgo-effect-check.sh",
             "type": "command"
           }

@@ -11,7 +11,7 @@ A self-hosted "factory" with a three-tier AI enabling chain: **Claude → Alfred
 - **Georges** is the end-user AI. His domain is `packages/app/`. He serves Users on all subjects using the tools Alfred maintains.
 
 - Design source of truth → `docs/SPEC.md`
-- Execution log → `docs/TODO.md`
+- Execution log → MCP tools `list-todo-items` / `open-todo-item` / `start-todo-item` / `complete-todo-item` (EventStore is the source of truth; the old `docs/TODO.md` file was retired in S19)
 - Cross-field expert critique → `docs/EXPERTS.md`
 
 > **Note on "Claude" in this project.** In `docs/SPEC.md`, "Claude" is the constitutional outer-observer role. You (Claude Code editing this repo) and that role are the same model in practice but in different invocation contexts; SPEC's "Claude" cannot speak to Users in-session and can only act via the substrate. See `docs/SPEC.md` §1 footnote.
@@ -33,15 +33,15 @@ Plus Host-side tracing identities: **Supervisor** (in-process risk monitor) and 
 If you are picking up from a compacted summary, do this BEFORE the first action:
 
 1. Read `docs/SPEC-nav.md` (~1 min) — law IDs, SPEC line numbers, paired test paths.
-2. Check `docs/TODO.md` — active phase + lowest-numbered `[todo]` or `[in-progress]`.
-3. Scan `docs/PAIN.md` — any P1 (blocks work) items relevant to the current task?
+2. Call MCP `list-todo-items` — active phase + lowest-numbered `todo` or `in-progress`.
+3. Call MCP `list-pain-items` — any P1 (blocks work) items relevant to the current task?
 4. Skip full SPEC §3 / §A re-read unless the current task touches a law or port directly.
 
 ## Start-of-session ritual
 
 1. Read `docs/SPEC-nav.md` — laws quick index. Jump to the SPEC.md section it references only if the current task touches a law or port directly. (Skip full §A + §3 otherwise — same rule as "Resuming after auto-compaction".)
-2. Read `docs/TODO.md` top to bottom — current phase + items.
-3. Pick the lowest-numbered `[todo]` or `[in-progress]` in the active phase.
+2. Call MCP `list-todo-items` — current phase + items.
+3. Pick the lowest-numbered `todo` or `in-progress` in the active phase; call `start-todo-item` when work begins.
 
 ## Per-task ritual (every cycle, per L3.9)
 
@@ -54,20 +54,20 @@ File an **assessment frame** before any code:
 5. Risk / ROI / lock-in dimensions.
 6. How outcome will be measured.
 
-Implement. Pair every Law you touch with a test in `packages/host/tests/laws/<law-id>.spec.ts`. Pair every port you touch with a protocol-contract test in `packages/host/tests/protocol/<port>.spec.ts` parametrised over all bound adapters (fake + prod). Update §12 (Bootstrap inventory) when any calibration changes; §13 (Tech Decisions) when any tech choice changes; `docs/TODO.md` when items move state. Commit with a SPEC-section-numbered message.
+Implement. Pair every Law you touch with a test in `packages/host/tests/laws/<law-id>.spec.ts`. Pair every port you touch with a protocol-contract test in `packages/host/tests/protocol/<port>.spec.ts` parametrised over all bound adapters (fake + prod). Update §12 (Bootstrap inventory) when any calibration changes; §13 (Tech Decisions) when any tech choice changes; call MCP `start-todo-item` / `complete-todo-item` as items move. Commit with a SPEC-section-numbered message.
 
 ## Code economy (§2.13, AL.7)
 
 - **Don't pre-abstract.** Three similar lines is better than premature abstraction. Factorise once a pattern has stabilised (≥3 usage sites OR one usage that clarifies the domain).
 - **Consolidate infrastructure at 2.** The 3-site threshold applies to application logic. For infrastructure — test layer compositions, error `_tag` string constants, shared helpers, binding glue — consolidate as soon as the second copy appears. Divergence in infrastructure is silent and expensive to fix later. Specific patterns: (a) repeated `Layer.mergeAll(...)` in test files → extract to `packages/host/tests/helpers/`; (b) `_tag` strings duplicated between a `TaggedErrorClass` definition and `Effect.catchTags` call sites → export a const from the port file.
-- **Log friction, then fix it.** When a duplication or awkward pattern causes a visible slowdown, add it to `docs/PAIN.md` with severity + candidate fix. **Also open an acceptance test that fails on the current code** (plain vitest or `@effect/vitest` depending on whether Effect context is needed) — this is the red step that proves the fix matters. At the start of every review session, scan `docs/PAIN.md` for P1/P2 items (blocks work) and address the highest-severity open item before new features. When a fix lands: make the acceptance test pass (green step), cut the item from `docs/PAIN.md`, paste it (full text + `FIXED <date> in <commit> — test: <test path>`) into `docs/PAIN-archive.md` in the same commit. PAIN.md holds OPEN items only.
+- **Log friction, then fix it.** When a duplication or awkward pattern causes a visible slowdown, call MCP `open-pain-item` with severity + candidate fix in the body. **Also open an acceptance test that fails on the current code** (plain vitest or `@effect/vitest` depending on whether Effect context is needed) — this is the red step that proves the fix matters. At the start of every review session, call `list-pain-items` and address the highest-severity open item before new features. When a fix lands: make the acceptance test pass (green step), and call `close-pain-item` with the closure body (`FIXED <date> in <commit> — test: <test path>`) and `testPath` arg in the same commit.
 - **Hunt proactively.** When 3+ PAIN items are open or context feels expensive, do a deliberate waste-scan — see `.claude/patterns/cycle-hunt.md`. The hunt feeds findings back into the PAIN→pattern→hook machinery.
 - **Promote to libraries.** When a module stabilises, give it its own `packages/<name>/` workspace with semver, owner, and changelog. Triggers: 3+ usage sites, load-bearing tech decision, or ships in `kernel/`.
 - **Prefer (embedded) DSLs** for domain grammars — workflows, role manifests, policy expressions, fitness vectors, capability declarations. Imperative code is the last resort.
 - **Contract tests run against fake AND prod.** Every port's protocol test is parametrised over all bound adapters. Liskov substitution proven by test, not by intent.
 - **SOLID by default.** S: one module, one responsibility. O: extend via ports, not edits. L: parametrised protocol tests. I: split interfaces by concern. D: depend on ports, not adapters.
 
-## Phases (per `docs/TODO.md`)
+## Phases (per `list-todo-items`)
 
 - **Phase 0** — Stories + spec consolidation (in progress).
 - **Phase 1** — S1 vertical slice (9 items). Exit: Georges runs S1 end-to-end against synthetic data, trace queryable.
@@ -185,7 +185,7 @@ Do **not** rely on web search or your training-data knowledge of Effect v3 APIs 
 - **Consolidate before you commit.** After implementing a feature, scan the diff for duplicated structure. If the same layer composition, error tag string, or import block appears in two or more files, extract it before the commit lands. One extra minute of consolidation prevents one hour of divergence debugging.
 - **Strategic refactors.** Only valid as preparation for an upcoming slice; state what it prepares; never merge refactors and new behaviour in the same commit.
 - **Spikes for unknowns.** Time-boxed; produce findings + recommendation; no production code.
-- **Breakdown strategy (`.claude/patterns/breakdown-strategy.md`).** Slice into _vertical_ slices; secure each with a spike before breaking it down; map blast radius before any refactor commit (large radius → named strategic refactor committed first → defer downstream breakdown). Persist the numbered breakdown to `docs/TODO.md` so `/goal` can unroll and self-refine to the north star. When a planning method proves itself, capture it immediately: CLAUDE.md Working Practices + `.claude/patterns/` + `docs/META-LOOPS.md` (same _process_ commit, separate from feature).
+- **Breakdown strategy (`.claude/patterns/breakdown-strategy.md`).** Slice into _vertical_ slices; secure each with a spike before breaking it down; map blast radius before any refactor commit (large radius → named strategic refactor committed first → defer downstream breakdown). Persist the numbered breakdown as TODO items via MCP `open-todo-item` so `/goal` can unroll and self-refine to the north star. When a planning method proves itself, capture it immediately: CLAUDE.md Working Practices + `.claude/patterns/` + `docs/META-LOOPS.md` (same _process_ commit, separate from feature).
 - **Witness the automation.** Run `pnpm test`, `pnpm typecheck`, `pnpm lint` locally before pushing.
 - **Never lower coverage thresholds** (L2.4 ratchet; bootstrap-loosening exception only for `bootstrap=true` calibrations on first L3.8 promotion).
 - **Minimize dependency fan-out.** Hubs (>10 importers) need to be split by domain boundary or kept stable.
@@ -219,7 +219,7 @@ Mutation report runs nightly (`mutation-report.yml`), not on PRs.
 - Law in §3 lacks paired test in `packages/host/tests/laws/` → L0.4 fails.
 - Port lacks parametrised protocol test in `packages/host/tests/protocol/` → L2.14 + §2.13 violation.
 - New code that duplicates a library or internal module → AL.7 violation.
-- PAIN item closed in `PAIN-archive.md` without a passing acceptance test cited in the entry → revert.
+- `close-pain-item` called without a `testPath` arg whose file exists on disk (closureType `fixed`) → revert.
 
 ## Path-scoped rules (auto-loaded when paths match)
 

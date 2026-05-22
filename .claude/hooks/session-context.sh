@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Injects dynamic session context: date, branch, uncommitted change summary,
-# top open PAIN item, and next TODO item.
+# top open PAIN item, and next TODO item. PAIN/TODO are projected from the
+# event store (packages/host/data/events.db) — never from MD files (S19).
 
 DATE=$(date '+%Y-%m-%d')
 BRANCH=$(git branch --show-current 2>/dev/null || echo "unknown")
@@ -12,19 +13,21 @@ STATUS=""
 [ "$AHEAD" -gt 0 ] && STATUS="${STATUS:+$STATUS, }$AHEAD unpushed commit(s)"
 [ -z "$STATUS" ] && STATUS="clean"
 
-# Top open PAIN item — first ## P heading in docs/PAIN.md
-PAIN_TOP=$(grep -m1 "^## P[0-9]" docs/PAIN.md 2>/dev/null | sed 's/^## //')
-PAIN_COUNT=$(grep -c "^## P[0-9]" docs/PAIN.md 2>/dev/null || echo 0)
+# Query the event store via the host's session-summary script.
+SUMMARY=$(npx --no-install tsx packages/host/bin/session-summary.ts 2>/dev/null)
+PAIN_LINE=$(echo "$SUMMARY" | grep '^PAIN:' || true)
+TODO_LINE=$(echo "$SUMMARY" | grep '^TODO:' || true)
 
-# Next TODO/in-progress item — first [todo] or [in-progress] line in docs/TODO.md
-TODO_NEXT=$(grep -m1 "\[todo\]\|\[in-progress\]" docs/TODO.md 2>/dev/null | sed 's/.*\(\[todo\]\|\[in-progress\]\) *//' | cut -c1-120)
+PAIN_COUNT=0
+if [ -n "$PAIN_LINE" ]; then
+  PAIN_COUNT=$(echo "$PAIN_LINE" | sed -E 's/^PAIN: ([0-9]+) .*/\1/')
+fi
 
 CONTEXT="Session started: $DATE | Branch: $BRANCH | Status: $STATUS"
-[ -n "$PAIN_TOP" ] && CONTEXT="$CONTEXT | Top PAIN: $PAIN_TOP"
-[ -n "$TODO_NEXT" ] && CONTEXT="$CONTEXT | Next TODO: $TODO_NEXT"
+[ -n "$PAIN_LINE" ] && CONTEXT="$CONTEXT | Top PAIN: $(echo "$PAIN_LINE" | sed -E 's/^PAIN: [0-9]+ open — top: //')"
+[ -n "$TODO_LINE" ] && CONTEXT="$CONTEXT | Next TODO: $(echo "$TODO_LINE" | sed 's/^TODO: //' | cut -c1-120)"
 [ "$PAIN_COUNT" -ge 3 ] && CONTEXT="$CONTEXT | ($PAIN_COUNT PAIN items open — consider /hunt)"
-# When both PAIN and TODO are empty the session has no built-in orientation; prompt the agent.
-[ -z "$PAIN_TOP" ] && [ -z "$TODO_NEXT" ] && CONTEXT="$CONTEXT | No open items — open next phase in docs/TODO.md or run /hunt"
+[ -z "$PAIN_LINE" ] && [ -z "$TODO_LINE" ] && CONTEXT="$CONTEXT | No open items — file a new PAIN or TODO via MCP, or run /hunt"
 
 cat <<EOF
 {
