@@ -173,6 +173,36 @@ describe('EventStoreAdminQuery — pain/work event projection', () => {
     }).pipe(Effect.provide(fullLayer)),
   )
 
+  it.effect('pain() treats an item re-opened after archive as open again', () =>
+    Effect.gen(function* () {
+      const gateway = yield* WorkItemGateway
+      yield* gateway.openPainItem({
+        body: '## P200 — Reopen test\n\n**Severity:** slows',
+        painId: 'P200',
+        severity: 'slows',
+        title: 'Reopen test',
+      })
+      yield* gateway.closePainItem({
+        body: 'fix',
+        closureType: 'fixed',
+        commitRef: 'abc1234',
+        painId: 'P200',
+        severity: 'P1',
+        testPath: 'packages/host/tests/protocol/AdminQuery.spec.ts',
+      })
+      yield* gateway.openPainItem({
+        body: '## P200 — Reopened\n\n**Severity:** slows',
+        painId: 'P200',
+        severity: 'slows',
+        title: 'Reopened',
+      })
+
+      const adminQuery = yield* AdminQuery
+      const items = yield* adminQuery.pain()
+      expect(items.find(i => i.id === 'P200')?.title).toBe('Reopened')
+    }).pipe(Effect.provide(fullLayer)),
+  )
+
   it.effect('work() returns latest-status-per-todoId projected from events', () =>
     Effect.gen(function* () {
       const gateway = yield* WorkItemGateway

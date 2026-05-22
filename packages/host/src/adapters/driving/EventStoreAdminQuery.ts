@@ -80,44 +80,34 @@ export const EventStoreAdminQuery = {
             }
           }),
 
-        // Project open PAIN items: PainItemOpened minus PainItemArchived (latest wins).
-        // Body text holds the canonical prose; reuse parsePainMd to extract symptom +
-        // candidateFix + prose-severity from each opened event's body.
+        // Project open PAIN items by walking PainItemOpened + PainItemArchived events
+        // in store insertion order (event-id ascending). For each painId, the last
+        // event encountered determines its current state: an Opened later than an
+        // Archived re-opens the item. Event order is used rather than occurredAt
+        // timestamps to avoid same-millisecond ties.
         pain: (): Effect.Effect<readonly PainItem[], AdminQueryError> =>
           Effect.gen(function* () {
-            const [openedEvents, archivedEvents] = yield* Effect.all(
-              [
-                store.query({ kind: [EventKind.PainItemOpened] }).pipe(Effect.mapError(toAdminQueryError)),
-                store.query({ kind: [EventKind.PainItemArchived] }).pipe(Effect.mapError(toAdminQueryError)),
-              ],
-              { concurrency: 'unbounded' },
-            )
+            const events = yield* store
+              .query({ kind: [EventKind.PainItemOpened, EventKind.PainItemArchived] })
+              .pipe(Effect.mapError(toAdminQueryError))
 
-            const archivedIds = new Set<string>()
-            for (const e of archivedEvents) {
-              const p = yield* Schema.decodeUnknownEffect(PainItemArchivedPayload)(e.payload).pipe(
-                Effect.mapError(toAdminQueryError),
-              )
-              archivedIds.add(p.painId)
-            }
-
-            // Keep the latest open event per painId (in case the same id was reopened).
-            const latestOpened = new Map<string, { occurredAt: string; bodyRef: string; title: string }>()
-            for (const e of openedEvents) {
-              const p = yield* Schema.decodeUnknownEffect(PainItemOpenedPayload)(e.payload).pipe(
-                Effect.mapError(toAdminQueryError),
-              )
-              if (archivedIds.has(p.painId)) {
-                continue
-              }
-              const prev = latestOpened.get(p.painId)
-              if (prev === undefined || e.occurredAt > prev.occurredAt) {
-                latestOpened.set(p.painId, { bodyRef: p.bodyRef, occurredAt: e.occurredAt, title: p.title })
+            const currentOpen = new Map<string, { bodyRef: string; title: string }>()
+            for (const e of events) {
+              if (e.kind === EventKind.PainItemArchived) {
+                const p = yield* Schema.decodeUnknownEffect(PainItemArchivedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                currentOpen.delete(p.painId)
+              } else {
+                const p = yield* Schema.decodeUnknownEffect(PainItemOpenedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                currentOpen.set(p.painId, { bodyRef: p.bodyRef, title: p.title })
               }
             }
 
             return yield* Effect.all(
-              [...latestOpened.entries()].map(([painId, info]) =>
+              [...currentOpen.entries()].map(([painId, info]) =>
                 getBody(info.bodyRef).pipe(
                   Effect.map((body): PainItem => {
                     const parsed = body !== null ? parsePainMd(body) : []
