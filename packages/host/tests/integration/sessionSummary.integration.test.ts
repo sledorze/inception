@@ -17,7 +17,7 @@ import { WorkItemGateway } from '../../src/ports/driving/WorkItemGateway.ts'
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 
 const REPO_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
-const SCRIPT = `${REPO_ROOT}/packages/host/bin/session-summary.ts`
+const SCRIPT = `${REPO_ROOT}/packages/host/bin/session-summary.mjs`
 
 describe('session-summary.ts', () => {
   it.effect('prints PAIN + TODO lines projected from the event store', () =>
@@ -46,7 +46,7 @@ describe('session-summary.ts', () => {
         yield* gw.openTodoItem({ phase: '99', status: 'todo', title: 'My next thing', todoId: '99.1' })
       }).pipe(Effect.provide(fullLayer))
 
-      const result = spawnSync('npx', ['--no-install', 'tsx', SCRIPT], {
+      const result = spawnSync('node', [SCRIPT], {
         encoding: 'utf8',
         env: { ...process.env, EVENT_STORE_PATH: dbPath },
       })

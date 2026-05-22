@@ -14,7 +14,7 @@ STATUS=""
 [ -z "$STATUS" ] && STATUS="clean"
 
 # Query the event store via the host's session-summary script.
-SUMMARY=$(npx --no-install tsx packages/host/bin/session-summary.ts 2>/dev/null)
+SUMMARY=$(node packages/host/bin/session-summary.mjs 2>/dev/null)
 PAIN_LINE=$(echo "$SUMMARY" | grep '^PAIN:' || true)
 TODO_LINE=$(echo "$SUMMARY" | grep '^TODO:' || true)
 
