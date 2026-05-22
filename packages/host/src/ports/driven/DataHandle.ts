@@ -57,6 +57,7 @@ export class DataHandleRegistry extends Context.Service<
   DataHandleRegistry,
   {
     readonly get: (id: string) => Effect.Effect<DataHandle, HandleRevoked>
+    readonly list: () => Effect.Effect<readonly string[]>
     readonly register: (handle: DataHandle) => Effect.Effect<void>
   }
 >()('@app/host/ports/driven/DataHandle/DataHandleRegistry') {}

@@ -15,6 +15,8 @@ import {
   type StartTodoItemInput,
 } from '../../ports/driving/WorkItemGateway.ts'
 
+const encoder = new TextEncoder()
+
 export const EventStoreWorkItemGateway = {
   // `repoRoot` is needed only for the testPath-exists guard on closePainItem(fixed).
   // The gateway still emits events as its sole side-effect — no MD files are written.
@@ -42,7 +44,7 @@ export const EventStoreWorkItemGateway = {
                 })
               }
             }
-            const bodyRef = yield* contentStore.put(new TextEncoder().encode(input.body)).pipe(Effect.orDie)
+            const bodyRef = yield* contentStore.put(encoder.encode(input.body)).pipe(Effect.orDie)
             const correlationId = yield* CurrentCorrelationId
             const tenantId = yield* CurrentTenantId
             yield* store
@@ -93,7 +95,7 @@ export const EventStoreWorkItemGateway = {
           }),
 
           openPainItem: Effect.fn('EventStoreWorkItemGateway.openPainItem')(function* (input: OpenPainItemInput) {
-            const bodyRef = yield* contentStore.put(new TextEncoder().encode(input.body)).pipe(Effect.orDie)
+            const bodyRef = yield* contentStore.put(encoder.encode(input.body)).pipe(Effect.orDie)
             const correlationId = yield* CurrentCorrelationId
             const tenantId = yield* CurrentTenantId
             yield* store
@@ -120,7 +122,7 @@ export const EventStoreWorkItemGateway = {
           openTodoItem: Effect.fn('EventStoreWorkItemGateway.openTodoItem')(function* (input: OpenTodoItemInput) {
             let bodyRef: string | undefined
             if (input.body !== undefined && input.body.length > 0) {
-              bodyRef = yield* contentStore.put(new TextEncoder().encode(input.body)).pipe(Effect.orDie)
+              bodyRef = yield* contentStore.put(encoder.encode(input.body)).pipe(Effect.orDie)
             }
             const correlationId = yield* CurrentCorrelationId
             const tenantId = yield* CurrentTenantId

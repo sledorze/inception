@@ -20,6 +20,8 @@ export const InMemoryDataHandleRegistry = {
               return handle
             }),
 
+          list: () => Effect.map(Ref.get(store), m => [...m.keys()]),
+
           register: handle => Ref.update(store, m => new Map([...m, [handle.id, handle]])),
         })
       }),

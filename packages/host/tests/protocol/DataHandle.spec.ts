@@ -65,6 +65,21 @@ function runContract(name: string, makeFactory: () => Promise<HandleFactory> | H
       await expect(run(get('nonexistent'))).rejects.toThrow()
     })
 
+    it('list() returns ids of every registered handle (P77)', async () => {
+      const h1 = await run(factory.makeHandle())
+      const h2 = await run(factory.makeHandle())
+      await run(register(h1))
+      await run(register(h2))
+      const ids = await run(
+        Effect.gen(function* () {
+          const reg = yield* DataHandleRegistry
+          return yield* reg.list()
+        }),
+      )
+      expect(ids).toContain(h1.id)
+      expect(ids).toContain(h2.id)
+    })
+
     it('fetchShape returns shape data', async () => {
       const handle = await run(factory.makeHandle())
       await run(register(handle))
