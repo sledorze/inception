@@ -59,7 +59,7 @@ interface Forbidden {
 interface HexDef {
   root: string
   layers: Record<string, unknown>
-  entrypoint?: { file: string; only: string }
+  entrypoint?: { file: string; only: string; routes?: string }
   unitTests?: { neverImport: string }
 }
 interface WorkspaceDef {
@@ -128,12 +128,16 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
       const role = layerDef as { _role: string; layers?: string[] }
 
       if (role._role === 'composition-root') {
-        // Inverted rule: everything in hexagon EXCEPT adapters/runtime/main.ts can't import adapters
+        // Inverted rule: everything in hexagon EXCEPT adapters/runtime/main.ts (and routes/ if declared) can't import adapters
+        const entryExempt: string[] = [`^${root}/${layerName}/`, `^${root}/main\\.ts$`]
+        if (hex.entrypoint?.routes !== undefined) {
+          entryExempt.push(`^${root}/${hex.entrypoint.routes}/`)
+        }
         forbidden.push({
           comment: `Only ${layerName} (composition root) may import adapters — all other ${hexName} layers depend on ports (L2.14).`,
           from: {
             path: `^${root}/(?!adapters/)`,
-            pathNot: [`^${root}/${layerName}/`, `^${root}/main\\.ts$`],
+            pathNot: entryExempt,
           },
           name: `${hexName}-no-adapter-import`,
           severity: 'error',
@@ -242,11 +246,12 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
 
   // Entrypoint rule
   if (hex.entrypoint) {
-    const { file, only } = hex.entrypoint
+    const { file, only, routes } = hex.entrypoint
     const filePath = `^${root}/${file.replace('.', String.raw`\.`)}$`
+    const fromPath = routes === undefined ? filePath : [filePath, `^${root}/${routes}/`]
     forbidden.push({
-      comment: `${file} is the HTTP entrypoint — may only import adapters from ${only} (L2.14).`,
-      from: { path: filePath },
+      comment: `${file}${routes === undefined ? '' : ` and ${routes}/`} are the HTTP entrypoint — may only import adapters from ${only} (L2.14).`,
+      from: { path: fromPath },
       name: `${hexName}-main-only-${only.split('/').at(-1)}-guards`,
       severity: 'error',
       to: { path: paths['adapters'] as string, pathNot: [`^${root}/${only}/`] },

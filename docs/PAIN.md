@@ -9,6 +9,55 @@ in the same commit as the fix. This file holds OPEN items only, severity-sorted.
 
 ---
 
+## P86 — No fractal-hex enforcement (sub-hex inside tools, routes, adapter siblings, test layers)
+
+**Severity:** slows (hexagonal rules apply at the package level but recur at every scale below — currently invisible to dep-cruiser; subtle coupling lands without a gate)
+
+**Symptom:** The repo's hex model in `packages/arch-dsl/src/model.ts` covers the _package_-level layers (domain / ports / application / adapters / runtime) but each of those layers contains its own mini-hexagon whose boundaries are unenforced:
+
+| Mini-hex                                                                                                          | Today's silent failure                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Each route** under `src/routes/` ([[P84]] split)                                                                | Sibling-route imports allowed (no `routes/X` → `routes/Y` ban)                                                                                  |
+| **GeorgesToolkit tool handlers** (`adapters/driving/GeorgesToolkit.ts` ~550 lines hosts 30+ handlers in one file) | Once split per handler, nothing prevents one handler importing another's internals instead of going through the toolkit registry                |
+| **Driven adapter siblings**                                                                                       | `SqliteEventStore` could `import` from `FileBackedHandle` instead of going through a port — currently allowed                                   |
+| **Application services**                                                                                          | `submitGoal` calling `respondToGoal` directly bypasses the route-layer composition; should be banned except for explicit "saga"-tagged services |
+| **Test layer pyramid**                                                                                            | `tests/laws/` can import `tests/protocol/` helpers; `tests/unit/` can import `tests/integration/` fixtures — no friction-direction rule         |
+| **Skip-the-application leak**                                                                                     | `routes/goals.ts` queries `EventStore` directly; routes should be "decode → call application → encode" only, not reach driven ports             |
+
+The arch-dsl already has the vocabulary (`pureLeaf`, `siblingsIsolated`, `dependsOn`); it just isn't applied at the sub-hex scale.
+
+**Candidate fix:**
+
+1. Extend `arch-dsl` with a `subHex(parent, members)` primitive that auto-generates: (a) no member imports a sibling, (b) all members may import from a declared `via` port set, (c) entry points to the sub-hex are explicit.
+2. Apply `subHex` to: `routes/*`, `application/*` (with a `saga` exemption list), `adapters/driven/*`, `adapters/driving/*` (excluding the `http/` shared helpers), and tests by friction tier (laws > protocol > integration > unit, dependencies only flow up the gradient).
+3. Add a "skip-the-application" rule: `routes/*` may not import `ports/driven/*` directly; an explicit allowlist for routes that legitimately need raw EventStore access (only `replay`, `events`, `flag` should remain after migration).
+4. Split `GeorgesToolkit.ts` ([[P84]] outlier) into one file per tool; apply `subHex` to enforce the sibling isolation immediately.
+
+**Acceptance test:** A unit test against the arch-dsl model with a fixture where (a) `routes/foo.ts` imports `routes/bar.ts` → violation, (b) `application/georgesA.ts` imports `application/georgesB.ts` (neither tagged saga) → violation, (c) `routes/foo.ts` imports `ports/driven/EventStore.ts` without allowlist → violation.
+
+---
+
+## P84 — Five files exceed the modularity threshold and likely host multiple concerns
+
+**Severity:** slows (each oversized file is a high-probability AI-context tax + a hidden splittable concern boundary; tightening import-rights is blocked until these split)
+
+**Symptom:** Remaining outliers (lines):
+
+- `packages/host/tests/unit/oxlint-rules.unit.test.ts` — 619
+- `packages/host/src/adapters/driving/GeorgesToolkit.ts` — 550
+- `packages/arch-dsl/src/hexagon.ts` — 455
+- `packages/host/src/domain/events.ts` — 373 (borderline; ratchet target)
+
+(`main.ts` 963 → 161 — split into `src/routes/*.ts` by concern; covered by [[P85]] gate, exemption removed.)
+
+The next tier (300–350) is a watchlist: `EventStore.spec.ts`, `StdioMcpObservabilityAdapter.ts`, `L2.8.spec.ts`, `DataHandle.spec.ts`. Each of these is a candidate for splitting once [[P85]]'s rule lands.
+
+**Candidate fix:** Continue per-outlier splits (vertical strategic refactor per `.claude/patterns/breakdown-strategy.md`); for each split, add a dependency-cruiser rule that narrows the new modules' allowed importers. Take one file per ratchet step so each split is reviewable in isolation.
+
+**Acceptance test:** `pnpm lint` at the final threshold (400) reports zero `max-file-lines` violations across the repo (or each remaining one carries a justified `// oxlint-disable` reason).
+
+---
+
 ## P83 — Backoffice and app components are largely untested
 
 **Severity:** annoys (regressions in UI components land silently; only 3/22 backoffice and 3/12 app components have unit tests)

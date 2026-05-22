@@ -148,6 +148,15 @@ pre-push:
         File structure violation: multiple components in one TSX file.
         Split into one component per file under src/components/app/
         node --import tsx packages/host/src/checks/check-file-structure.ts
+    # File-size modularity gate (P85) — flags files over the threshold so AI agents
+    # don't waste tokens reading uber-files, and so split-by-concern is invited.
+    file-size:
+      priority: 3
+      run: node --import tsx packages/host/src/checks/check-file-size.ts
+      fail_text: |
+        File-size threshold exceeded (P85). Split by concern or add a P84-referenced exemption.
+        Pattern ref → .claude/patterns/breakdown-strategy.md
+        node --import tsx packages/host/src/checks/check-file-size.ts
     # PAIN-archive closure check (P79) — every FIXED block must cite a test path that exists.
     pain-archive:
       priority: 3

@@ -31,8 +31,14 @@
     "lmstudio": {
       "api": "openai",
       "models": {
-        "qwopus3.5-9b-coder": { "name": "qwopus3.5-9b-coder" },
-        "qwopus3.6-35b-a3b-v1@q4_k_s": { "name": "qwopus3.6-35b-a3b-v1@q4_k_s" }
+        "qwen3.5-27b-claude-4.6-opus-reasoning-distilled": {
+          "name": "qwen3.5-27b-claude-4.6-opus-reasoning-distilled"
+        },
+        "qwen3.5-9b-claude-4.6-opus-reasoning-distilled-v2": {
+          "name": "qwen3.5-9b-claude-4.6-opus-reasoning-distilled-v2"
+        },
+        "qwen3.5-9b-deepseek-v4-flash": { "name": "qwen3.5-9b-deepseek-v4-flash" },
+        "qwopus3.5-9b-coder": { "name": "qwopus3.5-9b-coder" }
       },
       "options": {
         "baseURL": "http://192.168.0.15:1235/v1"
