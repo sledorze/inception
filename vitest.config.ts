@@ -22,6 +22,11 @@ export default defineConfig({
         'packages/**/*.bench.ts',
         'packages/**/*.d.ts',
         'packages/host/src/main.ts',
+        // routes/* are the main.ts split — entrypoint composition, exercised
+        // by integration tests but excluded from instrumentation for the same
+        // reason main.ts is (HTTP-route registration is thin glue; handler
+        // bodies delegate to application/ which is measured).
+        'packages/host/src/routes/**',
         'packages/app/src/setupTests.ts',
       ],
       // app/backoffice are SPA packages — their coverage is measured separately

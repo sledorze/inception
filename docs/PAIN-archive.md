@@ -5,6 +5,18 @@ Convention: fix → move (cut from PAIN.md, paste here in the same commit as the
 
 ---
 
+## P85 — No automatic oversized-file detector to guide modularity
+
+**Severity:** slows (humongous files silently accumulate concerns; AI agents waste tokens reading/searching them; opportunities to tighten import-rights between split modules are missed)
+
+**Symptom:** A bash distribution of `*.ts`/`*.tsx` (367 files, ~33k lines) shows healthy p95=223 lines, but 5 outliers exceed 400 lines and 1 exceeds 800. There is no automated check that flags these — they were only discovered by an ad-hoc `find … | wc -l | sort` invocation. Without a gate, new files of any size can land, and existing outliers have no remediation pressure.
+
+**Candidate fix:** Pure `FileSizeChecker.ts` module + `check-file-size.ts` CLI runner (matching the existing `PainArchiveChecker` / `TestConventionChecker` family); wired into `pnpm lint`, `pnpm lint:ci`, and `lefthook.yml` pre-push. Threshold = 400 with three legacy exemptions tracked under P84. `findStaleExemptions` detects when a previously-exempted file shrinks back under the threshold.
+
+FIXED 2026-05-22 in this commit — test: `packages/host/tests/unit/FileSizeChecker.unit.test.ts` (7 cases: at-threshold passes, one-over flagged with actionable reason citing `breakdown-strategy.md`, exempted file ignored regardless of size, multiple-violations pass-through, stale-exemption detection in three sub-cases). Implementation chose the pure-checker-module pattern over a custom oxlint rule because (a) it composes with the existing checker family, (b) it scans the whole workspace (`packages/`, `e2e/`) rather than only files oxlint walks, and (c) `findStaleExemptions` requires whole-tree state that oxlint's per-file model doesn't expose. Gate also unblocked the `main.ts` split into `src/routes/*` (963 → 161 lines) — separate P84 work.
+
+---
+
 ## P86 — `validateWorkflow` does not detect shell-syntax commands in AUTO steps
 
 **Severity:** slows

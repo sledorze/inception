@@ -1,0 +1,48 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "inception": {
+      "command": ["node_modules/.bin/tsx", "packages/host/bin/observe.ts"],
+      "enabled": true,
+      "type": "local"
+    },
+    "serena": {
+      "command": ["serena", "start-mcp-server", "--context", "ide-assistant", "--enable-web-dashboard", "False"],
+      "enabled": true,
+      "type": "local"
+    },
+    "shadcn": {
+      "command": ["node_modules/.bin/shadcn", "mcp"],
+      "enabled": true,
+      "type": "local"
+    },
+    "ts-refactor": {
+      "command": ["npx", "-y", "mcp-refactor-typescript@latest"],
+      "enabled": true,
+      "type": "local"
+    },
+    "xray": {
+      "command": ["xray-mcp"],
+      "enabled": true,
+      "type": "local"
+    }
+  },
+  "provider": {
+    "lmstudio": {
+      "api": "openai",
+      "models": {
+        "qwen3.5-27b-claude-4.6-opus-reasoning-distilled": {
+          "name": "qwen3.5-27b-claude-4.6-opus-reasoning-distilled"
+        },
+        "qwen3.5-9b-claude-4.6-opus-reasoning-distilled-v2": {
+          "name": "qwen3.5-9b-claude-4.6-opus-reasoning-distilled-v2"
+        },
+        "qwen3.5-9b-deepseek-v4-flash": { "name": "qwen3.5-9b-deepseek-v4-flash" },
+        "qwopus3.5-9b-coder": { "name": "qwopus3.5-9b-coder" }
+      },
+      "options": {
+        "baseURL": "http://192.168.0.15:1235/v1"
+      }
+    }
+  }
+}

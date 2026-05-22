@@ -29,7 +29,7 @@ export const architecture = defineWorkspace({
 
   hexagons: {
     host: {
-      entrypoint: { file: 'main.ts', only: 'adapters/driving/http' },
+      entrypoint: { file: 'main.ts', only: 'adapters/driving/http', routes: 'routes' },
       layers: {
         adapters: {
           driven: siblingsIsolated(dependsOn('ports')),

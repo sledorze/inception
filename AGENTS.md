@@ -104,3 +104,4 @@ The resulting file doesn't need to be exhaustive - it should be a practical refe
 2. **Effect Source:** Read `@repos/effect/LLMS.md` first for idiomatic patterns
 3. **No Editing:** Never edit files under `@repos/`
 4. **Normal Imports:** Continue importing from package dependencies, not vendored code
+5. **Claude Context:** Always read `CLAUDE.md` (top-level) before beginning work to understand project conventions and Claude-specific instructions
