@@ -3,7 +3,7 @@ import { parse as parseYaml } from 'yaml'
 import { ToolNotFound, ToolRegistry } from '../../../ports/driven/ToolRegistry.ts'
 import type { ToolDescriptor } from '../../../ports/driven/ToolRegistry.ts'
 
-export class ToolsYamlError extends Schema.TaggedErrorClass<ToolsYamlError>()('@app/host/ToolsYamlError', {
+class ToolsYamlError extends Schema.TaggedErrorClass<ToolsYamlError>()('@app/host/ToolsYamlError', {
   cause: Schema.Defect,
   message: Schema.String,
 }) {}
