@@ -7,6 +7,24 @@
 pre-commit:
   parallel: true
   commands:
+    # Refuse to (re)create the retired PAIN/TODO MD files — EventStore is the source of
+    # truth since S19. Deletions are allowed (so the Phase E deletion commit itself passes);
+    # additions and modifications are not.
+    no-md-pain-todo:
+      run: |
+        revived=$(git diff --cached --name-only --diff-filter=AM -- docs/PAIN.md docs/TODO.md docs/PAIN-archive.md)
+        if [ -n "$revived" ]; then
+          echo "✗ S19: docs/PAIN.md / docs/TODO.md / docs/PAIN-archive.md are retired." >&2
+          echo "  Use MCP tools (open-pain-item, close-pain-item, open-todo-item, …) instead." >&2
+          echo "  Staged additions/modifications:" >&2
+          echo "$revived" | sed 's/^/    /' >&2
+          exit 1
+        fi
+      fail_text: |
+        The PAIN/TODO MD files were retired in S19; EventStore is the source of truth.
+        Use MCP tools (open-pain-item, close-pain-item, open-todo-item, start-todo-item,
+        complete-todo-item) to change PAIN/TODO state.
+
     # Prevent secrets from being committed
     gitleaks:
       glob: '*.{js,cjs,mjs,ts,jsx,tsx,py,json,yaml,yml,env,sh}'
