@@ -146,7 +146,7 @@ const adminQueryLayer = EventStoreAdminQuery.layer.pipe(
   Layer.provide(contentStoreLayer),
 )
 
-const workItemGatewayLayer = EventStoreWorkItemGateway.layer.pipe(
+const workItemGatewayLayer = EventStoreWorkItemGateway.layer(WORKSPACE_ROOT).pipe(
   Layer.provide(eventStoreLayer),
   Layer.provide(contentStoreLayer),
 )

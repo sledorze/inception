@@ -243,9 +243,10 @@ mkdirSync(dirname(DB_PATH), { recursive: true })
 
 const eventStoreLayer = SqliteEventStore.layer(DB_PATH)
 const contentStoreLayer = GitContentStore.layer(REPO_ROOT)
-const gatewayLayer = EventStoreWorkItemGateway.layer.pipe(
+const gatewayLayer = EventStoreWorkItemGateway.layer(REPO_ROOT).pipe(
   Layer.provide(eventStoreLayer),
   Layer.provide(contentStoreLayer),
+  Layer.provide(NodeFileSystem.layer),
 )
 
 const mainLayer = Layer.mergeAll(

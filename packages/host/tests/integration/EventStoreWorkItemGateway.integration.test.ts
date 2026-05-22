@@ -11,6 +11,7 @@
  */
 import { describe, expect, it } from '@effect/vitest'
 import { Effect, Layer, Schema } from 'effect'
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import { EventStoreWorkItemGateway } from '../../src/adapters/driving/EventStoreWorkItemGateway.ts'
 import { InMemoryContentStore } from '../../src/adapters/driven/InMemoryContentStore.ts'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
@@ -25,11 +26,14 @@ import {
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { WorkItemGateway } from '../../src/ports/driving/WorkItemGateway.ts'
 
+const REPO_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
+
 const eventStoreLayer = InMemoryEventStore.layer
 const contentStoreLayer = InMemoryContentStore.layer
-const gatewayLayer = EventStoreWorkItemGateway.layer.pipe(
+const gatewayLayer = EventStoreWorkItemGateway.layer(REPO_ROOT).pipe(
   Layer.provide(eventStoreLayer),
   Layer.provide(contentStoreLayer),
+  Layer.provide(NodeFileSystem.layer),
 )
 const layer = Layer.mergeAll(gatewayLayer, eventStoreLayer, contentStoreLayer)
 
@@ -51,6 +55,57 @@ describe('EventStoreWorkItemGateway — DB-only persistence (Phase A)', () => {
       expect(payload.painId).toBe('P99')
       expect(payload.title).toBe('Test')
       expect(payload.severity).toBe('P1')
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect('closePainItem(fixed) rejects null testPath', () =>
+    Effect.gen(function* () {
+      const gateway = yield* WorkItemGateway
+      const result = yield* gateway
+        .closePainItem({
+          body: 'closure',
+          closureType: 'fixed',
+          commitRef: 'abc1234',
+          painId: 'P999',
+          severity: 'P1',
+          testPath: null,
+        })
+        .pipe(Effect.flip)
+      expect(result.reason).toContain('non-null testPath')
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect('closePainItem(fixed) rejects a testPath that does not exist on disk', () =>
+    Effect.gen(function* () {
+      const gateway = yield* WorkItemGateway
+      const result = yield* gateway
+        .closePainItem({
+          body: 'closure',
+          closureType: 'fixed',
+          commitRef: 'abc1234',
+          painId: 'P999',
+          severity: 'P1',
+          testPath: 'packages/host/tests/__does_not_exist__.test.ts',
+        })
+        .pipe(Effect.flip)
+      expect(result.reason).toContain('does not exist on disk')
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect('closePainItem(fixed) accepts an existing testPath', () =>
+    Effect.gen(function* () {
+      const gateway = yield* WorkItemGateway
+      yield* gateway.closePainItem({
+        body: 'closure',
+        closureType: 'fixed',
+        commitRef: 'abc1234',
+        painId: 'P998',
+        severity: 'P1',
+        testPath: 'packages/host/tests/integration/EventStoreWorkItemGateway.integration.test.ts',
+      })
+      const store = yield* EventStore
+      const events = yield* store.query({ kind: [EventKind.PainItemArchived] }).pipe(Effect.orDie)
+      expect(events.some(e => (e.payload as { painId: string }).painId === 'P998')).toBe(true)
     }).pipe(Effect.provide(layer)),
   )
 

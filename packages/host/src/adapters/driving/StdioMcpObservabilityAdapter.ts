@@ -92,8 +92,9 @@ const FindTodoActivityTool = Tool.make('find-todo-activity', {
 
 const OpenPainItemTool = Tool.make('open-pain-item', {
   description:
-    'Open a new PAIN item: emits PainItemOpened event to EventStore and stores the body in ' +
-    'ContentStore. Idempotent (content-hash). EventStore is the source of truth.',
+    'Open a new PAIN item: emits a PainItemOpened event to the EventStore and stores the body ' +
+    'in the ContentStore. EventStore is the source of truth. Note: not idempotent — each call ' +
+    'creates a new event (use list-pain-items to check if a painId is already open first).',
   failure: Schema.Struct({ message: Schema.String }),
   failureMode: 'return',
   parameters: Schema.Struct({
@@ -159,8 +160,9 @@ const ListTodoItemsTool = Tool.make('list-todo-items', {
 const ClosePainItemTool = Tool.make('close-pain-item', {
   description:
     'Archive a PAIN item as a typed PainItemArchived event. ' +
-    'Body is stored in ContentStore (CAS); the event is content-hash idempotent (safe to re-run). ' +
-    'For "fixed" closures, testPath must be a repo-relative path to the acceptance test and must exist on disk.',
+    'Body is stored in ContentStore (CAS). ' +
+    'For "fixed" closures, testPath must be a repo-relative path to the acceptance test and ' +
+    'must exist on disk (validated by the gateway; rejects the call otherwise).',
   failure: Schema.Struct({ message: Schema.String }),
   failureMode: 'return',
   parameters: Schema.Struct({
