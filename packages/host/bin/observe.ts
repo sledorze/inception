@@ -36,7 +36,7 @@ const adminQueryLayer = EventStoreAdminQuery.layer({
 const contentStoreLayer = GitContentStore.layer(REPO_ROOT)
 const fsLayer = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)
 
-const workItemGatewayLayer = EventStoreWorkItemGateway.layer(REPO_ROOT)
+const workItemGatewayLayer = EventStoreWorkItemGateway.layer
 
 const mainLayer = StdioMcpObservabilityAdapter.layer.pipe(
   Layer.provide(workItemGatewayLayer),

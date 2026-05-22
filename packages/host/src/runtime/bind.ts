@@ -149,7 +149,7 @@ const adminQueryLayer = EventStoreAdminQuery.layer({
   todoMd: TODO_MD_PATH,
 }).pipe(Layer.provide(eventStoreLayer), Layer.provide(contentStoreLayer))
 
-const workItemGatewayLayer = EventStoreWorkItemGateway.layer(WORKSPACE_ROOT).pipe(
+const workItemGatewayLayer = EventStoreWorkItemGateway.layer.pipe(
   Layer.provide(eventStoreLayer),
   Layer.provide(contentStoreLayer),
 )
