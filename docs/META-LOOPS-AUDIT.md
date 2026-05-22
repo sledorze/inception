@@ -4,6 +4,12 @@
 **Branch:** feat/s4-self-improvement-cycle  
 **Scope:** L1–L7 as declared in `docs/META-LOOPS.md` and measured by `scripts/loop-health.sh`.
 
+> **Note (S19, 2026-05-22):** This document is a frozen audit snapshot. It references
+> the now-retired `docs/PAIN.md` / `docs/TODO.md` / `docs/PAIN-archive.md` because
+> those were the substrate at the time of writing. Read every "PAIN.md / TODO.md"
+> mention as shorthand for the current event-store projections (MCP `list-pain-items`,
+> `find-pain-archive`, `list-todo-items`, `find-todo-activity`).
+
 This document does three things:
 
 1. **Derives criteria** for an efficient feedback loop from the experts this project already trusts

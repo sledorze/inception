@@ -25,10 +25,11 @@ echo "╚═══════════════════════�
 echo ""
 echo "L1  Friction → Fix"
 
-# Use grep+wc -l (not grep -c) to avoid the "0\n0" double-output when grep
-# exits 1 on no matches, which breaks arithmetic expansion on line below.
-PAIN_OPEN=$(grep "^## P[0-9]" docs/PAIN.md 2>/dev/null | wc -l | tr -d ' ')
-PAIN_ARCHIVED=$(grep "^## P[0-9]" docs/PAIN-archive.md 2>/dev/null | wc -l | tr -d ' ')
+# Project PAIN counts from the event store (PAIN/TODO MD files retired in S19).
+SUMMARY=$(node packages/host/bin/session-summary.mjs 2>/dev/null)
+PAIN_OPEN=$(echo "$SUMMARY" | grep '^PAIN:' | sed -E 's/^PAIN: ([0-9]+) .*/\1/' | head -1)
+PAIN_OPEN=${PAIN_OPEN:-0}
+PAIN_ARCHIVED=0  # see find-pain-archive for a count; not used by remaining checks
 PAIN_TOTAL=$(( PAIN_OPEN + PAIN_ARCHIVED ))
 
 if   [ "$PAIN_OPEN" -gt 4 ]; then
@@ -152,19 +153,18 @@ fi
 echo ""
 echo "L6  Session Context → Orientation"
 
-PAIN_TOP=$(grep -m1 "^## P[0-9]" docs/PAIN.md 2>/dev/null | sed 's/^## //' || echo "")
+PAIN_TOP=$(echo "$SUMMARY" | grep '^PAIN:' | sed -E 's/^PAIN: [0-9]+ open — top: //' | head -1)
 if [ -n "$PAIN_TOP" ]; then
   pass "Top PAIN surfaceable: '${PAIN_TOP}'"
 else
-  info "PAIN.md: 0 open items — inter-phase healthy state (session hook prompts /hunt)"
+  info "PAIN: 0 open items — inter-phase healthy state (session hook prompts /hunt)"
 fi
 
-TODO_LINE=$(grep -m1 "\[todo\]\|\[in-progress\]" docs/TODO.md 2>/dev/null || echo "")
-if [ -n "$TODO_LINE" ]; then
-  TODO_LABEL=$(echo "$TODO_LINE" | sed 's/.*\(\[todo\]\|\[in-progress\]\) *//' | cut -c1-60)
+TODO_LABEL=$(echo "$SUMMARY" | grep '^TODO:' | sed 's/^TODO: //' | cut -c1-60)
+if [ -n "$TODO_LABEL" ]; then
   pass "Next TODO/in-progress: '${TODO_LABEL}'"
 else
-  info "TODO.md: no [todo]/[in-progress] — inter-phase healthy state (open next phase to proceed)"
+  info "TODO: no todo/in-progress — inter-phase healthy state (open next phase to proceed)"
 fi
 
 pending "Priming token cost per session" "session token instrumentation"

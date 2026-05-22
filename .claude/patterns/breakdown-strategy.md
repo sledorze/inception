@@ -38,8 +38,8 @@ Recommendation: <what to do next>
 Gates: <which slice items this unblocks>
 ```
 
-Land the findings in a commit message, a `docs/TODO.md` rationale line, or a plan file — not in
-production code.
+Land the findings in a commit message, a TODO `body` (via MCP `open-todo-item`), or a plan file —
+not in production code.
 
 ---
 
@@ -84,22 +84,22 @@ prerequisite shape is known. A breakdown written before a blast-radius refactor 
 
 ## Step 4 — Persist + self-refine
 
-Every multi-slice task must have a numbered `docs/TODO.md` breakdown before implementation begins.
+Every multi-slice task must have a numbered TODO breakdown (via MCP `open-todo-item`) before
+implementation begins. Example seed sequence for "Phase N":
 
 ```
-## Phase N — <name>
-
-- [todo]    N.0  <first action>
-- [todo]    N.1  <spike 1>
-- [blocked] N.2  <spike 2 — needs human gate X>
-- [todo]    N.3  <spike 3>
-- [todo]    N.4  (conditional on N.3) Strategic refactor Rx — prepares N.6
-- [todo]    N.5  Vertical Slice 1 (gated by N.1 + N.3)
-- [parked]  N.6  Slice 2 — deferred until N.5 + N.3 land
+open-todo-item { todoId: 'N.0', phase: 'N', status: 'todo',    title: '<first action>' }
+open-todo-item { todoId: 'N.1', phase: 'N', status: 'todo',    title: '<spike 1>' }
+open-todo-item { todoId: 'N.2', phase: 'N', status: 'blocked', title: '<spike 2 — needs human gate X>' }
+open-todo-item { todoId: 'N.3', phase: 'N', status: 'todo',    title: '<spike 3>' }
+open-todo-item { todoId: 'N.4', phase: 'N', status: 'todo',    title: '(conditional on N.3) Strategic refactor Rx — prepares N.6' }
+open-todo-item { todoId: 'N.5', phase: 'N', status: 'todo',    title: 'Vertical Slice 1 (gated by N.1 + N.3)' }
+open-todo-item { todoId: 'N.6', phase: 'N', status: 'parked',  title: 'Slice 2 — deferred until N.5 + N.3 land' }
 ```
 
-The `/goal` autonomous loop picks the lowest-numbered `[todo]` and self-refines toward the north
-star. A task without a `docs/TODO.md` entry is invisible to the loop.
+The `/goal` autonomous loop calls `list-todo-items --status todo` and picks the
+lowest-numbered item, self-refining toward the north star. A task with no
+`TodoItemOpened` event is invisible to the loop.
 
 **Capture validated methods.** When a planning method proves itself in a phase, write it into
 `CLAUDE.md` Working Practices + this patterns directory + `docs/META-LOOPS.md` in the same
@@ -113,6 +113,6 @@ These are loop-degradation events, not style preferences:
 
 - A slice was broken down before its securing spike produced findings.
 - A blast-radius analysis was skipped before a strategic refactor commit.
-- Work was executed but not persisted as a numbered `docs/TODO.md` item.
+- Work was executed but not persisted as a numbered TODO item via `open-todo-item`.
 - A validated method was not captured into prescriptive files within the same phase.
-- The `/goal` loop picks up work with no corresponding `[todo]` entry.
+- The `/goal` loop picks up work with no corresponding `TodoItemOpened` event.

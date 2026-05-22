@@ -121,7 +121,6 @@ kernel/                     Inviolable TCB (L0.5; signed; 2-of-3 Witness quorum)
 formal/                     TLA+ specs (L0.2 promoter; later sandbox + DP)
 docs/
   SPEC.md                   Design source of truth
-  TODO.md                   Execution log
   EXPERTS.md                Cross-field critique
 .claude/                    Claude's meta-machinery (NOT shared with Georges)
   rules/                    Path-scoped operating constraints

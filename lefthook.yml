@@ -52,7 +52,7 @@ pre-commit:
       glob: '**/package.json'
       run: pnpm syncpack:check
       fail_text: |
-        Recurring version drift? → docs/PAIN.md (P2 + candidate fix)
+        Recurring version drift? → MCP `open-pain-item` (P2 + candidate fix)
 
     # Repository layout drift guard — CLAUDE.md layout section must reference existing dirs (P29).
     check-layout:
@@ -67,7 +67,7 @@ pre-commit:
       fail_text: |
         Dep boundary violated (L2.14). Fix the import before committing.
         Pattern ref → .claude/patterns/dep-boundary.md
-        Recurring? → docs/PAIN.md (P1/P2 + candidate fix)
+        Recurring? → MCP `open-pain-item` (P1/P2 + candidate fix)
 
     # Fast regression guard — only runs tests related to staged host files (P8 fix).
     # Full suite stays at pre-push; this catches obvious breakage before context shifts.
@@ -136,19 +136,19 @@ pre-push:
       run: pnpm syncpack:check:ci
       fail_text: |
         Semver drift detected. Run `pnpm syncpack:fix` then re-commit package.json.
-        Recurring? → docs/PAIN.md (P2 + candidate fix)
+        Recurring? → MCP `open-pain-item` (P2 + candidate fix)
     knip:
       priority: 2
       run: pnpm knip:ci
       fail_text: |
         Unused files, exports, or dependencies detected. Run `pnpm knip` for details.
-        Recurring? → docs/PAIN.md (P2 + candidate fix)
+        Recurring? → MCP `open-pain-item` (P2 + candidate fix)
     checks:
       priority: 3
       run: pnpm turbo run deps:check typecheck test:coverage:ci --output-logs errors-only
       fail_text: |
         Build/test/typecheck failed. Check errors above.
-        Recurring pattern? → docs/PAIN.md (P1/P2 + candidate fix)
+        Recurring pattern? → MCP `open-pain-item` (P1/P2 + candidate fix)
         Pattern ref → .claude/patterns/
     # Test-naming convention check (0.4 s) — catches *.test.ts vs *.unit.test.ts
     # violations at push time rather than CI-only (detection-stage drift fix, hunt 2026-05-15).

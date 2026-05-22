@@ -7,7 +7,7 @@ import { checkFileSizes, findStaleExemptions, type FileSize, type FileSizeConfig
 
 const THRESHOLD = 400
 
-// Legacy outliers tracked by docs/PAIN.md P84 — remediation removes the entry.
+// Legacy outliers tracked under PAIN P84 (MCP find-pain-archive) — remediation removes the entry.
 const EXEMPTIONS: Readonly<Record<string, string>> = {
   'packages/arch-dsl/src/hexagon.ts': 'P84 — DSL grammar; split once stable',
   'packages/host/src/adapters/driving/GeorgesToolkit.ts': 'P84 — split tool surface by concern',

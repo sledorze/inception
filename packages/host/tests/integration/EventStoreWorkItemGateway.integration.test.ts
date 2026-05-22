@@ -3,8 +3,8 @@
  *
  * RED contract: the gateway is the canonical persistence path for PAIN/TODO work items.
  * Its layer composes from EventStore + ContentStore only — no FileSystem, no repoRoot.
- * Every method emits its event and returns; no side-effect file writes to docs/PAIN.md
- * or docs/TODO.md happen. The MD files are obsolete (Phase E will delete them).
+ * Every method emits its event and returns; no MD side-effect files are written
+ * (Phase E deleted docs/PAIN.md / docs/TODO.md / docs/PAIN-archive.md).
  *
  * Today this test fails to compile/run because the layer requires FileSystem and a
  * repoRoot argument. GREEN: drop both.
