@@ -22,6 +22,22 @@ export const architecture = defineWorkspace({
     ban('^packages/(app|backoffice)/src/', 'useAsyncFetch', { name: 'no-useAsyncFetch-import' }),
     ban('^packages/shared-api/', '^packages/(app|backoffice|design-system|host)/', { name: 'shared-api-pure' }),
     ban('^packages/host/src/', '^packages/host/tests/', { name: 'host-src-no-tests' }),
+
+    // P77/P86: routes must go through the application layer — never reach into a
+    // driven port directly (skip-the-application leak). New routes (routes/data.ts
+    // is the model) follow this from day 1; legacy routes are exempted until they
+    // migrate via the L1.4 / tenants application work. New routes get NO exemption.
+    ban('^packages/host/src/routes/', '^packages/host/src/ports/driven/', {
+      exceptFrom: [
+        String.raw`^packages/host/src/routes/admin\.ts$`,
+        String.raw`^packages/host/src/routes/goals\.ts$`,
+        String.raw`^packages/host/src/routes/sessions\.ts$`,
+        String.raw`^packages/host/src/routes/settings\.ts$`,
+        String.raw`^packages/host/src/routes/tenants\.ts$`,
+        String.raw`^packages/host/src/routes/working-method\.ts$`,
+      ],
+      name: 'host-routes-no-driven-ports',
+    }),
     // e2e tests are black-box — protocol constants belong in @app/shared-api, not host internals (M2)
     ban('^e2e/', '^packages/host/src/adapters/', { name: 'e2e-no-host-adapters' }),
     ban('^e2e/', '^packages/host/src/', { name: 'e2e-no-host-src' }),

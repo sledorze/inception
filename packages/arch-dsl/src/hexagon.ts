@@ -11,9 +11,14 @@ export const siblingsIsolated = <T extends object>(base: T): T & { _siblingsIsol
 export const noCircular = () => ({ _wsKind: 'no-circular' as const })
 export const purePackage = (name: string) => ({ _wsKind: 'pure-package' as const, name })
 export const mutuallyIsolated = (...names: string[]) => ({ _wsKind: 'mutually-isolated' as const, names })
-export const ban = (fromPat: string, toPat: string, opts: { name: string; comment?: string }) => ({
+export const ban = (
+  fromPat: string,
+  toPat: string,
+  opts: { name: string; comment?: string; exceptFrom?: readonly string[] },
+) => ({
   _wsKind: 'ban' as const,
   comment: opts.comment ?? opts.name,
+  exceptFrom: opts.exceptFrom,
   fromPat,
   name: opts.name,
   toPat,
@@ -448,7 +453,10 @@ export const defineWorkspace = (def: WorkspaceDef) => {
   for (const rule of def.extra ?? []) {
     forbidden.push({
       comment: rule.comment,
-      from: { path: rule.fromPat },
+      from:
+        rule.exceptFrom !== undefined && rule.exceptFrom.length > 0 ?
+          { path: rule.fromPat, pathNot: rule.exceptFrom as string[] }
+        : { path: rule.fromPat },
       name: rule.name,
       severity: 'error',
       to: { path: rule.toPat },

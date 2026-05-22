@@ -29,6 +29,7 @@ import {
   toolRoute,
 } from './routes/admin.ts'
 import { loginRoute } from './routes/auth.ts'
+import { adminContentRefsRoute, adminHandlesRoute, adminWorkspaceRoute } from './routes/data.ts'
 import { rejectGoalRoute, submitGoalRoute } from './routes/goals.ts'
 import { closedLeakRoute, healthRoute, spaRoute } from './routes/health.ts'
 import {
@@ -85,6 +86,9 @@ const allRoutes = Layer.mergeAll(
   adminPainRoute,
   adminWorkRoute,
   adminTraceRoute,
+  adminHandlesRoute,
+  adminContentRefsRoute,
+  adminWorkspaceRoute,
   toolRoute,
   listSessionsRoute,
   sessionEventsRoute,
