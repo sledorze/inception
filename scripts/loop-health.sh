@@ -52,22 +52,51 @@ echo "L2  Cycle-Hunt"
 
 LAST_HUNT_DATE=$(git log --format="%cd" --date=short --grep="hunt" --max-count=1 2>/dev/null || echo "")
 LAST_HUNT_UNIX=$(git log --format="%cd" --date=unix  --grep="hunt" --max-count=1 2>/dev/null || echo "")
+LAST_HUNT_SHA=$(git log --format="%H" --grep="hunt" --max-count=1 2>/dev/null || echo "")
 
 if [ -n "$LAST_HUNT_UNIX" ] && [ "$LAST_HUNT_UNIX" -gt 0 ] 2>/dev/null; then
   NOW_UNIX=$(date +%s)
   DAYS_AGO=$(( (NOW_UNIX - LAST_HUNT_UNIX) / 86400 ))
   if [ "$DAYS_AGO" -gt 14 ]; then
-    # HYBRID (not AUTO) until 17.7b lands the structured hunt-log: today the
-    # "hunt" substring match is gameable, so we don't fail the gate on it.
+    # HYBRID until 17.7c+d land: today the "hunt" substring match is gameable.
     hybrid_red "Last hunt: ${DAYS_AGO} days ago (${LAST_HUNT_DATE}) — target ≤14 days"
   else
     pass HYBRID "Last hunt: ${DAYS_AGO} days ago (${LAST_HUNT_DATE})"
   fi
+
+  # Structured hunt-log frontmatter (17.7b). The convention:
+  #   The hunt commit body MUST contain a single line of the form
+  #     hunt-log: {"outputs":["hook","pattern", ...]}
+  #   where `outputs` is a JSON array of categories the hunt landed:
+  #     "hook"        — new/modified lefthook step or .claude/hook script
+  #     "pattern"     — new/modified .claude/patterns/*.md
+  #     "oxlint-rule" — new/modified custom oxlint plugin rule
+  #     "dep-rule"    — new/modified arch-dsl model rule
+  #     "PAIN-only"   — only opened a PAIN item (no fix landed this cycle)
+  #     "none"        — no output (informational hunt)
+  # See `.claude/patterns/cycle-hunt.md` for the contract.
+  HUNT_LOG_LINE=$(git show -s --format=%B "$LAST_HUNT_SHA" 2>/dev/null | grep -E '^hunt-log:' | head -1 || echo "")
+  if [ -z "$HUNT_LOG_LINE" ]; then
+    hybrid_red "Hunt commit ${LAST_HUNT_SHA:0:8} lacks the 'hunt-log: {…}' frontmatter line (17.7b)"
+  else
+    HUNT_LOG_JSON=$(echo "$HUNT_LOG_LINE" | sed -E 's/^hunt-log:[[:space:]]*//')
+    OUTPUTS=$(echo "$HUNT_LOG_JSON" | python3 -c "import json,sys; d=json.loads(sys.stdin.read()); print(' '.join(d.get('outputs', [])))" 2>/dev/null || echo "")
+    if [ -z "$OUTPUTS" ]; then
+      hybrid_red "Hunt-log frontmatter present but unparseable or outputs[] empty"
+    else
+      # Quality ratio: how many of the listed outputs are NOT 'PAIN-only' or 'none'?
+      HIGH_QUALITY=$(echo "$OUTPUTS" | tr ' ' '\n' | grep -cvE '^(PAIN-only|none)$' || true)
+      TOTAL_OUTPUTS=$(echo "$OUTPUTS" | tr ' ' '\n' | grep -c . || true)
+      if [ "$HIGH_QUALITY" -ge 1 ]; then
+        pass HYBRID "Hunt output quality: ${HIGH_QUALITY}/${TOTAL_OUTPUTS} non-PAIN-only (outputs: ${OUTPUTS})"
+      else
+        hybrid_red "Hunt produced only PAIN-only/none outputs (0/${TOTAL_OUTPUTS} non-PAIN-only) — see ${LAST_HUNT_SHA:0:8}"
+      fi
+    fi
+  fi
 else
   hybrid_red "No hunt commits found in git log"
 fi
-
-pending HYBRID "Output channel quality (hook+pattern vs PAIN-only ratio)" "structured hunt log (17.7b)"
 
 # ── L3: Assessment Frame → Test → Coverage ───────────────────────────────────
 echo ""
