@@ -10,14 +10,12 @@ import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { InMemoryAdminQuery } from '../../src/adapters/driving/InMemoryAdminQuery.ts'
 import { EventStoreAdminQuery } from '../../src/adapters/driving/EventStoreAdminQuery.ts'
+import { EventStoreWorkItemGateway } from '../../src/adapters/driving/EventStoreWorkItemGateway.ts'
 import { InMemoryContentStore } from '../../src/adapters/driven/InMemoryContentStore.ts'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
-import { closePainItem } from '../../src/application/closePainItem.ts'
-import { completeTodoItem, startTodoItem } from '../../src/application/manageTodoItem.ts'
 import { AdminQuery } from '../../src/ports/driving/AdminQuery.ts'
+import { WorkItemGateway } from '../../src/ports/driving/WorkItemGateway.ts'
 import type { LoopHealth, PainItem, TodoItem } from '../../src/domain/loopHealth.ts'
-
-const REPO_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
 
 // ─── contract ─────────────────────────────────────────────────────────────────
 
@@ -153,18 +151,18 @@ describe('EventStoreAdminQuery — painArchive roundtrip', () => {
     todoMd: new URL('../../../../docs/TODO.md', import.meta.url).pathname,
   }).pipe(Layer.provide(storeLayer), Layer.provide(contentLayer), Layer.provide(fsLayer), Layer.provide(servicesLayer))
 
-  // Expose base services + AdminQuery so closePainItem can resolve its dependencies.
-  const fullLayer = Layer.mergeAll(storeLayer, contentLayer, fsLayer, adminQueryLayer)
+  const gatewayLayer = EventStoreWorkItemGateway.layer.pipe(Layer.provide(storeLayer), Layer.provide(contentLayer))
+  const fullLayer = Layer.mergeAll(storeLayer, contentLayer, fsLayer, adminQueryLayer, gatewayLayer)
 
   it.effect('painArchive returns appended items and filters by painId', () =>
     Effect.gen(function* () {
       const testPath = 'packages/host/tests/protocol/AdminQuery.spec.ts'
-      yield* closePainItem({
+      const gateway = yield* WorkItemGateway
+      yield* gateway.closePainItem({
         body: 'P99 test body',
         closureType: 'fixed',
         commitRef: randomUUID().slice(0, 8),
         painId: 'P99',
-        repoRoot: REPO_ROOT,
         severity: 'P2',
         testPath,
       })
@@ -197,13 +195,14 @@ describe('EventStoreAdminQuery — todoActivity roundtrip', () => {
     todoMd: new URL('../../../../docs/TODO.md', import.meta.url).pathname,
   }).pipe(Layer.provide(storeLayer), Layer.provide(contentLayer), Layer.provide(fsLayer))
 
-  // Merge so completeTodoItem / startTodoItem resolve EventStore from the same instance.
-  const fullLayer = Layer.mergeAll(storeLayer, contentLayer, fsLayer, adminQueryLayer)
+  const gatewayLayer = EventStoreWorkItemGateway.layer.pipe(Layer.provide(storeLayer), Layer.provide(contentLayer))
+  const fullLayer = Layer.mergeAll(storeLayer, contentLayer, fsLayer, adminQueryLayer, gatewayLayer)
 
   it.effect('todoActivity returns started and completed entries', () =>
     Effect.gen(function* () {
-      yield* startTodoItem({ phase: 'Phase 1', title: 'Test task', todoId: 'T1' })
-      yield* completeTodoItem({ commitRef: 'abc1234', phase: 'Phase 1', title: 'Test task', todoId: 'T1' })
+      const gateway = yield* WorkItemGateway
+      yield* gateway.startTodoItem({ phase: 'Phase 1', title: 'Test task', todoId: 'T1' })
+      yield* gateway.completeTodoItem({ commitRef: 'abc1234', phase: 'Phase 1', title: 'Test task', todoId: 'T1' })
 
       const adminQuery = yield* AdminQuery
       const all = yield* adminQuery.todoActivity()
