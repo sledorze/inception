@@ -5,18 +5,17 @@
  * typed AUTO / HYBRID / JUDGEMENT steps, closing the structural gaps identified
  * in docs/META-LOOPS-AUDIT.md Part 2:
  *
- *   C9 (AUTO)    — validate-archive-format: run check-pain-archive-format to
- *                  verify every PAIN closure cites a real test path.
  *   C1 (AUTO)    — count-open-pain: fail if open PAIN count > 4.
  *   C3/C4 (HYBRID) — surface-unclosed-items: expose age, count, violations for
  *                  a judge to triage (automation surfaces clues; judge interprets).
  *   C2/C8 (JUDGEMENT) — judge-archive-quality: named Claude actor reviews recent
  *                  closures for drift (stale paths, missing tests, wrong files).
  *
- * count-open-pain and validate-archive-format are parallel (no dependsOn between
- * them). surface-unclosed-items waits for both. judge-archive-quality waits last.
+ * surface-unclosed-items waits for count-open-pain. judge-archive-quality waits last.
  *
- * Loop-health.sh L1 block is kept as a peer check (docs/PAIN.md §P78 candidate fix).
+ * Archive-format validation (formerly C9 AUTO) was retired with S19: PAIN closures
+ * are now PainItemArchived events with typed payloads; testPath shape is checked
+ * at the gateway boundary rather than by parsing MD prose.
  */
 import type { Workflow } from './workflow.ts'
 
@@ -27,13 +26,6 @@ export const makeL1FrictionFixWorkflow = (): Workflow => ({
   name: 'L1 — Friction → Fix',
   steps: [
     {
-      command: 'pnpm run check-pain-archive-format',
-      dependsOn: [],
-      id: 'validate-archive-format',
-      name: 'Validate PAIN archive closure format (C9)',
-      type: 'AUTO',
-    },
-    {
       command: 'scripts/loop-health.sh --l1-open-count',
       dependsOn: [],
       id: 'count-open-pain',
@@ -42,7 +34,7 @@ export const makeL1FrictionFixWorkflow = (): Workflow => ({
     },
     {
       clues: ['pain:open-count', 'pain:archive-violations', 'pain:oldest-item-age', 'pain:items-without-test-citation'],
-      dependsOn: ['validate-archive-format', 'count-open-pain'],
+      dependsOn: ['count-open-pain'],
       id: 'surface-unclosed-items',
       name: 'Surface open PAIN items for triage (C3/C4 HYBRID)',
       type: 'HYBRID',

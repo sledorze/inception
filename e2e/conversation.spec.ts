@@ -52,7 +52,7 @@ test('conversation: reply is grounded — references handle columns', async ({ p
   // Skipped until a cassette is recorded after the P42 briefing fix.
   // GREEN cycle: record with LLM_MODE=record; reply must reference 'id' or 'value'
   // (handle column names injected via buildInitialMessages).
-  // Cite this file in docs/PAIN-archive.md when closing P42.
+  // Cite this file as `testPath` to MCP `close-pain-item` when closing P42.
   test.skip(LLM_MODE !== 'replay', 'Grounding check requires LLM_MODE=replay cassette recorded after P42 fix')
 
   await loginAsEnduser(page)

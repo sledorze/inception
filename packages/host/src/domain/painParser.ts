@@ -1,12 +1,11 @@
 import type { PainItem } from './loopHealth.ts'
 
-/** Count ## P<n> sections in PAIN-archive.md that contain a FIXED line. */
-export const parsePainArchiveMd = (md: string): number => {
-  const blocks = md.split(/^## /mu).slice(1)
-  return blocks.filter(block => /^P\d+/u.test(block) && /^FIXED\s/mu.test(block)).length
-}
-
-/** Minimal regex-based parser for PAIN.md open items (## P<n> — <title> blocks). */
+/**
+ * Parses the body text of a PainItemOpened event (the same prose authors write
+ * when calling MCP `open-pain-item`) — extracts severity, symptom, candidate-fix
+ * fields from "## P<n> — <title>" sections. Used by EventStoreAdminQuery.pain()
+ * to enrich the projection with fields that aren't on the event payload itself.
+ */
 export const parsePainMd = (md: string): readonly PainItem[] => {
   const items: PainItem[] = []
   const blocks = md.split(/^## /mu).slice(1)

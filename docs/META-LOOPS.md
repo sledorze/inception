@@ -27,10 +27,10 @@ produces the number; a human or constitutional actor decides what it means.
 
 ```
 Friction encountered
-  → docs/PAIN.md          log it (severity-tagged)
-  → .claude/patterns/     document it (so the next agent avoids re-derivation)
-  → lefthook / CC hook    mechanize it (so it fires automatically)
-  → docs/PAIN-archive.md  archive it (same commit as the fix)
+  → MCP open-pain-item   log it (severity-tagged)
+  → .claude/patterns/    document it (so the next agent avoids re-derivation)
+  → lefthook / CC hook   mechanize it (so it fires automatically)
+  → MCP close-pain-item  archive it (same commit as the fix)
 ```
 
 **Alfred's L1 workflow** (`domain/l1FrictionFixWorkflow.ts`) encodes this flow as a typed `Workflow` with `AUTO` (lint/typecheck/test gates), `HYBRID` (clue surfacing), and `JUDGEMENT` (synthesis) steps. The `WorkflowRunner` port (§13 "Workflow execution primitives") executes it durably; the `JUDGEMENT` step drives the living executive report in the back-office dashboard. Alfred triggers this workflow at his `POST /api/admin/idle` cycle boundary.
@@ -190,7 +190,7 @@ New multi-slice task arrives
   → spike unknowns (time-boxed, findings-only, no prod code)
   → map blast radius → strategic refactor if large, else in-slice
   → break down vertical slices (each secured by its spike)
-  → persist numbered breakdown to docs/TODO.md
+  → persist numbered breakdown via MCP open-todo-item
   → /goal autonomous loop picks lowest [todo] → self-refines to north star
   → method proves itself → capture to CLAUDE.md + .claude/patterns/ + META-LOOPS.md
 ```
@@ -202,12 +202,13 @@ yet — watch for the degradation signals below.
 
 - A slice was broken down before its securing spike produced findings.
 - A blast-radius analysis was skipped before a strategic refactor commit.
-- Work was executed but not persisted as a numbered `docs/TODO.md` item.
+- Work was executed but not persisted as a numbered TODO item via MCP `open-todo-item`.
 - A validated planning method was not captured into `CLAUDE.md` / `.claude/patterns/` within the same phase.
-- The `/goal` loop picks up work that has no corresponding `[todo]` entry.
+- The `/goal` loop picks up work that has no corresponding `todo` event.
 
-**Invariant.** Every multi-slice task has a numbered `docs/TODO.md` breakdown before any
-implementation begins. No slice is broken down beyond the first securing spike's findings.
+**Invariant.** Every multi-slice task has a numbered TODO-event breakdown (via MCP
+`open-todo-item`) before any implementation begins. No slice is broken down beyond the
+first securing spike's findings.
 
 ---
 

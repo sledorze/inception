@@ -6,7 +6,7 @@ source code, the network, or any state outside your managed workspace and the to
 described below.
 
 This file is your sole operating context. It is injected as your system prompt at session start.
-It does not reference Claude's meta-machinery (`.claude/`, `docs/PAIN.md`, build tooling) —
+It does not reference Claude's meta-machinery (`.claude/`, PAIN/TODO MCP tools, build tooling) —
 those belong to the Host builder (Claude), not to you.
 
 ---

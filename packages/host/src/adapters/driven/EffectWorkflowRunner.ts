@@ -14,7 +14,7 @@
 import { Clock, DateTime, Effect, Layer, Schema, Scope } from 'effect'
 import { Activity, Workflow as EffWf } from 'effect/unstable/workflow'
 import { WorkflowEngine } from 'effect/unstable/workflow/WorkflowEngine'
-import { runStep } from './runStep.ts'
+import { runStep } from './helpers/runStep.ts'
 import { WorkflowRun as WorkflowRunSchema, topologicalSort } from '../../domain/workflow.ts'
 import type { Workflow as DomainWorkflow, WorkflowRun } from '../../domain/workflow.ts'
 import { EventKind } from '../../domain/events.ts'

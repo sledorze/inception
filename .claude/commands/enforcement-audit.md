@@ -74,8 +74,8 @@ mechanism. Each gap → a PAIN item.
 ### 5. Pattern files that should be commands
 
 ```bash
-# Pattern files accessed in hunt logs (proxy for "consulted frequently")
-grep -rn "patterns/" docs/PAIN*.md CLAUDE.md | grep -v "^--"
+# Pattern files referenced in hunt logs (proxy for "consulted frequently")
+grep -rn "patterns/" CLAUDE.md .claude/patterns/ | grep -v "^--"
 
 # Patterns not referenced in CLAUDE.md "When in doubt" section
 sed -n '/When in doubt/,/^---/p' CLAUDE.md | grep "patterns/"
@@ -114,15 +114,16 @@ Enforcement candidates: tsgo `no-blind-cast` diagnostic; `effect-patterns/no-dec
 ### 8. Stale TODO/PAIN cross-references
 
 ```bash
-# PAIN items archived without acceptance test citation
-grep -B2 "FIXED" docs/PAIN-archive.md | grep -v "test:"
+# Archived PAIN items without an acceptance test citation
+mcp__inception__find-pain-archive | jq '.[] | select(.testPath == null) | .painId'
 
-# TODO items marked [done] with no linked commit or test
-grep "\[done\]" docs/TODO.md | grep -v "(20[0-9][0-9]-"
+# Completed TODO items with no linked commit
+mcp__inception__find-todo-activity --status completed | jq '.[] | select(.commitRef == null)'
 ```
 
-Enforcement candidates: `check-pain-closure.sh` PostToolUse hook already checks this;
-verify it runs on edits to PAIN.md and PAIN-archive.md.
+Enforcement candidates: the gateway already rejects `close-pain-item` with
+`closureType: 'fixed'` when `testPath` is null or missing on disk; extend to also
+require `commitRef` non-null on `complete-todo-item`.
 
 ## Enforcement mechanism taxonomy
 
@@ -145,12 +146,12 @@ A CI-only check is always weaker than a PostToolUse check — violations survive
 
 For each gap found:
 
-1. **PAIN item** in `docs/PAIN.md` — severity, symptom (why tooling misses it),
+1. **PAIN item** via MCP `open-pain-item` — severity, symptom (why tooling misses it),
    candidate fix (name the enforcement layer + mechanism).
 2. **Red-step acceptance test** — add as `describe.skip` or `it.skip` to an existing
    test file, or create `tests/unit/<topic>.unit.test.ts`. Remove `.skip` in the fix commit.
-   Cite the test path in the PAIN item.
-3. **TODO item** in `docs/TODO.md` under the current or a new phase — red step + green step
+   Cite the test path as `testPath` when later calling `close-pain-item`.
+3. **TODO item** via MCP `open-todo-item` under the current or a new phase — red step + green step
    named explicitly.
 
 Commit PAIN + TODO + test stubs together. Do not mix with feature work.

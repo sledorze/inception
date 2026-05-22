@@ -7,7 +7,7 @@
  *
  * Uses captured-then-curated fixture files from tests/fixtures/lmstudio/ so
  * the test is deterministic and CI-runnable without a live LLM endpoint.
- * See docs/PAIN.md P7 for full background.
+ * See PAIN P7 (archived via MCP find-pain-archive) for full background.
  */
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'

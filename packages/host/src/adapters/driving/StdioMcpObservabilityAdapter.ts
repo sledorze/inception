@@ -92,8 +92,9 @@ const FindTodoActivityTool = Tool.make('find-todo-activity', {
 
 const OpenPainItemTool = Tool.make('open-pain-item', {
   description:
-    'Open a new PAIN item: emits PainItemOpened event to EventStore, stores body in ContentStore, ' +
-    'and appends the block to docs/PAIN.md. Idempotent (content-hash).',
+    'Open a new PAIN item: emits a PainItemOpened event to the EventStore and stores the body ' +
+    'in the ContentStore. EventStore is the source of truth. Note: not idempotent — each call ' +
+    'creates a new event (use list-pain-items to check if a painId is already open first).',
   failure: Schema.Struct({ message: Schema.String }),
   failureMode: 'return',
   parameters: Schema.Struct({
@@ -106,7 +107,9 @@ const OpenPainItemTool = Tool.make('open-pain-item', {
 })
 
 const ListPainItemsTool = Tool.make('list-pain-items', {
-  description: 'List currently open PAIN items from docs/PAIN.md. Supports limit/offset pagination and orderBy.',
+  description:
+    'List currently open PAIN items (projected from PainItemOpened/PainItemArchived events). ' +
+    'Supports limit/offset pagination and orderBy.',
   failure: Schema.Struct({ message: Schema.String }),
   failureMode: 'return',
   parameters: Schema.Struct({
@@ -122,9 +125,7 @@ const ListPainItemsTool = Tool.make('list-pain-items', {
 })
 
 const OpenTodoItemTool = Tool.make('open-todo-item', {
-  description:
-    'Open a new TODO item: emits TodoItemOpened event to EventStore and appends the item ' +
-    'to the appropriate phase section in docs/TODO.md.',
+  description: 'Open a new TODO item: emits TodoItemOpened event to EventStore. EventStore is the source of truth.',
   failure: Schema.Struct({ message: Schema.String }),
   failureMode: 'return',
   parameters: Schema.Struct({
@@ -139,7 +140,8 @@ const OpenTodoItemTool = Tool.make('open-todo-item', {
 
 const ListTodoItemsTool = Tool.make('list-todo-items', {
   description:
-    'List current TODO items from docs/TODO.md. Optionally filter by status. Supports limit/offset pagination and orderBy.',
+    'List current TODO items (projected from TodoItemOpened/Started/Completed events). ' +
+    'Optionally filter by status. Supports limit/offset pagination and orderBy.',
   failure: Schema.Struct({ message: Schema.String }),
   failureMode: 'return',
   parameters: Schema.Struct({
@@ -158,8 +160,9 @@ const ListTodoItemsTool = Tool.make('list-todo-items', {
 const ClosePainItemTool = Tool.make('close-pain-item', {
   description:
     'Archive a PAIN item as a typed PainItemArchived event. ' +
-    'Body is stored in ContentStore (CAS); the event is content-hash idempotent (safe to re-run). ' +
-    'For "fixed" closures, testPath must be a repo-relative path to the acceptance test and must exist on disk.',
+    'Body is stored in ContentStore (CAS). ' +
+    'For "fixed" closures, testPath must be a repo-relative path to the acceptance test and ' +
+    'must exist on disk (validated by the gateway; rejects the call otherwise).',
   failure: Schema.Struct({ message: Schema.String }),
   failureMode: 'return',
   parameters: Schema.Struct({

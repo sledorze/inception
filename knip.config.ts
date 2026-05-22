@@ -39,8 +39,10 @@ const config: KnipConfig = {
         'src/adapters/driven/OpenAiCompatLlmProvider.ts',
         // Tool definitions consumed by Toolkit.make in the same file
         'src/adapters/driving/GeorgesToolkit.ts',
+        // bin/ scripts are entry points (CLI tools + hook helpers).
+        'bin/*.{ts,mjs}',
       ],
-      project: ['src/**/*.ts'],
+      project: ['src/**/*.ts', 'bin/**/*.{ts,mjs}'],
     },
     'packages/monitor': {
       project: ['src/**/*.ts'],

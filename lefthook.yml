@@ -7,6 +7,24 @@
 pre-commit:
   parallel: true
   commands:
+    # Refuse to (re)create the retired PAIN/TODO MD files — EventStore is the source of
+    # truth since S19. Deletions are allowed (so the Phase E deletion commit itself passes);
+    # additions and modifications are not.
+    no-md-pain-todo:
+      run: |
+        revived=$(git diff --cached --name-only --diff-filter=AM -- docs/PAIN.md docs/TODO.md docs/PAIN-archive.md)
+        if [ -n "$revived" ]; then
+          echo "✗ S19: docs/PAIN.md / docs/TODO.md / docs/PAIN-archive.md are retired." >&2
+          echo "  Use MCP tools (open-pain-item, close-pain-item, open-todo-item, …) instead." >&2
+          echo "  Staged additions/modifications:" >&2
+          echo "$revived" | sed 's/^/    /' >&2
+          exit 1
+        fi
+      fail_text: |
+        The PAIN/TODO MD files were retired in S19; EventStore is the source of truth.
+        Use MCP tools (open-pain-item, close-pain-item, open-todo-item, start-todo-item,
+        complete-todo-item) to change PAIN/TODO state.
+
     # Prevent secrets from being committed
     gitleaks:
       glob: '*.{js,cjs,mjs,ts,jsx,tsx,py,json,yaml,yml,env,sh}'
@@ -34,7 +52,7 @@ pre-commit:
       glob: '**/package.json'
       run: pnpm syncpack:check
       fail_text: |
-        Recurring version drift? → docs/PAIN.md (P2 + candidate fix)
+        Recurring version drift? → MCP `open-pain-item` (P2 + candidate fix)
 
     # Repository layout drift guard — CLAUDE.md layout section must reference existing dirs (P29).
     check-layout:
@@ -49,7 +67,7 @@ pre-commit:
       fail_text: |
         Dep boundary violated (L2.14). Fix the import before committing.
         Pattern ref → .claude/patterns/dep-boundary.md
-        Recurring? → docs/PAIN.md (P1/P2 + candidate fix)
+        Recurring? → MCP `open-pain-item` (P1/P2 + candidate fix)
 
     # Fast regression guard — only runs tests related to staged host files (P8 fix).
     # Full suite stays at pre-push; this catches obvious breakage before context shifts.
@@ -118,19 +136,19 @@ pre-push:
       run: pnpm syncpack:check:ci
       fail_text: |
         Semver drift detected. Run `pnpm syncpack:fix` then re-commit package.json.
-        Recurring? → docs/PAIN.md (P2 + candidate fix)
+        Recurring? → MCP `open-pain-item` (P2 + candidate fix)
     knip:
       priority: 2
       run: pnpm knip:ci
       fail_text: |
         Unused files, exports, or dependencies detected. Run `pnpm knip` for details.
-        Recurring? → docs/PAIN.md (P2 + candidate fix)
+        Recurring? → MCP `open-pain-item` (P2 + candidate fix)
     checks:
       priority: 3
       run: pnpm turbo run deps:check typecheck test:coverage:ci --output-logs errors-only
       fail_text: |
         Build/test/typecheck failed. Check errors above.
-        Recurring pattern? → docs/PAIN.md (P1/P2 + candidate fix)
+        Recurring pattern? → MCP `open-pain-item` (P1/P2 + candidate fix)
         Pattern ref → .claude/patterns/
     # Test-naming convention check (0.4 s) — catches *.test.ts vs *.unit.test.ts
     # violations at push time rather than CI-only (detection-stage drift fix, hunt 2026-05-15).
@@ -157,15 +175,15 @@ pre-push:
         File-size threshold exceeded (P85). Split by concern or add a P84-referenced exemption.
         Pattern ref → .claude/patterns/breakdown-strategy.md
         node --import tsx packages/host/src/checks/check-file-size.ts
-    # PAIN-archive closure check (P79) — every FIXED block must cite a test path that exists.
-    pain-archive:
+    # Test-pyramid isolation (P86) — laws/protocol/integration/unit are mutually
+    # isolated; shared code lives in tests/helpers/ or tests/fixtures/.
+    test-pyramid:
       priority: 3
-      glob: 'docs/PAIN-archive.md'
-      run: node --import tsx packages/host/src/checks/check-pain-archive-format.ts docs/PAIN-archive.md
+      run: node --import tsx packages/host/src/checks/check-test-pyramid.ts
       fail_text: |
-        PAIN-archive closure violation: a FIXED block lacks a valid test citation.
-        Run locally for details:
-        node --import tsx packages/host/src/checks/check-pain-archive-format.ts docs/PAIN-archive.md
+        Test-pyramid violation (P86 fractal-hex). Cross-tier import detected.
+        Move shared code into tests/helpers/ or tests/fixtures/.
+        node --import tsx packages/host/src/checks/check-test-pyramid.ts
     e2e:
       priority: 4
       run: pnpm test:e2e

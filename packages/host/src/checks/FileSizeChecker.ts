@@ -2,7 +2,7 @@
  * Pure validator for source file line counts.
  *
  * Files exceeding `threshold` lines are flagged unless their path appears in
- * `exemptions` (legacy outliers tracked under docs/PAIN.md P84). The exemption
+ * `exemptions` (legacy outliers tracked under PAIN P84 via MCP find-pain-archive). The exemption
  * map carries a reason string so the violation message can guide remediation.
  *
  * Rationale: oversized files (a) tax AI agents that must read/search them, and

@@ -13,7 +13,7 @@ You are inside the Host (`packages/host/`). Per `docs/SPEC.md` §10.1 + L2.14:
 
 - **Georges' operating context** → `src/bootstrap/agent.md` (injected as system prompt; maintained separately from `.claude/`).
 - If you find yourself writing "Georges should…" anywhere under `.claude/`, stop — it belongs in `agent.md`.
-- The inverse holds: `agent.md` must never reference `.claude/` paths, `docs/PAIN.md`, or Claude's meta-machinery. They share nothing.
+- The inverse holds: `agent.md` must never reference `.claude/` paths, the PAIN/TODO MCP tools, or Claude's meta-machinery. They share nothing.
 
 ## Port & adapter layout
 
@@ -32,7 +32,7 @@ You are inside the Host (`packages/host/`). Per `docs/SPEC.md` §10.1 + L2.14:
 - Every adapter swap emits `AdapterBound` before the application uses the new binding (L2.14).
 - Every new `bin/<name>.ts` entry-point script → `tests/integration/<name>Bin.integration.test.ts` that exercises the observable behavior of the script's layer composition (spawn or in-process, whichever is practical).
 - Every change to `runtime/bind.ts` (composition root) → `tests/integration/bootstrap.integration.test.ts` must remain green; if the change adds or removes a service, update the test to cover the new surface.
-- Every PAIN item fix → an acceptance test (plain vitest or `@effect/vitest`) that **fails before the fix and passes after**. The test path is cited in the `PAIN-archive.md` closure line.
+- Every PAIN item fix → an acceptance test (plain vitest or `@effect/vitest`) that **fails before the fix and passes after**. The test path is passed as `testPath` to MCP `close-pain-item` (gateway rejects the call if the path doesn't exist on disk).
 
 ## Trust domain hygiene (L3.10)
 

@@ -3,7 +3,7 @@
 **Enforced by:** practitioner judgment — no automated gate; self-reinforcing via output channels  
 **Law:** §2.13 (Code economy) + L3.9 (Assessment frame) + §16 (Risk × ROI × Feedback-ability)
 
-This is the **proactive sibling of `docs/PAIN.md`**. PAIN.md captures friction _after_ it bites (reactive). A cycle-hunt deliberately scans for waste _before_ it compounds (proactive). The findings feed the same PAIN→pattern→hook pipeline.
+This is the **proactive sibling of the PAIN log** (MCP `list-pain-items`). The PAIN log captures friction _after_ it bites (reactive). A cycle-hunt deliberately scans for waste _before_ it compounds (proactive). The findings feed the same PAIN→pattern→hook pipeline.
 
 ---
 
@@ -12,7 +12,7 @@ This is the **proactive sibling of `docs/PAIN.md`**. PAIN.md captures friction _
 | Trigger                                     | Signal                                                 |
 | ------------------------------------------- | ------------------------------------------------------ |
 | End of a vertical slice or phase boundary   | Natural pause; context loaded but not mid-task         |
-| `docs/PAIN.md` has 3+ open items            | Backlog growing → a systematic pass beats ad-hoc fixes |
+| `list-pain-items` returns 3+ open items     | Backlog growing → a systematic pass beats ad-hoc fixes |
 | Same friction encountered 2× in one session | Repetition reveals a structural gap, not bad luck      |
 | Context window > 70% used                   | Token-economy signal — compression approaching         |
 | User or Claude invokes the hunt explicitly  | Explicit intent is sufficient; no other trigger needed |
@@ -101,11 +101,11 @@ Ask: if this happened again, would the next agent know what to do without re-der
 
 ### 6. Stale memory / doc
 
-Outdated frontmatter descriptions, broken path references, `FIXED` items lingering in `docs/PAIN.md` instead of `docs/PAIN-archive.md`, session hooks advertising solved problems.
+Outdated frontmatter descriptions, broken path references, fixed items that were never archived via MCP `close-pain-item`, session hooks advertising solved problems.
 
 ```
 ❌ session-context.sh shows "Top PAIN: P1 — Layer wiring fan-out" after the fan-out is fixed
-✅ Move the item to PAIN-archive.md; session hook now surfaces the real top open item
+✅ Call MCP `close-pain-item` for the stale item; session hook now surfaces the real top open item
 ```
 
 Ask: does any documentation describe a world that no longer exists?
@@ -142,14 +142,14 @@ Ask: which loop is showing a red signal right now? Is the signal a real problem 
 
 ## Output channels — where findings land
 
-| Finding type                                           | Output channel                                                         |
-| ------------------------------------------------------ | ---------------------------------------------------------------------- |
-| Friction with no fix yet, or fix > 30 min              | `docs/PAIN.md` (new item, severity-tagged)                             |
-| Problem solved this cycle → archive an open PAIN item  | `docs/PAIN-archive.md` (cut from PAIN.md, add `FIXED <date> in <sha>`) |
-| Recurring pattern that benefits from documentation     | `.claude/patterns/<name>.md` (new pattern file)                        |
-| Mechanizable check (detectable, fixable automatically) | `lefthook.yml` hook + `.claude/hooks/<name>.sh`                        |
-| Conceptual gap in agent instructions                   | `CLAUDE.md` edit (minimal — one line or one table row)                 |
-| User-specific working preference                       | auto-memory file                                                       |
+| Finding type                                           | Output channel                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------ |
+| Friction with no fix yet, or fix > 30 min              | MCP `open-pain-item` (new item, severity-tagged)             |
+| Problem solved this cycle → archive an open PAIN item  | MCP `close-pain-item` (closureType: 'fixed', testPath cited) |
+| Recurring pattern that benefits from documentation     | `.claude/patterns/<name>.md` (new pattern file)              |
+| Mechanizable check (detectable, fixable automatically) | `lefthook.yml` hook + `.claude/hooks/<name>.sh`              |
+| Conceptual gap in agent instructions                   | `CLAUDE.md` edit (minimal — one line or one table row)       |
+| User-specific working preference                       | auto-memory file                                             |
 
 If a finding fits two channels, pick the one that **closes the loop the fastest** (hook > pattern > PAIN item).
 
@@ -176,12 +176,7 @@ Run through all eight heuristics. Surface and land 2–3 candidates before stopp
 
 This wires `/hunt` as an invocable skill the user (or a hook) can trigger.
 
-**Via `session-context.sh`** — the hook already reads PAIN.md for the top item. Extend it to auto-hint when 3+ items are open:
-
-```bash
-PAIN_COUNT=$(grep -c "^## P[0-9]" docs/PAIN.md 2>/dev/null || echo 0)
-[ "$PAIN_COUNT" -ge 3 ] && CONTEXT="$CONTEXT | 3+ PAIN items open — consider /hunt"
-```
+**Via `session-context.sh`** — the hook already queries `bin/session-summary.ts` for the top item. The hint when 3+ items are open is already wired into the script.
 
 Pattern files are referenceable from any hook, command, or skill by their stable path (`.claude/patterns/cycle-hunt.md`).
 

@@ -2,7 +2,7 @@ import { DateTime, Effect, FileSystem, Layer } from 'effect'
 import { EventKind } from '../../domain/events.ts'
 import { bootstrapSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
-import { removePainBlock, toEventSeverity, updateTodoStatus } from '../../domain/workItemHelpers.ts'
+import { toEventSeverity } from '../../domain/workItemHelpers.ts'
 import { ContentStore } from '../../ports/driven/ContentStore.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import {
@@ -16,6 +16,8 @@ import {
 } from '../../ports/driving/WorkItemGateway.ts'
 
 export const EventStoreWorkItemGateway = {
+  // `repoRoot` is needed only for the testPath-exists guard on closePainItem(fixed).
+  // The gateway still emits events as its sole side-effect — no MD files are written.
   layer: (repoRoot: string) =>
     Layer.effect(
       WorkItemGateway,
@@ -26,6 +28,8 @@ export const EventStoreWorkItemGateway = {
 
         return WorkItemGateway.of({
           closePainItem: Effect.fn('EventStoreWorkItemGateway.closePainItem')(function* (input: ClosePainItemInput) {
+            // L2.14 policy: closureType 'fixed' MUST cite an acceptance test that exists
+            // on disk. Validated at the gateway boundary so MCP callers fail fast.
             if (input.closureType === 'fixed') {
               if (input.testPath === null) {
                 return yield* new WorkItemGatewayError({ reason: "closureType 'fixed' requires a non-null testPath" })
@@ -61,12 +65,6 @@ export const EventStoreWorkItemGateway = {
                 tenantId,
               })
               .pipe(Effect.orDie)
-            const painMdPath = `${repoRoot}/docs/PAIN.md`
-            const content = yield* fs.readFileString(painMdPath).pipe(Effect.orDie)
-            const updated = removePainBlock(content, input.painId)
-            if (updated !== content) {
-              yield* fs.writeFileString(painMdPath, updated).pipe(Effect.orDie)
-            }
           }),
 
           completeTodoItem: Effect.fn('EventStoreWorkItemGateway.completeTodoItem')(function* (
@@ -92,12 +90,6 @@ export const EventStoreWorkItemGateway = {
                 tenantId,
               })
               .pipe(Effect.orDie)
-            const todoMdPath = `${repoRoot}/docs/TODO.md`
-            const content = yield* fs.readFileString(todoMdPath).pipe(Effect.orDie)
-            const updated = updateTodoStatus(content, input.todoId, 'done')
-            if (updated !== content) {
-              yield* fs.writeFileString(todoMdPath, updated).pipe(Effect.orDie)
-            }
           }),
 
           openPainItem: Effect.fn('EventStoreWorkItemGateway.openPainItem')(function* (input: OpenPainItemInput) {
@@ -121,14 +113,6 @@ export const EventStoreWorkItemGateway = {
                 storyRef: 'PAIN',
                 tenantId,
               })
-              .pipe(Effect.orDie)
-            const painMdPath = `${repoRoot}/docs/PAIN.md`
-            const current = yield* fs.readFileString(painMdPath).pipe(Effect.orDie)
-            const block =
-              input.body.startsWith('## ') ? input.body : `## ${input.painId} — ${input.title}\n\n${input.body}`
-            const separator = current.trimEnd().endsWith('---') ? '\n\n' : '\n\n---\n\n'
-            yield* fs
-              .writeFileString(painMdPath, `${current.trimEnd()}${separator}${block.trimEnd()}\n`)
               .pipe(Effect.orDie)
             return { bodyRef, painId: input.painId }
           }),
@@ -159,20 +143,6 @@ export const EventStoreWorkItemGateway = {
                 tenantId,
               })
               .pipe(Effect.orDie)
-            const todoMdPath = `${repoRoot}/docs/TODO.md`
-            const content = yield* fs.readFileString(todoMdPath).pipe(Effect.orDie)
-            const newLine = `- [${input.status}] **${input.todoId}** ${input.title}`
-            const phaseHeader = `## Phase ${input.phase}`
-            let updated: string
-            const phaseIdx = content.indexOf(phaseHeader)
-            if (phaseIdx !== -1) {
-              const afterPhase = content.indexOf('\n## ', phaseIdx + 1)
-              const insertAt = afterPhase === -1 ? content.length : afterPhase
-              updated = `${content.slice(0, insertAt).trimEnd()}\n${newLine}\n${content.slice(insertAt)}`
-            } else {
-              updated = `${content.trimEnd()}\n\n${phaseHeader}\n\n${newLine}\n`
-            }
-            yield* fs.writeFileString(todoMdPath, updated).pipe(Effect.orDie)
             return { todoId: input.todoId }
           }),
 
@@ -196,12 +166,6 @@ export const EventStoreWorkItemGateway = {
                 tenantId,
               })
               .pipe(Effect.orDie)
-            const todoMdPath = `${repoRoot}/docs/TODO.md`
-            const content = yield* fs.readFileString(todoMdPath).pipe(Effect.orDie)
-            const updated = updateTodoStatus(content, input.todoId, 'in-progress')
-            if (updated !== content) {
-              yield* fs.writeFileString(todoMdPath, updated).pipe(Effect.orDie)
-            }
           }),
         })
       }),

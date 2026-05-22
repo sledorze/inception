@@ -209,16 +209,29 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
           )
         }
 
-        // siblingsIsolated → cross-sibling rule ($1 backref); parent is the sub-layer dir
+        // siblingsIsolated → cross-sibling rule ($1 backref); parent is the sub-layer dir.
+        // Emits two variants — directory siblings and flat .ts file siblings — so the rule
+        // fires regardless of whether the layer is organised as folders or flat files.
+        // Files in a sub-directory of the layer (e.g. `helpers/`) are not "siblings" and
+        // are not caught by either variant. (P86 fractal-hex, driven-adapter mini-hex.)
         if (subRole._siblingsIsolated) {
           const parentPath = paths[`${layerName}.${subName}`] as string
-          forbidden.push({
-            comment: `${layerName}.${subName} siblings must not import each other — compose through the composition root.`,
-            from: { path: `${parentPath}([^/]+)/` },
-            name: `${hexName}-no-cross-${subName}-adapter`,
-            severity: 'error',
-            to: { path: `${parentPath}[^/]+/`, pathNot: [`${parentPath}$1/`] },
-          })
+          forbidden.push(
+            {
+              comment: `${layerName}.${subName} siblings must not import each other — compose through the composition root.`,
+              from: { path: `${parentPath}([^/]+)/` },
+              name: `${hexName}-no-cross-${subName}-adapter`,
+              severity: 'error',
+              to: { path: `${parentPath}[^/]+/`, pathNot: [`${parentPath}$1/`] },
+            },
+            {
+              comment: `${layerName}.${subName} flat-file siblings must not import each other — extract shared code to a sub-directory (e.g. helpers/).`,
+              from: { path: `${parentPath}([^/]+)\\.ts$` },
+              name: `${hexName}-no-cross-${subName}-adapter-files`,
+              severity: 'error',
+              to: { path: `${parentPath}[^/]+\\.ts$`, pathNot: [`${parentPath}$1\\.ts$`] },
+            },
+          )
         }
       }
 
@@ -256,6 +269,20 @@ const compileHexagon = (hexName: string, hex: HexDef): Forbidden[] => {
       severity: 'error',
       to: { path: paths['adapters'] as string, pathNot: [`^${root}/${only}/`] },
     })
+
+    // Sibling-isolation for flat route files: routes/X.ts may not import routes/Y.ts.
+    // Cross-route composition belongs in main.ts (the entrypoint), not in a peer route.
+    // P86 fractal-hex enforcement, sub-case (a) — routes mini-hex.
+    if (routes !== undefined) {
+      const routePrefix = `^${root}/${routes}/`
+      forbidden.push({
+        comment: `${routes}/ siblings must not import each other — compose through main.ts (P86 fractal-hex, routes mini-hex).`,
+        from: { path: `${routePrefix}([^/]+)\\.ts$` },
+        name: `${hexName}-no-cross-${routes}`,
+        severity: 'error',
+        to: { path: `${routePrefix}[^/]+\\.ts$`, pathNot: [`${routePrefix}$1\\.ts$`] },
+      })
+    }
   }
 
   // Unit-test isolation

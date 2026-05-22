@@ -29,10 +29,7 @@ mkdirSync(dirname(DB_PATH), { recursive: true })
 
 const eventStoreLayer = SqliteEventStore.layer(DB_PATH)
 const observabilityGatewayLayer = EventStoreObservabilityGateway.layer
-const adminQueryLayer = EventStoreAdminQuery.layer({
-  painMd: join(REPO_ROOT, 'docs', 'PAIN.md'),
-  todoMd: join(REPO_ROOT, 'docs', 'TODO.md'),
-})
+const adminQueryLayer = EventStoreAdminQuery.layer
 const contentStoreLayer = GitContentStore.layer(REPO_ROOT)
 const fsLayer = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)
 
