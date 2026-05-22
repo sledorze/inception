@@ -25,7 +25,7 @@ export interface TestPyramidViolation {
   readonly toTier: TestTier
 }
 
-export type TestTier = 'integration' | 'laws' | 'protocol' | 'unit'
+type TestTier = 'integration' | 'laws' | 'protocol' | 'unit'
 
 const TIERS: readonly TestTier[] = ['laws', 'protocol', 'integration', 'unit']
 
