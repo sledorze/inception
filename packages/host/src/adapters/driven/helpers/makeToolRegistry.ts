@@ -8,10 +8,10 @@ import { Effect } from 'effect'
 import { ToolNotFound, ToolRegistry, type ToolDescriptor } from '../../../ports/driven/ToolRegistry.ts'
 import type { ToolEntry } from '../../../domain/toolEntry.ts'
 
-export const visibleToRole = (entry: ToolEntry, role: string): boolean =>
+const visibleToRole = (entry: ToolEntry, role: string): boolean =>
   entry.roles.length === 0 || entry.roles.includes(role)
 
-export const toDescriptor = (entry: ToolEntry): ToolDescriptor => ({
+const toDescriptor = (entry: ToolEntry): ToolDescriptor => ({
   description: entry.description,
   inputSchema: entry.inputSchema,
   name: entry.name,
