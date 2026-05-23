@@ -1,24 +1,22 @@
 /**
- * RED acceptance test for PAIN `dep-cruiser-allow-by-default-slippage`.
+ * Acceptance test for PAIN `dep-cruiser-allow-by-default-slippage`.
  *
  * Asserts the architecture model is deny-by-default: the compiled
  * `allowed[]` list must contain no catch-all permit that turns the
  * config into allow-by-default-with-opt-out.
  *
- * Today this test fails because `internal/defaultAllowed.ts` ships
+ * History: on `main` pre-`d17299d9` (the closing commit) this test
+ * failed because `internal/defaultAllowed.ts` shipped
  *   { from: { path: '^packages/' }, to: { path: '^packages/' } }
- * — a blanket permit that lets every cross-package import through.
- * Forbidden rules then carve out denials, which is the slippage the
- * PAIN captures.
+ * — a blanket permit that let every cross-package import through.
+ * Forbidden rules then carved out denials. After the refactor:
+ *   - The catch-all is gone.
+ *   - Specific cross-package edges must be declared via
+ *     `crossPackagePermit('source', […])` in the DSL.
+ *   - Per-package intra permits are emitted by `defineWorkspace` from
+ *     the known package list.
  *
- * GREEN target: the only entries in `allowed[]` are
- *   - npm/Node built-ins
- *   - intra-package relative imports
- *   - explicit cross-package permits declared via the DSL (none today;
- *     `layeredPackages` / `hexagon.layers` express what IS allowed).
- *
- * Close-PAIN proof: this file is the cited `testPath` — must fail before
- * the refactor and pass after.
+ * Cited as `testPath` in the close-pain-item call — must keep passing.
  */
 import { describe, expect, it } from 'vitest'
 import { architecture } from '../src/model.ts'
@@ -94,7 +92,7 @@ describe('arch-DSL deny-by-default discipline', () => {
     for (const entry of crossPackagePermits) {
       const from = entry.from as { path?: string }
       expect(from.path, `cross-package permit must narrow its source: ${JSON.stringify(entry)}`).toMatch(
-        /^\^packages\/[A-Za-z@-]/u,
+        /^\^packages\/[-A-Za-z@]/u,
       )
     }
   })

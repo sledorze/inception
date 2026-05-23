@@ -50,3 +50,5 @@ export const computeCapabilityLifecycle = (events: readonly EventLike[], nowMs: 
   }
   return { oldestUnresolvedAgeDays: ageDaysSince(oldestUnresolvedMs, nowMs), promoted, proposed, rejected }
 }
+
+// SYNTHETIC VIOLATION: concern → concern cross-import.

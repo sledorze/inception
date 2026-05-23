@@ -32,7 +32,7 @@ export const compileSubDomain = (sd: SubDomain): Forbidden[] => {
     comment:
       `Outside callers may only import \`${sd.path}/index.ts\`; ${sd.name} ` +
       `internals (${sd.internals.join(', ')}) are private (Parnas information-hiding).`,
-    from: { path: `${String.raw`^(?!` + sd.path}/).+` },
+    from: { path: `^(?!${sd.path}/).+` },
     name: `${sd.name}-internals-private`,
     severity: 'error',
     to: { path: `${pathPrefix}(?:${escapeAlternation(sd.internals)})$` },
