@@ -144,7 +144,7 @@ export const architecture = defineWorkspace({
     }),
   ],
 
-  packages: ['app', 'backoffice', 'design-system'],
+  packages: ['app', 'backoffice', 'design-system', 'shared-api'],
 
   // Sub-domain information-hiding boundaries (PAIN
   // `dep-cruiser-allow-by-default-slippage`): captures the Parnas pattern

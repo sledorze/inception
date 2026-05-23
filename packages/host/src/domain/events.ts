@@ -390,3 +390,5 @@ export {
   ToolRegisteredPayload,
   ToolSnapshotPublishedPayload,
 } from './eventToolBindingPayloads.ts'
+
+// SYNTHETIC VIOLATION: host → design-system has no permit.

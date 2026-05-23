@@ -119,7 +119,14 @@ export const subDomain = (def: Omit<SubDomain, '_wsKind'>): SubDomain => ({ _wsK
 // ── Entry point ──────────────────────────────────────────────────────────────
 
 export const defineWorkspace = (def: WorkspaceDef) => {
-  const allPackages = [...Object.keys(def.hexagons), ...(def.packages ?? [])]
+  // Every workspace package surface dep-cruiser scans — hexagons,
+  // standalone packages, and trust-domain entries. Used for per-package
+  // intra-permits (allowed[]) and workspace-rule emission.
+  const allPackages = [
+    ...Object.keys(def.hexagons),
+    ...(def.packages ?? []),
+    ...(def.trustDomains ?? []).map(t => t.name),
+  ]
 
   const forbidden: Forbidden[] = []
 
@@ -160,6 +167,18 @@ export const defineWorkspace = (def: WorkspaceDef) => {
     forbidden.push(...compileSubDomain(sd))
   }
 
+  // Intra-package permits — one per known package. Replaces the broad
+  // `dependencyTypes: ['local']` permit that re-opened the deny-by-default
+  // hole once tsconfig path resolution was wired (workspace aliases also
+  // count as `local` dependencies). Per-package permits use path-based
+  // discrimination so cross-package edges must still go through
+  // `crossPackagePermits`.
+  const intraPermits = allPackages.map(pkg => ({
+    comment: `Intra-package imports within @app/${pkg}.`,
+    from: { path: `^packages/${pkg}/` },
+    to: { path: `^packages/${pkg}/` },
+  }))
+
   // Cross-package permits — positive `allowed[]` entries on top of the
   // narrow defaults from `defaultAllowed()`.
   const crossPermits = (def.crossPackagePermits ?? []).map(p => ({
@@ -169,13 +188,18 @@ export const defineWorkspace = (def: WorkspaceDef) => {
   }))
 
   return {
-    allowed: [...defaultAllowed(), ...crossPermits],
+    allowed: [...defaultAllowed(), ...intraPermits, ...crossPermits],
     allowedSeverity: 'error',
     forbidden,
     options: {
       doNotFollow: { path: 'node_modules' },
       moduleSystems: ['es6', 'cjs'],
       reporterOptions: { text: { highlightFocused: true } },
+      // PAIN `dep-cruiser-workspace-alias-resolution-gap`: dep-cruiser
+      // can't resolve `@app/*` workspace aliases without a paths hint.
+      // The root `tsconfig.deps-cruiser.json` exists only for this — it
+      // lets cross-package rules actually fire on aliased imports.
+      tsConfig: { fileName: 'tsconfig.deps-cruiser.json' },
       tsPreCompilationDeps: true,
     },
   }
