@@ -81,9 +81,16 @@ export const computePromotionMetrics = (events: readonly EventLike[], nowMs: num
     georges: { active: 0, approved24h: 0, proposed24h: 0 },
   }
 
-  // Working-method-edit resolution tracking (per-actor: a WMEProposed is "active"
-  // until the same actor lands an AgentMdAmended or a WorkingMethodEditRejected
-  // referencing it). For the L5 snapshot we only need the active count per actor.
+  // Working-method-edit resolution tracking. Crucially: in production, both
+  // `AgentMdAmended` and `WorkingMethodEditRejected` are emitted with
+  // `actor: 'claude'` (the reviewer) — see `application/reviewDocumentEdits.ts`.
+  // The original proposer is recoverable only via the chain
+  //   <ResolutionEvent>.payload.proposalId → WorkingMethodEditProposed.contentHash
+  //   → WorkingMethodEditProposed.actor
+  // (same pattern as CapabilityProposed ↔ Promoted/Rejected). Crediting `e.actor`
+  // on the resolution event would silently keep the proposer's count perpetually
+  // open. Track the WMEProposed by contentHash and join on resolution.
+  const wmeProposerByContentHash = new Map<string, PromotionActor>()
   const wmeOpenByActor: Record<PromotionActor, number> = { alfred: 0, claude: 0, georges: 0 }
   const wmeResolvedByActor: Record<PromotionActor, number> = { alfred: 0, claude: 0, georges: 0 }
 
@@ -114,30 +121,40 @@ export const computePromotionMetrics = (events: readonly EventLike[], nowMs: num
       case 'WorkingMethodEditProposed':
         if (isPromotionActor(e.actor)) {
           wmeOpenByActor[e.actor] += 1
+          if (typeof e.contentHash === 'string') {
+            wmeProposerByContentHash.set(e.contentHash, e.actor)
+          }
           if (parseTime(e.occurredAt) >= nowMs - TWENTY_FOUR_HOURS_MS) {
             perActor[e.actor].proposed24h += 1
           }
         }
         break
-      case 'WorkingMethodEditRejected':
-        if (isPromotionActor(e.actor)) {
-          wmeResolvedByActor[e.actor] += 1
+      case 'WorkingMethodEditRejected': {
+        const pid = extractProposalId(e.payload)
+        const proposer = pid !== undefined ? wmeProposerByContentHash.get(pid) : undefined
+        if (proposer !== undefined) {
+          wmeResolvedByActor[proposer] += 1
         }
         break
-      case 'AgentMdAmended':
-        if (isPromotionActor(e.actor)) {
-          wmeResolvedByActor[e.actor] += 1
+      }
+      case 'AgentMdAmended': {
+        const pid = extractProposalId(e.payload)
+        const proposer = pid !== undefined ? wmeProposerByContentHash.get(pid) : undefined
+        if (proposer !== undefined) {
+          wmeResolvedByActor[proposer] += 1
           if (parseTime(e.occurredAt) >= nowMs - TWENTY_FOUR_HOURS_MS) {
-            perActor[e.actor].approved24h += 1
+            perActor[proposer].approved24h += 1
           }
         }
         break
+      }
       default:
         break
     }
   }
 
-  // Active = proposed - resolved (clamped to ≥0; mismatches reflect malformed traces).
+  // Active = proposed - resolved (clamped to ≥0; mismatches reflect orphaned
+  // resolution events without a preceding WMEProposed in the queried window).
   for (const actor of PER_ACTOR_KEYS) {
     perActor[actor].active = Math.max(0, wmeOpenByActor[actor] - wmeResolvedByActor[actor])
   }

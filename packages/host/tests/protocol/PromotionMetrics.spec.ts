@@ -38,7 +38,10 @@ const sampleSnapshot: PromotionMetricsSnapshot = {
   rejected: 1,
 }
 
-const seedEvents = Effect.gen(function* () {
+const STALE_TS = '2026-03-01T12:00:00.000Z' // ~80 days before NOW_MS
+const RECENT_TS = '2026-05-22T12:00:00.000Z' // 1 day before NOW_MS
+
+const seedCountsOnly = Effect.gen(function* () {
   const store = yield* EventStore
   const correlationId = makeCorrelationId('p-test')
   const sessionId = makeSessionId('p-test-session')
@@ -77,10 +80,56 @@ const seedEvents = Effect.gen(function* () {
   })
 })
 
+/**
+ * Seed two CapabilityProposed events: one with a matching Promoted (resolved),
+ * one without (orphan). The orphan's age becomes `oldestUnresolvedAgeDays`.
+ * Uses the real adapter's returned `contentHash` for the join — exercises the
+ * chain-correlation end-to-end through `EventStorePromotionMetrics`.
+ */
+const seedChainCorrelation = Effect.gen(function* () {
+  const store = yield* EventStore
+  const correlationId = makeCorrelationId('p-chain')
+  const sessionId = makeSessionId('p-chain-session')
+  const stale = yield* store.append({
+    actor: 'georges',
+    correlationId,
+    kind: EventKind.CapabilityProposed,
+    occurredAt: STALE_TS,
+    payload: { code: '', description: '', name: 'stale-tool', scope: [], tests: '' },
+    schemaV: 1,
+    sessionId,
+    storyRef: 'S2',
+    tenantId: 'default',
+  })
+  const fresh = yield* store.append({
+    actor: 'georges',
+    correlationId,
+    kind: EventKind.CapabilityProposed,
+    occurredAt: RECENT_TS,
+    payload: { code: '', description: '', name: 'fresh-tool', scope: [], tests: '' },
+    schemaV: 1,
+    sessionId,
+    storyRef: 'S2',
+    tenantId: 'default',
+  })
+  yield* store.append({
+    actor: 'claude',
+    correlationId,
+    kind: EventKind.Promoted,
+    occurredAt: RECENT_TS,
+    payload: { proposalId: fresh.contentHash },
+    schemaV: 1,
+    sessionId,
+    storyRef: 'S2',
+    tenantId: 'default',
+  })
+  return { freshContentHash: fresh.contentHash, staleContentHash: stale.contentHash }
+})
+
 const eventStoreLayer = Layer.unwrap(
   Effect.gen(function* () {
     yield* TestClock.setTime(NOW_MS)
-    yield* seedEvents
+    yield* seedCountsOnly
     return Layer.empty
   }),
 ).pipe(Layer.provideMerge(InMemoryEventStore.layer))
@@ -88,6 +137,14 @@ const eventStoreLayer = Layer.unwrap(
 const eventStoreBackedLayer: Layer.Layer<PromotionMetrics> = EventStorePromotionMetrics.layer.pipe(
   Layer.provide(eventStoreLayer),
 )
+
+const chainCorrelationLayer: Layer.Layer<PromotionMetrics> = Layer.unwrap(
+  Effect.gen(function* () {
+    yield* TestClock.setTime(NOW_MS)
+    yield* seedChainCorrelation
+    return EventStorePromotionMetrics.layer
+  }),
+).pipe(Layer.provide(InMemoryEventStore.layer))
 
 describe('PromotionMetrics protocol contract', () => {
   describe('InMemoryPromotionMetrics', () => {
@@ -129,6 +186,23 @@ describe('PromotionMetrics protocol contract', () => {
         const b = yield* port.read()
         expect(a).toEqual(b)
       }).pipe(Effect.provide(eventStoreBackedLayer)),
+    )
+
+    // End-to-end chain correlation: an orphan CapabilityProposed (no matching
+    // Promoted/CapabilityRejected with the same contentHash) drives
+    // `oldestUnresolvedAgeDays`. Without this scenario the value-add over the
+    // count-based shell script is unit-tested but never exercised through the
+    // real adapter pipeline.
+    it.effect('read() surfaces oldest unresolved CapabilityProposed via real contentHash join', () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS)
+        const port = yield* PromotionMetrics
+        const r = yield* port.read()
+        expect(r.proposed).toBe(2)
+        expect(r.promoted).toBe(1)
+        // STALE_TS is ~83 days before NOW_MS — well over STALE_REVIEW_DAYS=30.
+        expect(r.oldestUnresolvedAgeDays).toBeGreaterThanOrEqual(80)
+      }).pipe(Effect.provide(chainCorrelationLayer)),
     )
   })
 })

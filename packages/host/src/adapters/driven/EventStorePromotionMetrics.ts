@@ -11,6 +11,14 @@
  * Failure mode: any `EventStoreError` is lifted to
  * `PromotionMetricsError` so the L5 AUTO step surfaces a precise reason
  * rather than dying as a Defect.
+ *
+ * Deferred (performance): the query has no `limit` and no projection;
+ * `CapabilityProposed.payload` holds the proposed code + tests, which
+ * materialise into memory even though the helper only uses `kind`,
+ * `actor`, `occurredAt`, `contentHash`, and `payload.proposalId`. Fine
+ * for Phase-4 traffic; revisit if the event store grows beyond ~10 k
+ * proposal-related events. Would warrant a projection arg on
+ * `EventStore.query()`.
  */
 import { Clock, Effect, Layer } from 'effect'
 import { computePromotionMetrics } from '../../domain/promotionMetrics.ts'

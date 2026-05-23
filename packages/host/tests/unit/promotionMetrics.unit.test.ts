@@ -49,45 +49,65 @@ describe('computePromotionMetrics', () => {
     expect(r.oldestUnresolvedAgeDays).toBe(45)
   })
 
-  it('per-actor 24 h counts only events younger than 24 h', () => {
+  it('per-actor 24 h counts join AgentMdAmended back to the proposer via payload.proposalId', () => {
+    // Production-faithful fixture: AgentMdAmended actor is always 'claude'
+    // (the reviewer); the proposer is recovered via the contentHash chain.
     const events: EventLike[] = [
-      { actor: 'georges', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(1) },
-      { actor: 'georges', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(48) },
-      { actor: 'alfred', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(2) },
-      { actor: 'alfred', kind: 'AgentMdAmended', occurredAt: HOURS_AGO(1) },
-      { actor: 'claude', kind: 'AgentMdAmended', occurredAt: HOURS_AGO(36) },
+      { actor: 'georges', contentHash: 'g-recent', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(1) },
+      { actor: 'georges', contentHash: 'g-old', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(48) },
+      { actor: 'alfred', contentHash: 'a-prop', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(2) },
+      { actor: 'claude', kind: 'AgentMdAmended', occurredAt: HOURS_AGO(1), payload: { proposalId: 'a-prop' } },
+      { actor: 'claude', kind: 'AgentMdAmended', occurredAt: HOURS_AGO(36), payload: { proposalId: 'g-old' } },
     ]
     const r = computePromotionMetrics(events, NOW)
     const georges = r.perActor.find(p => p.actor === 'georges')
     const alfred = r.perActor.find(p => p.actor === 'alfred')
-    const claude = r.perActor.find(p => p.actor === 'claude')
     expect(georges?.proposed24h).toBe(1) // 1 in-window, 1 out
     expect(alfred?.proposed24h).toBe(1)
+    // alfred's WME (a-prop) was approved within 24h → alfred.approved24h = 1
     expect(alfred?.approved24h).toBe(1)
-    expect(claude?.approved24h).toBe(0) // 36h ago is out of window
+    // georges's old WME (g-old) was approved 36h ago — out of window
+    expect(georges?.approved24h).toBe(0)
   })
 
-  it('active count = proposed - (approved | rejected) per actor, clamped ≥0', () => {
+  it('active count credits the proposer (not the reviewer) via payload.proposalId join', () => {
+    // Production-faithful: reviewers are 'claude'; proposers are georges / alfred.
     const events: EventLike[] = [
-      { actor: 'georges', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(72) },
-      { actor: 'georges', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(48) },
-      { actor: 'georges', kind: 'AgentMdAmended', occurredAt: HOURS_AGO(24) },
-      { actor: 'alfred', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(10) },
-      { actor: 'alfred', kind: 'WorkingMethodEditRejected', occurredAt: HOURS_AGO(5) },
+      { actor: 'georges', contentHash: 'g1', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(72) },
+      { actor: 'georges', contentHash: 'g2', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(48) },
+      { actor: 'claude', kind: 'AgentMdAmended', occurredAt: HOURS_AGO(24), payload: { proposalId: 'g1' } },
+      { actor: 'alfred', contentHash: 'a1', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(10) },
+      { actor: 'claude', kind: 'WorkingMethodEditRejected', occurredAt: HOURS_AGO(5), payload: { proposalId: 'a1' } },
     ]
     const r = computePromotionMetrics(events, NOW)
-    expect(r.perActor.find(p => p.actor === 'georges')?.activeWorkingMethodEdits).toBe(1) // 2-1=1
-    expect(r.perActor.find(p => p.actor === 'alfred')?.activeWorkingMethodEdits).toBe(0) // 1-1=0
+    // georges proposed 2 (g1, g2), claude approved g1 → georges.active = 1
+    expect(r.perActor.find(p => p.actor === 'georges')?.activeWorkingMethodEdits).toBe(1)
+    // alfred proposed 1 (a1), claude rejected a1 → alfred.active = 0
+    expect(r.perActor.find(p => p.actor === 'alfred')?.activeWorkingMethodEdits).toBe(0)
+    // claude is a reviewer here, not a proposer → claude.active = 0
     expect(r.perActor.find(p => p.actor === 'claude')?.activeWorkingMethodEdits).toBe(0)
   })
 
-  it('ignores non-promotion actors for per-actor counts', () => {
+  it('resolution events with unknown proposalId leave open counts unchanged', () => {
+    // Orphan resolution (resolution event references a WMEProposed not in the
+    // queried window) — must not corrupt active counts by going negative.
     const events: EventLike[] = [
-      { actor: 'host', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(1) },
-      { actor: 'user', kind: 'AgentMdAmended', occurredAt: HOURS_AGO(1) },
+      { actor: 'georges', contentHash: 'g1', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(1) },
+      { actor: 'claude', kind: 'AgentMdAmended', occurredAt: HOURS_AGO(1), payload: { proposalId: 'unknown' } },
     ]
     const r = computePromotionMetrics(events, NOW)
+    expect(r.perActor.find(p => p.actor === 'georges')?.activeWorkingMethodEdits).toBe(1)
+  })
+
+  it('ignores non-promotion actors as proposers', () => {
+    const events: EventLike[] = [
+      { actor: 'host', contentHash: 'h1', kind: 'WorkingMethodEditProposed', occurredAt: HOURS_AGO(1) },
+      { actor: 'claude', kind: 'AgentMdAmended', occurredAt: HOURS_AGO(1), payload: { proposalId: 'h1' } },
+    ]
+    const r = computePromotionMetrics(events, NOW)
+    // host is filtered out as a proposer → no proposer recorded → resolution is orphaned
     expect(r.perActor.every(p => p.proposed24h === 0 && p.approved24h === 0)).toBe(true)
+    expect(r.perActor.every(p => p.activeWorkingMethodEdits === 0)).toBe(true)
   })
 })
 
