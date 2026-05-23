@@ -69,6 +69,7 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     // `claude` (L2.6 single promoter) and `host` should no longer self-emit.
     EventKind.ToolRegistered,
     EventKind.ToolResultObserved,
+    EventKind.ToolSnapshotPublished,
     EventKind.UnknownShapeObserved,
     EventKind.FitnessDrift, // 17.3 slice C: R9 drift signal emitted by the Host
     EventKind.WorkflowClueSurfaced,

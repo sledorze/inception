@@ -31,6 +31,11 @@ export const EventKind = {
   // L3.7 — Monitor recomputed the bound tool set independently and diverged from
   // the Host's ToolBindingProjection. PAIN tool-binding-no-monitor-recomputation.
   BindingDivergence: 'BindingDivergence',
+  // L3.7 — periodic Host-side publication of the live tool registry. Authoritative
+  // truth that the Monitor compares against its event-fold recomputation. The Host
+  // is the only legitimate emitter; cadence + emitter wiring tracked in PAIN
+  // `host-toolsnapshot-publisher-not-wired`.
+  ToolSnapshotPublished: 'ToolSnapshotPublished',
   SupervisorDivergence: 'SupervisorDivergence',
   SupervisorTrip: 'SupervisorTrip',
   TenantCreated: 'TenantCreated',
@@ -340,6 +345,20 @@ export const BindingRejectedPayload = Schema.Struct({
   correlationId: Schema.String,
   reason: Schema.Literals(['sig-missing', 'sig-invalid']),
   toolId: Schema.String,
+})
+
+// L3.7 — Host snapshot of its live tool registry. Authoritative for the
+// Monitor's binding-divergence check. `tools` is the full ToolEntry list
+// (yaml seed + promoted capabilities) at emission time.
+export const ToolSnapshotPublishedPayload = Schema.Struct({
+  tools: Schema.Array(
+    Schema.Struct({
+      description: Schema.String,
+      inputSchema: Schema.Unknown,
+      name: Schema.String,
+      roles: Schema.Array(Schema.String),
+    }),
+  ),
 })
 
 // L3.7 — emitted when the Monitor's independently-recomputed binding set

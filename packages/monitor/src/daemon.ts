@@ -10,12 +10,15 @@
  * emits a SupervisorDivergence event with actor='monitor' to EventStore.
  */
 import { Effect } from 'effect'
+import { checkBindingDivergence } from '@app/host/src/application/bindingDivergence.ts'
 import { checkSupervisorDivergence } from '@app/host/src/application/supervisorDivergence.ts'
 import { ObservabilityGateway } from '@app/host/src/ports/driving/ObservabilityGateway.ts'
 import type { SignalResult } from '@app/host/src/ports/driven/Supervisor.ts'
+import { computeBindings, latestSnapshot } from './bindings.ts'
 import { computeSignals } from './signals.ts'
 
 const RANDOM_SUBSET_FRACTION = 0.5
+const GLOBAL_BINDING_SESSION = 'global'
 
 function selectRandomSubset<T>(items: readonly T[], fraction: number): T[] {
   return items.filter(() => Math.random() < fraction)
@@ -69,16 +72,17 @@ export const runOneCycle = Effect.gen(function* () {
     }
   }
 
-  // Binding cross-check is NOT wired here: doing so would compare the
-  // Monitor's own `EventSourcedToolBindingProjection` against the Monitor's
-  // own `computeBindings` over the same event stream — both folds produce
-  // identical results, so `BindingDivergence` could never fire. The real
-  // comparison needs the Host's authoritative tool registry (today wired in
-  // `packages/host/src/runtime/bind.ts` via `CapabilityAwareToolRegistry`)
-  // exposed to the Monitor through a driving port. Tracked in PAIN
-  // `binding-divergence-monitor-comparison-inert`. The
-  // `checkBindingDivergence` + `computeBindings` building blocks remain
-  // shipped, fully tested, and ready for that port.
+  // Binding cross-check (PAIN binding-divergence-monitor-comparison-inert).
+  // Host publishes its live tool registry as `ToolSnapshotPublished` events;
+  // we read the most recent one and compare against our own event-fold.
+  // When no snapshot has ever been published, skip the check rather than
+  // claim a false divergence — the Host emitter (`host-toolsnapshot-publisher-
+  // not-wired`) is itself a separate PAIN.
+  const hostSnapshot = latestSnapshot(allEvents)
+  if (hostSnapshot !== null) {
+    const monitorBindings = computeBindings(allEvents)
+    yield* checkBindingDivergence(GLOBAL_BINDING_SESSION, hostSnapshot, monitorBindings)
+  }
 
   return divergences
 })
