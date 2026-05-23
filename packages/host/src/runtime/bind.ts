@@ -29,12 +29,16 @@ import { EventStoreWorkItemGateway } from '../adapters/driving/EventStoreWorkIte
 import { GeorgesToolkit, GeorgesToolkitLive } from '../adapters/driving/GeorgesToolkit.ts'
 import type { CredentialEntry } from '../adapters/driving/ScryptAuthGateway.ts'
 import { ScryptAuthGateway } from '../adapters/driving/ScryptAuthGateway.ts'
+import { FileMutationReport } from '../adapters/driven/FileMutationReport.ts'
 import { InMemoryHostStepRegistry } from '../adapters/driven/InMemoryHostStepRegistry.ts'
 import { NodeGitLog } from '../adapters/driven/NodeGitLog.ts'
 import { L2_RECENCY_KEY, l2RecencyAutoStep } from '../application/l2RecencyAutoStep.ts'
+import { L3_MUTATION_KEY, l3MutationAutoStep } from '../application/l3MutationAutoStep.ts'
 import { makeL1FrictionFixWorkflow } from '../domain/l1FrictionFixWorkflow.ts'
 import { makeL2CycleHuntWorkflow } from '../domain/l2CycleHuntWorkflow.ts'
+import { makeL3AssessmentWorkflow } from '../domain/l3AssessmentWorkflow.ts'
 import { GitLog } from '../ports/driven/GitLog.ts'
+import { MutationReport } from '../ports/driven/MutationReport.ts'
 
 export { GeorgesToolkit }
 
@@ -164,7 +168,7 @@ const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH)
 // Needs FileSystem + Path + ChildProcessSpawner, all provided by NodeServices.
 const sandboxLayer = OsProcessSandboxExecutor.layer
 
-const BOOT_WORKFLOWS = [makeL1FrictionFixWorkflow(), makeL2CycleHuntWorkflow()]
+const BOOT_WORKFLOWS = [makeL1FrictionFixWorkflow(), makeL2CycleHuntWorkflow(), makeL3AssessmentWorkflow()]
 const workflowStoreLayer = InMemoryWorkflowStore.layerWithSeed(BOOT_WORKFLOWS)
 
 // 17.3 slice A: append-only fitness datapoints keyed by workflowId.
@@ -192,18 +196,25 @@ const workflowEngineLayer = Layer.unwrap(
 // visible.
 const gitLogLayer = NodeGitLog.layer(WORKSPACE_ROOT)
 
+// Stryker JSON report path — matches `scripts/loop-health.sh`.
+const MUTATION_REPORT_PATH = new URL('../../../../reports/mutation/mutation.json', import.meta.url).pathname
+const mutationReportLayer = FileMutationReport.layer(MUTATION_REPORT_PATH)
+
 // HostStepRegistry: meta-loop AUTO steps dispatch here instead of the
 // sandbox when their `command` starts with `host:`. Each bound effect
-// has its dependencies (GitLog, EventStore, …) provided at registry-build
-// time so the port type stays narrow (`Effect<void, HostStepError>`).
+// has its dependencies (GitLog, MutationReport, EventStore, …) provided
+// at registry-build time so the port type stays narrow
+// (`Effect<void, HostStepError>`).
 const hostStepRegistryLayer = Layer.unwrap(
   Effect.gen(function* () {
     const gitLog = yield* GitLog
+    const mutationReport = yield* MutationReport
     return InMemoryHostStepRegistry.layer({
       [L2_RECENCY_KEY]: l2RecencyAutoStep.pipe(Effect.provideService(GitLog, gitLog)),
+      [L3_MUTATION_KEY]: l3MutationAutoStep.pipe(Effect.provideService(MutationReport, mutationReport)),
     })
   }),
-).pipe(Layer.provide(gitLogLayer))
+).pipe(Layer.provide(gitLogLayer), Layer.provide(mutationReportLayer))
 
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
   Layer.provide(workflowStoreLayer),
