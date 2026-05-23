@@ -34,3 +34,10 @@ jobs:
             -config formal/promoter.cfg \
             -deadlock \
             formal/promoter.tla
+
+      - name: Model-check formal/workflow-scheduler.tla
+        run: |
+          java -jar /tmp/tla2tools.jar \
+            -config formal/workflow-scheduler.cfg \
+            -deadlock \
+            formal/workflow-scheduler.tla
