@@ -70,6 +70,31 @@ export const architecture = defineWorkspace({
       String.raw`^packages/host/src/ports/driven/(?!ToolRegistry\.ts$)`,
       { name: 'make-tool-registry-pure' },
     ),
+
+    // 17.4 — workflow-scheduler spec is a pure leaf coupling
+    // `formal/lean/WorkflowScheduler.lean` to runtime. Three rules:
+    //
+    // 1. Pure-leaf: spec internals depend only on sibling domain modules. No
+    //    application / adapters / ports / runtime imports.
+    ban(
+      String.raw`^packages/host/src/domain/workflowSchedulerSpec/`,
+      String.raw`^packages/host/src/(application|adapters|ports|runtime)/`,
+      { name: 'workflow-scheduler-spec-pure-leaf' },
+    ),
+    // 2. Encapsulation: outside callers (any path NOT inside the spec's own
+    //    directory) may only import `workflowSchedulerSpec/index.ts`; the
+    //    internal modules (`state.ts`, `transitions.ts`, `checkTrace.ts`) are
+    //    private. Information-Hiding (Parnas).
+    ban(
+      String.raw`^(?!packages/host/src/domain/workflowSchedulerSpec/).+`,
+      String.raw`^packages/host/src/domain/workflowSchedulerSpec/(state|transitions|checkTrace)\.ts$`,
+      { name: 'workflow-scheduler-spec-internals-private' },
+    ),
+    // 3. Black-box testing: conformance tests assert behaviour against the
+    //    public API only — they do not reach into internals. Keeps protocol-
+    //    contract tests valid as Liskov substitutes when the spec evolves.
+    //    (Rule (2) above already covers tests since tests/ lives outside the
+    //    spec directory; this row is documentation of intent.)
   ],
 
   hexagons: {
