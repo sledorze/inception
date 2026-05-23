@@ -1,0 +1,26 @@
+// Path-resolution hint exclusively for dep-cruiser. Lets cross-package rules
+// in `packages/arch-dsl/src/model.ts` actually fire on `@app/*` workspace
+// alias imports (PAIN `dep-cruiser-workspace-alias-resolution-gap`). Not
+// used by the TypeScript compiler — each package has its own tsconfig.json.
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "baseUrl": ".",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "paths": {
+      "@app/app/*": ["packages/app/src/*"],
+      "@app/arch-dsl": ["packages/arch-dsl/src/model.ts"],
+      "@app/backoffice/*": ["packages/backoffice/src/*"],
+      "@app/design-system": ["packages/design-system/src/index.ts"],
+      "@app/design-system/*": ["packages/design-system/src/*"],
+      "@app/host": ["packages/host/src/index.ts"],
+      "@app/host/*": ["packages/host/*"],
+      "@app/monitor": ["packages/monitor/src/index.ts"],
+      "@app/monitor/*": ["packages/monitor/*"],
+      "@app/shared-api": ["packages/shared-api/src/index.ts"],
+      "@app/shared-api/*": ["packages/shared-api/src/*"]
+    }
+  }
+}

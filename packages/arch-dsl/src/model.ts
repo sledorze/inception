@@ -1,6 +1,7 @@
 import {
   ban,
   compositionRoot,
+  crossPackagePermit,
   defineWorkspace,
   dependsOn,
   layeredPackages,
@@ -9,18 +10,30 @@ import {
   pureLeaf,
   purePackage,
   siblingsIsolated,
+  subDomain,
   trustDomain,
 } from './hexagon.ts'
 
 export const architecture = defineWorkspace({
-  // Irreducible rules — no hexagonal abstraction maps cleanly to these
+  // Deny-by-default cross-package permits. The catch-all
+  // `^packages/ → ^packages/` allow in `defaultAllowed.ts` is gone; every
+  // cross-package edge must be declared here.
+  crossPackagePermits: [
+    crossPackagePermit('app', ['design-system', 'shared-api']),
+    crossPackagePermit('backoffice', ['design-system', 'shared-api']),
+    // Monitor is a separate trust domain — the `trustDomains` entry below
+    // forbids it from reaching host adapters/domain. This permit opens
+    // the legitimate channel (host ports + application + the composition-
+    // root entry point) within those forbidden constraints.
+    crossPackagePermit('monitor', ['host']),
+  ],
+
+  // Irreducible rules — patterns the layered/hexagon/subDomain primitives
+  // can't naturally express. Audited after PAIN
+  // `dep-cruiser-allow-by-default-slippage`: rules captured by the DSL are
+  // removed (see workspaceRules below for `purePackage('shared-api')`).
   extra: [
-    // Retained for broad-alternation coverage; narrower per-pkg rules are also generated
-    ban('^packages/(app|backoffice)/src/components/', '^packages/(app|backoffice)/src/api/', {
-      name: 'no-frontend-component-api-import',
-    }),
     ban('^packages/(app|backoffice)/src/', 'useAsyncFetch', { name: 'no-useAsyncFetch-import' }),
-    ban('^packages/shared-api/', '^packages/(app|backoffice|design-system|host)/', { name: 'shared-api-pure' }),
     ban('^packages/host/src/', '^packages/host/tests/', { name: 'host-src-no-tests' }),
 
     // P77/P86: routes must go through the application layer — never reach into a
@@ -72,53 +85,16 @@ export const architecture = defineWorkspace({
     ),
 
     // 17.4 — workflow-scheduler spec is a pure leaf coupling
-    // `formal/lean/WorkflowScheduler.lean` to runtime. Three rules:
-    //
-    // 1. Pure-leaf: spec internals depend only on sibling domain modules. No
-    //    application / adapters / ports / runtime imports.
+    // `formal/lean/WorkflowScheduler.lean` to runtime. The
+    // information-hiding half of this constraint (internals-private) is
+    // now expressed via the `subDomain` primitive below; only the
+    // pure-leaf restriction lives as a stand-alone ban (it isn't a
+    // generic information-hiding pattern — it's specific to this
+    // sub-domain's role as a formal-spec coupling).
     ban(
       String.raw`^packages/host/src/domain/workflowSchedulerSpec/`,
       String.raw`^packages/host/src/(application|adapters|ports|runtime)/`,
       { name: 'workflow-scheduler-spec-pure-leaf' },
-    ),
-    // 2. Encapsulation: outside callers (any `src/` path NOT inside the
-    //    spec's own directory) may only import `workflowSchedulerSpec/
-    //    index.ts`; internals (`state.ts`, `transitions.ts`, `checkTrace.ts`)
-    //    are private. Information-Hiding (Parnas).
-    //
-    //    Scope limitation: dep-cruise only scans `packages/host/src/` (see
-    //    package.json `deps:check`), so this rule enforces the boundary
-    //    against other `src/` modules. The black-box-testing convention
-    //    (tests reach only `index.ts`, never internals) is audited at
-    //    review time, not by dep-cruise.
-    ban(
-      String.raw`^(?!packages/host/src/domain/workflowSchedulerSpec/).+`,
-      String.raw`^packages/host/src/domain/workflowSchedulerSpec/(state|transitions|checkTrace)\.ts$`,
-      { name: 'workflow-scheduler-spec-internals-private' },
-    ),
-
-    // 17.5 — `domain/promotion/` is the L5 promotion-metrics sub-domain.
-    // Same Parnas information-hiding boundary as the workflow-scheduler
-    // spec: outside callers go through `index.ts`; internals are private.
-    ban(
-      String.raw`^(?!packages/host/src/domain/promotion/).+`,
-      String.raw`^packages/host/src/domain/promotion/(?!index\.ts$).+\.ts$`,
-      { name: 'promotion-internals-private' },
-    ),
-    // 17.5 — concern isolation inside `domain/promotion/`. The three
-    // top-level "concern" modules each own one slice of the snapshot and
-    // must not import each other:
-    //   - capabilityLifecycle.ts  (capability proposal counts + age)
-    //   - workingMethodLifecycle.ts (per-actor WME breakdown)
-    //   - grade.ts                (verdict policy)
-    // Composition happens in `snapshot.ts` (which is allowed to import
-    // both lifecycle modules). Shared primitives — `actors.ts`,
-    // `time.ts`, `eventLike.ts`, `correlate.ts`, `types.ts` — are leaf
-    // utilities consumed by any concern.
-    ban(
-      String.raw`^packages/host/src/domain/promotion/(capabilityLifecycle|workingMethodLifecycle|grade)\.ts$`,
-      String.raw`^packages/host/src/domain/promotion/(capabilityLifecycle|workingMethodLifecycle|grade)\.ts$`,
-      { name: 'promotion-concerns-isolated' },
     ),
   ],
 
@@ -168,7 +144,40 @@ export const architecture = defineWorkspace({
     }),
   ],
 
-  packages: ['app', 'backoffice', 'design-system'],
+  packages: ['app', 'backoffice', 'design-system', 'shared-api'],
+
+  // Sub-domain information-hiding boundaries (PAIN
+  // `dep-cruiser-allow-by-default-slippage`): captures the Parnas pattern
+  // previously hand-rolled as `<name>-internals-private` + `<name>-concerns-
+  // isolated` ban pairs. Each entry compiles to those rules — see
+  // `internal/compileSubDomain.ts`.
+  subDomains: [
+    // Internals-private only — no concern siblings to isolate.
+    subDomain({
+      internals: ['state.ts', 'transitions.ts', 'checkTrace.ts'],
+      name: 'workflow-scheduler-spec',
+      path: 'packages/host/src/domain/workflowSchedulerSpec',
+    }),
+    // L5 promotion-metrics sub-domain (TODO 17.5). `index.ts` is the only
+    // public face; `concerns` cannot cross-import (composition happens in
+    // `snapshot.ts`, which is not in the concerns list).
+    subDomain({
+      concerns: ['capabilityLifecycle.ts', 'workingMethodLifecycle.ts', 'grade.ts'],
+      internals: [
+        'actors.ts',
+        'capabilityLifecycle.ts',
+        'correlate.ts',
+        'eventLike.ts',
+        'grade.ts',
+        'snapshot.ts',
+        'time.ts',
+        'types.ts',
+        'workingMethodLifecycle.ts',
+      ],
+      name: 'promotion',
+      path: 'packages/host/src/domain/promotion',
+    }),
+  ],
 
   trustDomains: [
     trustDomain('monitor', {
@@ -178,5 +187,10 @@ export const architecture = defineWorkspace({
     }),
   ],
 
-  workspaceRules: [noCircular(), purePackage('design-system'), mutuallyIsolated('app', 'backoffice')],
+  workspaceRules: [
+    noCircular(),
+    purePackage('design-system'),
+    purePackage('shared-api'),
+    mutuallyIsolated('app', 'backoffice'),
+  ],
 })

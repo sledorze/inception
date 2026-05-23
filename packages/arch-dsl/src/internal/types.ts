@@ -76,6 +76,39 @@ export interface BanRule {
   toPat: string
 }
 
+// ── Cross-package permit (positive permission, deny-by-default) ─────────────
+// Each entry compiles to an `allowed[]` rule scoped to the named source +
+// targets. Without an explicit permit, cross-package imports are denied —
+// see `defaultAllowed.ts` (catch-all `^packages/ → ^packages/` removed).
+export interface CrossPackagePermit {
+  _wsKind: 'cross-package-permit'
+  from: string
+  to: readonly string[]
+  comment?: string
+}
+
+// ── Sub-domain (information-hiding boundary) ────────────────────────────────
+// Compiles to two forbidden rules per declaration:
+//   - `${name}-internals-private`: outside callers can only import
+//     `<path>/index.ts`; the named `internals` are private.
+//   - `${name}-concerns-isolated` (when `concerns` is provided): the listed
+//     concern files cannot import each other. Composition happens in the
+//     subdomain's own aggregator (typically `<path>/<aggregator>.ts`,
+//     conventionally `snapshot.ts` or similar — not enforced by this DSL).
+//
+// Shared utilities inside the subdomain (anything not in `internals` and
+// not in `concerns`) remain consumable by any concern.
+export interface SubDomain {
+  _wsKind: 'sub-domain'
+  name: string
+  /** Repo-rooted path to the subdomain directory, no trailing slash, e.g. `packages/host/src/domain/workflowSchedulerSpec`. */
+  path: string
+  /** File names (relative to `path`, no leading slash) that are private to the subdomain. */
+  internals: readonly string[]
+  /** File names (relative to `path`) that own one concern each and cannot cross-import. */
+  concerns?: readonly string[]
+}
+
 // ── Workspace ────────────────────────────────────────────────────────────────
 
 export interface WorkspaceDef {
@@ -85,6 +118,8 @@ export interface WorkspaceDef {
   trustDomains?: TrustDomainEntry[]
   workspaceRules: WorkspaceRule[]
   extra?: BanRule[]
+  crossPackagePermits?: CrossPackagePermit[]
+  subDomains?: SubDomain[]
 }
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
