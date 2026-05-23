@@ -19,8 +19,10 @@ import { Effect, Layer } from 'effect'
 import { expect, layer } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { InProcessSupervisor } from '../../src/adapters/driven/InProcessSupervisor.ts'
+import { checkBindingDivergence } from '../../src/application/bindingDivergence.ts'
 import { checkSupervisorDivergence } from '../../src/application/supervisorDivergence.ts'
 import { EventKind } from '../../src/domain/events.ts'
+import type { ToolEntry } from '../../src/domain/toolEntry.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
 import { Supervisor } from '../../src/ports/driven/Supervisor.ts'
@@ -136,6 +138,42 @@ layer(testLayer)('L3.7 — Continuous Risk Supervision', it => {
       )
       const divergences = yield* checkSupervisorDivergence(sessionId, supervisorResults, monitorResults)
       expect(divergences).toContain('R5')
+    }),
+  )
+
+  it.effect(
+    'BindingDivergence is emitted when Monitor recomputes a different binding set (PAIN tool-binding-no-monitor-recomputation)',
+    () =>
+      Effect.gen(function* () {
+        const sessionId = randomUUID()
+        const store = yield* EventStore
+
+        const toolA: ToolEntry = { description: 'A', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+        const toolB: ToolEntry = { description: 'B', inputSchema: {}, name: 'toolB', roles: ['georges'] }
+
+        // Host claims both A and B are bound.
+        const hostBindings: readonly ToolEntry[] = [toolA, toolB]
+        // Monitor independently recomputed and only sees A (e.g. toolB never had a ToolRegistered event).
+        const monitorBindings: readonly ToolEntry[] = [toolA]
+
+        const divergences = yield* checkBindingDivergence(sessionId, hostBindings, monitorBindings)
+        expect(divergences).toContain('toolB')
+
+        const events = yield* store.query({ sessionId })
+        const div = events.find(e => e.kind === EventKind.BindingDivergence && e.actor === 'monitor')
+        expect(div).toBeTruthy()
+      }),
+  )
+
+  it.effect('checkBindingDivergence emits NO event when Host and Monitor agree', () =>
+    Effect.gen(function* () {
+      const sessionId = randomUUID()
+      const store = yield* EventStore
+      const tool: ToolEntry = { description: 'A', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+      const divergences = yield* checkBindingDivergence(sessionId, [tool], [tool])
+      expect(divergences).toEqual([])
+      const events = yield* store.query({ sessionId })
+      expect(events.some(e => e.kind === EventKind.BindingDivergence)).toBeFalsy()
     }),
   )
 

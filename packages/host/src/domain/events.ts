@@ -28,6 +28,9 @@ export const EventKind = {
   ScriptExecuted: 'ScriptExecuted',
   SessionDeleted: 'SessionDeleted',
   SessionQuarantined: 'SessionQuarantined',
+  // L3.7 — Monitor recomputed the bound tool set independently and diverged from
+  // the Host's ToolBindingProjection. PAIN tool-binding-no-monitor-recomputation.
+  BindingDivergence: 'BindingDivergence',
   SupervisorDivergence: 'SupervisorDivergence',
   SupervisorTrip: 'SupervisorTrip',
   TenantCreated: 'TenantCreated',
@@ -336,6 +339,15 @@ export const ToolRegisteredPayload = Schema.Struct({
 export const BindingRejectedPayload = Schema.Struct({
   correlationId: Schema.String,
   reason: Schema.Literals(['sig-missing', 'sig-invalid']),
+  toolId: Schema.String,
+})
+
+// L3.7 — emitted when the Monitor's independently-recomputed binding set
+// disagrees with the Host's ToolBindingProjection. Escalates to External
+// Witness review (§6, L3.10).
+export const BindingDivergencePayload = Schema.Struct({
+  hostOnly: Schema.Array(Schema.String),
+  monitorOnly: Schema.Array(Schema.String),
   toolId: Schema.String,
 })
 
