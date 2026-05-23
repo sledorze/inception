@@ -10,16 +10,12 @@
  * emits a SupervisorDivergence event with actor='monitor' to EventStore.
  */
 import { Effect } from 'effect'
-import { checkBindingDivergence } from '@app/host/src/application/bindingDivergence.ts'
 import { checkSupervisorDivergence } from '@app/host/src/application/supervisorDivergence.ts'
 import { ObservabilityGateway } from '@app/host/src/ports/driving/ObservabilityGateway.ts'
-import { ToolBindingProjection } from '@app/host/src/ports/driven/ToolBindingProjection.ts'
 import type { SignalResult } from '@app/host/src/ports/driven/Supervisor.ts'
-import { computeBindings } from './bindings.ts'
 import { computeSignals } from './signals.ts'
 
 const RANDOM_SUBSET_FRACTION = 0.5
-const GLOBAL_BINDING_SESSION = 'global'
 
 function selectRandomSubset<T>(items: readonly T[], fraction: number): T[] {
   return items.filter(() => Math.random() < fraction)
@@ -27,7 +23,6 @@ function selectRandomSubset<T>(items: readonly T[], fraction: number): T[] {
 
 export const runOneCycle = Effect.gen(function* () {
   const gateway = yield* ObservabilityGateway
-  const projection = yield* ToolBindingProjection
 
   const allEvents = yield* gateway.query({})
 
@@ -74,12 +69,16 @@ export const runOneCycle = Effect.gen(function* () {
     }
   }
 
-  // Binding cross-check (PAIN tool-binding-no-monitor-recomputation, L3.7).
-  // Runs AFTER the supervisor loop so a failure in checkBindingDivergence
-  // cannot abort risk-signal evaluation (review finding #7).
-  const hostBindings = yield* projection.read
-  const monitorBindings = computeBindings(allEvents)
-  yield* checkBindingDivergence(GLOBAL_BINDING_SESSION, hostBindings, monitorBindings)
+  // Binding cross-check is NOT wired here: doing so would compare the
+  // Monitor's own `EventSourcedToolBindingProjection` against the Monitor's
+  // own `computeBindings` over the same event stream — both folds produce
+  // identical results, so `BindingDivergence` could never fire. The real
+  // comparison needs the Host's authoritative tool registry (today wired in
+  // `packages/host/src/runtime/bind.ts` via `CapabilityAwareToolRegistry`)
+  // exposed to the Monitor through a driving port. Tracked in PAIN
+  // `binding-divergence-monitor-comparison-inert`. The
+  // `checkBindingDivergence` + `computeBindings` building blocks remain
+  // shipped, fully tested, and ready for that port.
 
   return divergences
 })
