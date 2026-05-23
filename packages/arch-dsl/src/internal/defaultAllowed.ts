@@ -1,7 +1,22 @@
 /**
- * The fixed "allowed" prefix every compiled dep-cruiser config inherits.
- * These entries let through workspace-internal imports and node/npm deps;
- * the compiler then layers `forbidden[]` carve-outs on top.
+ * The deny-by-default "allowed" prefix. Each compiled dep-cruiser config
+ * starts from these entries and extends them with positive cross-package
+ * permits declared in the DSL via `crossPackagePermit`. Anything not
+ * matched is denied (subject to `forbidden[]` carve-outs).
+ *
+ * Deliberately narrow:
+ *   - npm + Node built-ins (everyone uses these).
+ *   - Relative imports within a package (intra-package).
+ *   - e2e + scripts are top-level tooling with broad access.
+ *
+ * Notable removals (PAIN `dep-cruiser-allow-by-default-slippage`):
+ *   - The catch-all `^packages/ → ^packages/` permit. Cross-package
+ *     edges must now be declared explicitly via
+ *     `crossPackagePermit('source', ['target', …])`.
+ *   - The `app/backoffice` ↔ `app/backoffice` cross-package permit;
+ *     `mutuallyIsolated('app', 'backoffice')` already forbids the
+ *     cross-direction, and intra-package imports are handled by the
+ *     relative-imports permit above.
  */
 export const defaultAllowed = (): { comment: string; from: object; to: object }[] => [
   {
@@ -13,16 +28,6 @@ export const defaultAllowed = (): { comment: string; from: object; to: object }[
     comment: 'Relative imports within a package are always allowed.',
     from: { path: '^packages/' },
     to: { dependencyTypes: ['local'] },
-  },
-  {
-    comment: 'Cross-workspace package imports are allowed; forbidden[] carves out denials.',
-    from: { path: '^packages/' },
-    to: { path: '^packages/' },
-  },
-  {
-    comment: 'App and backoffice internals.',
-    from: { path: '^packages/(app|backoffice)/src/' },
-    to: { path: '^packages/(app|backoffice)/src/' },
   },
   {
     comment: 'e2e and scripts are top-level tooling with broad access.',

@@ -50,6 +50,7 @@ export default defineConfig({
       'packages/host/tests/**/*.unit.test.ts',
       'packages/host/tests/**/*.integration.test.ts',
       'packages/monitor/tests/**/*.unit.test.ts',
+      'packages/arch-dsl/tests/**/*.unit.test.ts',
       'packages/app/src/**/*.test.ts',
       'packages/app/src/**/*.test.tsx',
       'packages/backoffice/src/**/*.test.ts',

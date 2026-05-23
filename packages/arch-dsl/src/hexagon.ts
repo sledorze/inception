@@ -14,16 +14,19 @@
  */
 import { compileHexagon } from './internal/compileHexagon.ts'
 import { compileLayers } from './internal/compileLayers.ts'
+import { compileSubDomain } from './internal/compileSubDomain.ts'
 import { compileTrustDomain } from './internal/compileTrustDomain.ts'
 import { compileWorkspaceRules } from './internal/compileWorkspace.ts'
 import { defaultAllowed } from './internal/defaultAllowed.ts'
 import type {
   BanRule,
+  CrossPackagePermit,
   Forbidden,
   LayeredPackageEntry,
   MutuallyIsolatedRule,
   NoCircularRule,
   PurePackageRule,
+  SubDomain,
   TrustDomainEntry,
   WorkspaceDef,
 } from './internal/types.ts'
@@ -69,6 +72,50 @@ export const layeredPackages = (names: string[], def: Omit<LayeredPackageEntry, 
 
 export const trustDomain = (name: string, def: Omit<TrustDomainEntry, 'name'>): TrustDomainEntry => ({ ...def, name })
 
+// ── Deny-by-default permits + sub-domain primitive ──────────────────────────
+
+/**
+ * Positive cross-package permit: `from` may import from any of `to`.
+ * Deny-by-default (the catch-all `^packages/ → ^packages/` allow was
+ * removed — see PAIN `dep-cruiser-allow-by-default-slippage`).
+ *
+ * Example:
+ *   crossPackagePermit('app', ['design-system', 'shared-api'])
+ */
+export const crossPackagePermit = (
+  from: string,
+  to: string | readonly string[],
+  comment?: string,
+): CrossPackagePermit => ({
+  _wsKind: 'cross-package-permit',
+  comment,
+  from,
+  to: typeof to === 'string' ? [to] : to,
+})
+
+/**
+ * Information-hiding boundary for a sub-domain directory. Compiles to:
+ *   - `<name>-internals-private`: outside callers can only import
+ *     `<path>/index.ts`; `internals` files are private.
+ *   - `<name>-concerns-isolated` (when `concerns` is supplied): the listed
+ *     concern files cannot cross-import. Composition belongs to the
+ *     subdomain's own aggregator.
+ *
+ * Shared utilities inside the subdomain (anything not in `internals` and
+ * not in `concerns`) stay consumable by any concern.
+ *
+ * Example:
+ *   subDomain({
+ *     name: 'promotion',
+ *     path: 'packages/host/src/domain/promotion',
+ *     internals: ['actors.ts', 'time.ts', 'eventLike.ts', 'correlate.ts',
+ *                 'types.ts', 'capabilityLifecycle.ts',
+ *                 'workingMethodLifecycle.ts', 'grade.ts', 'snapshot.ts'],
+ *     concerns: ['capabilityLifecycle.ts', 'workingMethodLifecycle.ts', 'grade.ts'],
+ *   })
+ */
+export const subDomain = (def: Omit<SubDomain, '_wsKind'>): SubDomain => ({ _wsKind: 'sub-domain', ...def })
+
 // ── Entry point ──────────────────────────────────────────────────────────────
 
 export const defineWorkspace = (def: WorkspaceDef) => {
@@ -108,8 +155,21 @@ export const defineWorkspace = (def: WorkspaceDef) => {
   // Workspace rules
   forbidden.push(...compileWorkspaceRules(def.workspaceRules, allPackages))
 
+  // Sub-domain information-hiding rules
+  for (const sd of def.subDomains ?? []) {
+    forbidden.push(...compileSubDomain(sd))
+  }
+
+  // Cross-package permits — positive `allowed[]` entries on top of the
+  // narrow defaults from `defaultAllowed()`.
+  const crossPermits = (def.crossPackagePermits ?? []).map(p => ({
+    comment: p.comment ?? `Cross-package permit: ${p.from} → ${p.to.join(', ')}.`,
+    from: { path: `^packages/${p.from}/` },
+    to: { path: `^packages/(?:${p.to.join('|')})/` },
+  }))
+
   return {
-    allowed: defaultAllowed(),
+    allowed: [...defaultAllowed(), ...crossPermits],
     allowedSeverity: 'error',
     forbidden,
     options: {
