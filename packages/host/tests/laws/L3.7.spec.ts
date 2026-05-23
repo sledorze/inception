@@ -19,8 +19,10 @@ import { Effect, Layer } from 'effect'
 import { expect, layer } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { InProcessSupervisor } from '../../src/adapters/driven/InProcessSupervisor.ts'
+import { checkBindingDivergence } from '../../src/application/bindingDivergence.ts'
 import { checkSupervisorDivergence } from '../../src/application/supervisorDivergence.ts'
 import { EventKind } from '../../src/domain/events.ts'
+import type { ToolEntry } from '../../src/domain/toolEntry.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
 import { Supervisor } from '../../src/ports/driven/Supervisor.ts'
@@ -136,6 +138,106 @@ layer(testLayer)('L3.7 — Continuous Risk Supervision', it => {
       )
       const divergences = yield* checkSupervisorDivergence(sessionId, supervisorResults, monitorResults)
       expect(divergences).toContain('R5')
+    }),
+  )
+
+  it.effect(
+    'BindingDivergence is emitted when Monitor recomputes a different binding set (PAIN tool-binding-no-monitor-recomputation)',
+    () =>
+      Effect.gen(function* () {
+        const sessionId = randomUUID()
+        const store = yield* EventStore
+
+        const toolA: ToolEntry = { description: 'A', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+        const toolB: ToolEntry = { description: 'B', inputSchema: {}, name: 'toolB', roles: ['georges'] }
+
+        // Host claims both A and B are bound.
+        const hostBindings: readonly ToolEntry[] = [toolA, toolB]
+        // Monitor independently recomputed and only sees A (e.g. toolB never had a ToolRegistered event).
+        const monitorBindings: readonly ToolEntry[] = [toolA]
+
+        const divergences = yield* checkBindingDivergence(sessionId, hostBindings, monitorBindings)
+        expect(divergences).toContain('toolB')
+
+        const events = yield* store.query({ sessionId })
+        const div = events.find(e => e.kind === EventKind.BindingDivergence && e.actor === 'monitor')
+        expect(div).toBeTruthy()
+      }),
+  )
+
+  it.effect('BindingDivergence reason=monitor-only when Host projection drops a tool the Monitor still sees', () =>
+    Effect.gen(function* () {
+      const sessionId = randomUUID()
+      const store = yield* EventStore
+      const toolA: ToolEntry = { description: 'A', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+      yield* checkBindingDivergence(sessionId, [], [toolA])
+      const events = yield* store.query({ sessionId })
+      const div = events.find(e => e.kind === EventKind.BindingDivergence)
+      expect(div).toBeTruthy()
+      expect((div?.payload as { reason: string }).reason).toBe('monitor-only')
+    }),
+  )
+
+  it.effect(
+    'checkBindingDivergence does not defect on non-JSON-safe inputSchema (PAIN binding-fingerprint-json-stringify-crash)',
+    () =>
+      Effect.gen(function* () {
+        const sessionId = randomUUID()
+        const store = yield* EventStore
+        // Circular reference: JSON.stringify on this throws TypeError.
+        const circular: Record<string, unknown> = {}
+        circular['self'] = circular
+        const tool: ToolEntry = { description: 'A', inputSchema: circular, name: 'toolA', roles: ['georges'] }
+        // Should not defect; should converge to "no divergence" since the two
+        // descriptors are the same reference and produce the same fingerprint.
+        const divergences = yield* checkBindingDivergence(sessionId, [tool], [tool])
+        expect(divergences).toEqual([])
+        const events = yield* store.query({ sessionId })
+        expect(events.some(e => e.kind === EventKind.BindingDivergence)).toBeFalsy()
+      }),
+  )
+
+  it.effect('BindingDivergence reason=descriptor-mismatch when both have the tool but descriptors differ', () =>
+    Effect.gen(function* () {
+      const sessionId = randomUUID()
+      const store = yield* EventStore
+      const hostA: ToolEntry = { description: 'host-desc', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+      const monitorA: ToolEntry = { description: 'monitor-desc', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+      const divergences = yield* checkBindingDivergence(sessionId, [hostA], [monitorA])
+      expect(divergences).toContain('toolA')
+      const events = yield* store.query({ sessionId })
+      const div = events.find(e => e.kind === EventKind.BindingDivergence)
+      const payload = div?.payload as { reason: string; hostFingerprint: string; monitorFingerprint: string }
+      expect(payload.reason).toBe('descriptor-mismatch')
+      expect(payload.hostFingerprint).not.toBe(payload.monitorFingerprint)
+    }),
+  )
+
+  it.effect(
+    'checkBindingDivergence dedupes across cycles for the same (toolId, reason, fingerprints) (PAIN binding-divergence-flood)',
+    () =>
+      Effect.gen(function* () {
+        const sessionId = randomUUID()
+        const store = yield* EventStore
+        const toolA: ToolEntry = { description: 'A', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+        // Same divergence twice in a row — second call must not append a fresh event.
+        yield* checkBindingDivergence(sessionId, [toolA], [])
+        yield* checkBindingDivergence(sessionId, [toolA], [])
+        const events = yield* store.query({ sessionId })
+        const divs = events.filter(e => e.kind === EventKind.BindingDivergence)
+        expect(divs).toHaveLength(1)
+      }),
+  )
+
+  it.effect('checkBindingDivergence emits NO event when Host and Monitor agree', () =>
+    Effect.gen(function* () {
+      const sessionId = randomUUID()
+      const store = yield* EventStore
+      const tool: ToolEntry = { description: 'A', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+      const divergences = yield* checkBindingDivergence(sessionId, [tool], [tool])
+      expect(divergences).toEqual([])
+      const events = yield* store.query({ sessionId })
+      expect(events.some(e => e.kind === EventKind.BindingDivergence)).toBeFalsy()
     }),
   )
 

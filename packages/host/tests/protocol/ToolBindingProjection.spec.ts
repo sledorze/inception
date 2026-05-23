@@ -12,7 +12,7 @@
  * `tests/integration/living-substrate.integration.test.ts`; here we only assert
  * the protocol surface.
  */
-import { Effect, Layer, ManagedRuntime } from 'effect'
+import { Effect, Layer } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 import { EventSourcedToolBindingProjection } from '../../src/adapters/driven/EventSourcedToolBindingProjection.ts'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
@@ -29,48 +29,34 @@ const SEED: readonly ToolEntry[] = [
   { description: 'B', inputSchema: {}, name: 'tool-b', roles: [] },
 ]
 
-const runContract = (name: string, makeRuntime: () => ManagedRuntime.ManagedRuntime<ToolBindingProjection, never>) => {
+const runContract = (name: string, projectionLayer: Layer.Layer<ToolBindingProjection>) => {
   describe(name, () => {
-    it('read returns an array containing the seed entries', async () => {
-      const rt = makeRuntime()
-      try {
-        const entries = await rt.runPromise(
-          Effect.gen(function* () {
-            const projection = yield* ToolBindingProjection
-            return yield* projection.read
-          }),
-        )
+    it.effect('read returns an array containing the seed entries', () =>
+      Effect.gen(function* () {
+        const projection = yield* ToolBindingProjection
+        const entries = yield* projection.read
         expect(Array.isArray(entries)).toBeTruthy()
         const names = entries.map(e => e.name).toSorted()
         expect(names).toEqual(['tool-a', 'tool-b'])
-      } finally {
-        await rt.dispose()
-      }
-    })
+      }).pipe(Effect.provide(projectionLayer)),
+    )
 
-    it('read is idempotent across successive calls (same seed, no events appended)', async () => {
-      const rt = makeRuntime()
-      try {
-        const [first, second] = await rt.runPromise(
-          Effect.gen(function* () {
-            const projection = yield* ToolBindingProjection
-            const a = yield* projection.read
-            const b = yield* projection.read
-            return [a, b] as const
-          }),
-        )
+    it.effect('read is idempotent across successive calls (same seed, no events appended)', () =>
+      Effect.gen(function* () {
+        const projection = yield* ToolBindingProjection
+        const first = yield* projection.read
+        const second = yield* projection.read
         expect(first.map(e => e.name).toSorted()).toEqual(second.map(e => e.name).toSorted())
-      } finally {
-        await rt.dispose()
-      }
-    })
+      }).pipe(Effect.provide(projectionLayer)),
+    )
   })
 }
 
-runContract('StaticToolBindingProjection', () => ManagedRuntime.make(StaticToolBindingProjection.layer(SEED)))
+runContract('StaticToolBindingProjection', StaticToolBindingProjection.layer(SEED))
 
-runContract('EventSourcedToolBindingProjection (no events)', () =>
-  ManagedRuntime.make(EventSourcedToolBindingProjection.layer(SEED).pipe(Layer.provide(InMemoryEventStore.layer))),
+runContract(
+  'EventSourcedToolBindingProjection (no events)',
+  EventSourcedToolBindingProjection.layer(SEED).pipe(Layer.provide(InMemoryEventStore.layer)),
 )
 
 // ─── Admission contract (event-sourced only) ──────────────────────────────

@@ -29,4 +29,5 @@ export const makeRegistryFromReader = (read: Effect.Effect<readonly ToolEntry[]>
         }),
       ),
     listTools: role => read.pipe(Effect.map(entries => entries.filter(e => visibleToRole(e, role)).map(toDescriptor))),
+    snapshot: read,
   })

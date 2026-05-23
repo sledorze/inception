@@ -39,7 +39,7 @@
     "test:coverage:ci": "vitest run --coverage --reporter dot --silent",
     "test:e2e": "playwright test",
     "test:watch": "vitest",
-    "typecheck": "tsgo --noEmit -p packages/host/tsconfig.json && tsgo --noEmit -p packages/app/tsconfig.json && tsgo --noEmit -p packages/backoffice/tsconfig.json"
+    "typecheck": "tsgo --noEmit -p packages/host/tsconfig.json && tsgo --noEmit -p packages/app/tsconfig.json && tsgo --noEmit -p packages/backoffice/tsconfig.json && tsgo --noEmit -p packages/monitor/tsconfig.json"
   },
   "devDependencies": {
     "@effect/language-service": "0.86.1",

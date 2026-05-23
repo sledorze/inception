@@ -75,9 +75,12 @@
         "packages/host/src/**/*.ts",
         "packages/app/src/**/*.{ts,tsx}",
         "packages/backoffice/src/**/*.{ts,tsx}",
+        "packages/monitor/src/**/*.ts",
+        "packages/monitor/tests/**/*.ts",
         "packages/host/tsconfig.json",
         "packages/app/tsconfig.json",
-        "packages/backoffice/tsconfig.json"
+        "packages/backoffice/tsconfig.json",
+        "packages/monitor/tsconfig.json"
       ],
       "outputs": []
     }

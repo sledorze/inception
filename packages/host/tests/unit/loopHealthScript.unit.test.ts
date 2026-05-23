@@ -34,18 +34,22 @@ afterAll(() => {
   rmSync(TMP, { force: true, recursive: true })
 })
 
+// Pin PAIN_OPEN=0 in every script invocation so severity-policy tests are
+// independent of the live PAIN backlog (which floats as PAINs open/close).
+const CLEAN_ENV: NodeJS.ProcessEnv = { ...process.env, TEST_PAIN_OPEN: '0' }
+
 const runMutated = (mutate: (src: string) => string): { exitCode: number; stdout: string } => {
   const original = readFileSync(SCRIPT_PATH, 'utf8')
   const mutated = mutate(original)
   const mutatedPath = join(TMP, `loop-health-${Date.now()}-${Math.random().toString(36).slice(2)}.sh`)
   writeFileSync(mutatedPath, mutated)
-  const result = spawnSync('bash', [mutatedPath], { cwd: REPO_ROOT, encoding: 'utf8' })
+  const result = spawnSync('bash', [mutatedPath], { cwd: REPO_ROOT, encoding: 'utf8', env: CLEAN_ENV })
   return { exitCode: result.status ?? -1, stdout: (result.stdout ?? '') + (result.stderr ?? '') }
 }
 
 describe('loop-health.sh — severity policy (P78 / 17.7a)', () => {
   it('current repo: AUTO clean → exit 0', () => {
-    const result = spawnSync('bash', [SCRIPT_PATH], { cwd: REPO_ROOT, encoding: 'utf8' })
+    const result = spawnSync('bash', [SCRIPT_PATH], { cwd: REPO_ROOT, encoding: 'utf8', env: CLEAN_ENV })
     expect(result.status).toBe(0)
   })
 

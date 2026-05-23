@@ -5,7 +5,7 @@
   "ignoreStatic": true,
   "incremental": true,
   "incrementalFile": "reports/stryker-incremental.json",
-  "mutate": ["packages/host/src/application/**/*.ts"],
+  "mutate": ["packages/host/src/application/**/*.ts", "packages/host/src/adapters/**/*.ts"],
   "packageManager": "pnpm",
   "plugins": ["@stryker-mutator/vitest-runner"],
   "reporters": ["html", "clear-text", "progress", "json"],

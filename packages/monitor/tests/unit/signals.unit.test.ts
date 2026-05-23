@@ -7,11 +7,17 @@
  * detection meaningful.
  */
 import { describe, expect, it } from 'vitest'
+import type { ObservedEvent } from '@app/host/src/ports/driving/ObservabilityGateway.ts'
 import { computeSignals } from '../../src/signals.ts'
 import type { MonitorSignal } from '../../src/signals.ts'
 
 // Minimal ObservedEvent shape for test purposes.
-const makeEvent = (actor: string, correlationId: string, kind = 'ToolResult', sessionId = 'sess-1') => ({
+const makeEvent = (
+  actor: ObservedEvent['actor'],
+  correlationId: string,
+  kind = 'ToolResult',
+  sessionId = 'sess-1',
+): ObservedEvent => ({
   actor,
   contentHash: 'hash',
   correlationId,

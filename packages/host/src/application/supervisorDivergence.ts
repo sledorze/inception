@@ -11,19 +11,22 @@
  */
 import { DateTime, Effect } from 'effect'
 import { EventKind } from '../domain/events.ts'
-import { makeCorrelationId, type SessionId } from '../domain/ids.ts'
+import { makeCorrelationId, makeSessionId } from '../domain/ids.ts'
 import { CurrentTenantId } from '../domain/tracing.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import type { SignalResult } from '../ports/driven/Supervisor.ts'
 
+// Accepts plain string for sessionId so the Monitor (separate trust domain)
+// can call us without importing brand constructors. Branded inside.
 export const checkSupervisorDivergence = (
-  sessionId: SessionId,
+  sessionIdInput: string,
   supervisorResults: readonly SignalResult[],
   monitorResults: readonly SignalResult[],
 ): Effect.Effect<readonly string[], never, EventStore> =>
   Effect.gen(function* () {
     const store = yield* EventStore
     const tenantId = yield* CurrentTenantId
+    const sessionId = makeSessionId(sessionIdInput)
     const divergences: string[] = []
 
     for (const supervisorResult of supervisorResults) {

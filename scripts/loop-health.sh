@@ -35,6 +35,9 @@ echo "L1  Friction → Fix"
 SUMMARY=$(node packages/host/bin/session-summary.mjs 2>/dev/null)
 PAIN_OPEN=$(echo "$SUMMARY" | grep '^PAIN:' | sed -E 's/^PAIN: ([0-9]+) .*/\1/' | head -1)
 PAIN_OPEN=${PAIN_OPEN:-0}
+# Test seam: loopHealthScript.unit.test.ts overrides PAIN_OPEN to isolate
+# severity-branch tests from the live backlog count.
+PAIN_OPEN=${TEST_PAIN_OPEN:-$PAIN_OPEN}
 
 if   [ "$PAIN_OPEN" -gt 4 ]; then
   auto_fail "PAIN backlog: $PAIN_OPEN open (target ≤4) — loop not closing"

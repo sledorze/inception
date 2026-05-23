@@ -28,6 +28,14 @@ export const EventKind = {
   ScriptExecuted: 'ScriptExecuted',
   SessionDeleted: 'SessionDeleted',
   SessionQuarantined: 'SessionQuarantined',
+  // L3.7 — Monitor recomputed the bound tool set independently and diverged from
+  // the Host's ToolBindingProjection. PAIN tool-binding-no-monitor-recomputation.
+  BindingDivergence: 'BindingDivergence',
+  // L3.7 — periodic Host-side publication of the live tool registry. Authoritative
+  // truth that the Monitor compares against its event-fold recomputation. The Host
+  // is the only legitimate emitter; cadence + emitter wiring tracked in PAIN
+  // `host-toolsnapshot-publisher-not-wired`.
+  ToolSnapshotPublished: 'ToolSnapshotPublished',
   SupervisorDivergence: 'SupervisorDivergence',
   SupervisorTrip: 'SupervisorTrip',
   TenantCreated: 'TenantCreated',
@@ -316,28 +324,9 @@ export const WorkflowJudgementRenderedPayload = Schema.Struct({
   workflowId: Schema.String,
 })
 
-// Phase 18 — Living substrate. Binding fact: as of this event, the tool with
-// id `toolId` is registered with the given descriptor. EventStore is truth;
-// the bound ToolRegistry is derived via projection (see EventSourcedToolRegistry).
-// C3: `signature`/`signerPublicKey` are optional in the schema (legacy decode)
-// but missing/invalid sig → `BindingRejected` + excluded from the projection.
-// Canonical signed surface = toolId+description+inputSchema+roles (see domain/binding.ts).
-export const ToolRegisteredPayload = Schema.Struct({
-  description: Schema.String,
-  inputSchema: Schema.Unknown,
-  roles: Schema.Array(Schema.String),
-  signature: Schema.optional(Schema.String),
-  signerPublicKey: Schema.optional(Schema.String),
-  toolId: Schema.String,
-})
-
-// C3 — supervisor's rejection event. `correlationId` references the original
-// `ToolRegistered` so admission scans stay idempotent.
-export const BindingRejectedPayload = Schema.Struct({
-  correlationId: Schema.String,
-  reason: Schema.Literals(['sig-missing', 'sig-invalid']),
-  toolId: Schema.String,
-})
+// Tool-binding payloads (ToolRegistered / BindingRejected / ToolSnapshotPublished /
+// BindingDivergence) live in `./eventToolBindingPayloads.ts` per P85 modularity.
+// Re-exported below for back-compat with existing call sites.
 
 export const PainItemOpenedPayload = Schema.Struct({
   bodyRef: Schema.String,
@@ -395,3 +384,9 @@ export {
   WorkflowEditProposedPayload,
   WorkflowEditRejectedPayload,
 } from './workflowEvolutionPayloads.ts'
+export {
+  BindingDivergencePayload,
+  BindingRejectedPayload,
+  ToolRegisteredPayload,
+  ToolSnapshotPublishedPayload,
+} from './eventToolBindingPayloads.ts'
