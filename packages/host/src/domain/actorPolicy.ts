@@ -64,6 +64,7 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.TenantCreated,
     EventKind.TenantGranted,
     EventKind.TenantRenamed,
+    EventKind.ToolRegistered, // Phase 18: live-tier binding fact emitted on tool registration
     EventKind.ToolResultObserved,
     EventKind.UnknownShapeObserved,
     EventKind.FitnessDrift, // 17.3 slice C: R9 drift signal emitted by the Host
