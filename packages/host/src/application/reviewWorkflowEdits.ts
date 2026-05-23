@@ -1,0 +1,123 @@
+/**
+ * Workflow-edit review — application functions (17.3 slice B, sibling of reviewDocumentEdits.ts).
+ *
+ * Same shape as the agent.md review queue (Phase 15.3) but applies to workflow
+ * definitions: approve calls WorkflowStore.save (which bumps version + archives
+ * the previous), reject emits WorkflowEditRejected (triggers L2.8 cooldown).
+ *
+ * L2.6 — Claude is the single promoter. Approve/Reject events carry actor='claude'.
+ */
+import { DateTime, Effect, Schema } from 'effect'
+import { EventKind, WorkflowEditProposedPayload, WorkflowEditRejectedPayload } from '../domain/events.ts'
+import { CurrentTenantId } from '../domain/tracing.ts'
+import { Workflow } from '../domain/workflow.ts'
+import { EventStore } from '../ports/driven/EventStore.ts'
+import type { StoredEvent } from '../ports/driven/EventStore.ts'
+import { WorkflowStore } from '../ports/driven/WorkflowStore.ts'
+
+const findProposedWorkflowEdit = (all: readonly StoredEvent[], proposalId: string): StoredEvent | undefined =>
+  all.find(e => e.kind === EventKind.WorkflowEditProposed && e.contentHash === proposalId)
+
+/** Lists WorkflowEditProposed events that have not yet been approved or rejected. */
+export const listPendingWorkflowEdits: Effect.Effect<readonly StoredEvent[], never, EventStore> = Effect.gen(
+  function* () {
+    const store = yield* EventStore
+    const all = yield* store.query({}).pipe(Effect.orDie)
+    const decided = new Set<string>()
+    for (const e of all) {
+      if (e.kind === EventKind.WorkflowEditRejected || e.kind === EventKind.WorkflowEditApproved) {
+        const payload = e.payload as { proposalId?: string }
+        if (payload.proposalId !== undefined) {
+          decided.add(payload.proposalId)
+        }
+      }
+    }
+    return all.filter(e => e.kind === EventKind.WorkflowEditProposed && !decided.has(e.contentHash))
+  },
+).pipe(Effect.withSpan('ReviewWorkflowEdits.list'))
+
+/**
+ * Approve a WorkflowEditProposed: persist the new definition via WorkflowStore.save
+ * (which bumps version + runs validateWorkflow again as a defence-in-depth check),
+ * then emit WorkflowEditApproved carrying the new version.
+ *
+ * Returns the new version number on success; dies if the proposal cannot be found
+ * or the embedded definition fails to decode (those are admin-only call paths —
+ * a malformed proposal here is a programmer/data-corruption bug, not a user error).
+ */
+export const approveWorkflowEdit = Effect.fn('ReviewWorkflowEdits.approve')(function* (proposalId: string) {
+  const store = yield* EventStore
+  const workflowStore = yield* WorkflowStore
+  const tenantId = yield* CurrentTenantId
+  const all = yield* store.query({}).pipe(Effect.orDie)
+
+  const proposal = findProposedWorkflowEdit(all, proposalId)
+  if (proposal === undefined) {
+    return yield* Effect.die(`workflow-edit proposal not found: ${proposalId}`)
+  }
+  const proposalPayload = yield* Schema.decodeUnknownEffect(WorkflowEditProposedPayload)(proposal.payload).pipe(
+    Effect.orDie,
+  )
+
+  // The embedded `definition` is a JSON-stringified Workflow; round-trip through the schema
+  // to catch any drift between proposal time and approve time.
+  const rawDefinition: unknown = JSON.parse(proposalPayload.definition)
+  const decoded = yield* Schema.decodeUnknownEffect(Workflow)(rawDefinition).pipe(Effect.orDie)
+
+  // Bump version off the current (not the proposal — handles the case where another edit
+  // landed between propose and approve). updatedAt is set to now.
+  const currentOpt = yield* workflowStore.get(proposalPayload.workflowId).pipe(Effect.orDie)
+  const previousVersion = currentOpt._tag === 'Some' ? currentOpt.value.version : 0
+  const nowIso = DateTime.formatIso(yield* DateTime.now)
+  const newDefinition: Workflow = { ...decoded, updatedAt: nowIso, version: previousVersion + 1 }
+
+  const saved = yield* workflowStore.save(newDefinition).pipe(Effect.orDie)
+
+  yield* store
+    .append({
+      actor: 'claude',
+      correlationId: proposal.correlationId,
+      kind: EventKind.WorkflowEditApproved,
+      occurredAt: DateTime.formatIso(yield* DateTime.now),
+      payload: { newVersion: saved.version, proposalId, workflowId: proposalPayload.workflowId },
+      schemaV: 1,
+      sessionId: proposal.sessionId,
+      storyRef: 'S17',
+      tenantId,
+    })
+    .pipe(Effect.orDie)
+
+  return { newVersion: saved.version, workflowId: proposalPayload.workflowId }
+})
+
+/** Reject a WorkflowEditProposed: emit WorkflowEditRejected (triggers L2.8 cooldown). */
+export const rejectWorkflowEdit = Effect.fn('ReviewWorkflowEdits.reject')(function* (
+  proposalId: string,
+  reason: string,
+) {
+  const store = yield* EventStore
+  const tenantId = yield* CurrentTenantId
+  const all = yield* store.query({}).pipe(Effect.orDie)
+
+  const proposal = findProposedWorkflowEdit(all, proposalId)
+  if (proposal === undefined) {
+    return yield* Effect.die(`workflow-edit proposal not found: ${proposalId}`)
+  }
+
+  const payload = { proposalId, reason }
+  yield* Schema.decodeUnknownEffect(WorkflowEditRejectedPayload)(payload).pipe(Effect.orDie)
+
+  yield* store
+    .append({
+      actor: 'claude',
+      correlationId: proposal.correlationId,
+      kind: EventKind.WorkflowEditRejected,
+      occurredAt: DateTime.formatIso(yield* DateTime.now),
+      payload,
+      schemaV: 1,
+      sessionId: proposal.sessionId,
+      storyRef: 'S17',
+      tenantId,
+    })
+    .pipe(Effect.orDie)
+})

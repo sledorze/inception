@@ -47,6 +47,11 @@ export const EventKind = {
   AlfredAnalysisFailed: 'AlfredAnalysisFailed',
   // 17.2b: Alfred publishes a named report to the back-office via generate-report
   AlfredReportPublished: 'AlfredReportPublished',
+  // 17.3 slice B: Alfred proposes an edit to a workflow definition; same review queue
+  //               pattern as WorkingMethodEditProposed for agent.md (S4 / Phase-15.3).
+  WorkflowEditProposed: 'WorkflowEditProposed',
+  WorkflowEditApproved: 'WorkflowEditApproved',
+  WorkflowEditRejected: 'WorkflowEditRejected',
   // S6: Conversation title events
   ConversationTitled: 'ConversationTitled',
   ConversationRenamed: 'ConversationRenamed',
@@ -164,33 +169,7 @@ export const TenantRenamedPayload = Schema.Struct({
 })
 
 // ─── HTTP request body schemas ─────────────────────────────────────────────────
-
-export const SubmitGoalBody = Schema.Struct({
-  goal: Schema.String,
-  handleId: HandleId,
-  sessionId: Schema.optional(SessionId),
-})
-
-export const RejectGoalBody = Schema.Struct({
-  reason: Schema.optional(Schema.String),
-  sessionId: Schema.optional(SessionId),
-})
-
-export const RespondBody = Schema.Struct({
-  answer: Schema.String,
-  correlationId: CorrelationId,
-})
-
-export const FlagExchangeBody = Schema.Struct({
-  note: Schema.String,
-  severity: Schema.Literals(['observation', 'issue', 'blocker']),
-})
-
-export const AmendAgentMdBody = Schema.Struct({
-  content: Schema.String,
-  patternIds: Schema.optional(Schema.Array(Schema.String)),
-  rationale: Schema.String,
-})
+// Extracted to ./eventBodies.ts (P85 modularity ratchet); re-exported below for back-compat.
 
 // S4: Georges-proposed working-method document edit (distinct from capability proposals).
 export const WorkingMethodEditProposedPayload = Schema.Struct({
@@ -247,9 +226,28 @@ export const AlfredReportPublishedPayload = Schema.Struct({
   reportName: Schema.String,
 })
 
-// S5: Request body for POST /api/admin/alfred/analyze.
-export const AlfredAnalyzeBody = Schema.Struct({
-  hint: Schema.optional(Schema.String),
+// 17.3 slice B: workflow-edit lifecycle (mirror of WorkingMethodEdit* for agent.md).
+// `definition` is embedded as JSON-stringified Workflow to keep the event-log
+// payload schema-stable across Workflow domain refactors (compatible with the
+// JSON-as-blob convention already used by other large structured payloads).
+export const WorkflowEditProposedPayload = Schema.Struct({
+  definition: Schema.String, // JSON.stringify(Workflow); decoded via Schema.parseJson(Workflow) at consumption
+  evidenceCorrelationIds: Schema.Array(Schema.String),
+  rationale: Schema.String,
+  // The workflow being edited (must already exist in WorkflowStore).
+  workflowId: Schema.String,
+})
+
+export const WorkflowEditApprovedPayload = Schema.Struct({
+  // The newly-saved WorkflowVersion number after applying the edit.
+  newVersion: Schema.Number,
+  proposalId: Schema.String,
+  workflowId: Schema.String,
+})
+
+export const WorkflowEditRejectedPayload = Schema.Struct({
+  proposalId: Schema.String,
+  reason: Schema.String,
 })
 
 // S6: Conversation title payloads.
@@ -263,11 +261,6 @@ export const ConversationRenamedPayload = Schema.Struct({
   prevTitle: Schema.String,
   sessionId: SessionId,
   title: Schema.String,
-})
-
-// S6: Request body for POST /api/sessions/:id/rename.
-export const RenameConversationBody = Schema.Struct({
-  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
 })
 
 // S17: Workflow execution event payloads.
@@ -377,7 +370,15 @@ export const TodoItemStartedPayload = Schema.Struct({
   todoId: Schema.String,
 })
 
-// Request body for POST /api/admin/workflows/:id/run.
-export const WorkflowRunBody = Schema.Struct({
-  correlationId: Schema.optional(Schema.String),
-})
+// ─── re-export HTTP body schemas extracted to ./eventBodies.ts (P85) ──────────
+
+export {
+  AlfredAnalyzeBody,
+  AmendAgentMdBody,
+  FlagExchangeBody,
+  RejectGoalBody,
+  RenameConversationBody,
+  RespondBody,
+  SubmitGoalBody,
+  WorkflowRunBody,
+} from './eventBodies.ts'
