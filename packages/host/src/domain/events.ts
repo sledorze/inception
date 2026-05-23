@@ -76,6 +76,8 @@ export const EventKind = {
   TodoItemOpened: 'TodoItemOpened',
   TodoItemCompleted: 'TodoItemCompleted',
   TodoItemStarted: 'TodoItemStarted',
+  // C3 — supervisor rejects an unsigned/invalid-sig `ToolRegistered` (PAIN unsigned-binding-admission).
+  BindingRejected: 'BindingRejected',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -317,10 +319,23 @@ export const WorkflowJudgementRenderedPayload = Schema.Struct({
 // Phase 18 — Living substrate. Binding fact: as of this event, the tool with
 // id `toolId` is registered with the given descriptor. EventStore is truth;
 // the bound ToolRegistry is derived via projection (see EventSourcedToolRegistry).
+// C3: `signature`/`signerPublicKey` are optional in the schema (legacy decode)
+// but missing/invalid sig → `BindingRejected` + excluded from the projection.
+// Canonical signed surface = toolId+description+inputSchema+roles (see domain/binding.ts).
 export const ToolRegisteredPayload = Schema.Struct({
   description: Schema.String,
   inputSchema: Schema.Unknown,
   roles: Schema.Array(Schema.String),
+  signature: Schema.optional(Schema.String),
+  signerPublicKey: Schema.optional(Schema.String),
+  toolId: Schema.String,
+})
+
+// C3 — supervisor's rejection event. `correlationId` references the original
+// `ToolRegistered` so admission scans stay idempotent.
+export const BindingRejectedPayload = Schema.Struct({
+  correlationId: Schema.String,
+  reason: Schema.Literals(['sig-missing', 'sig-invalid']),
   toolId: Schema.String,
 })
 

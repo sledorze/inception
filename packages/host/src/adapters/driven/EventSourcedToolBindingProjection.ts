@@ -10,26 +10,43 @@
  *     reached through their published surfaces only.
  *   - **No feature envy** — event-to-entry decoding lives here; role-scoping
  *     and lookup live in `helpers/makeToolRegistry`.
+ *   - **Admission by signature** (C3 / PAIN `unsigned-binding-admission`) —
+ *     a `ToolRegistered` event whose Ed25519 signature is missing or invalid
+ *     is excluded from the projection. Same `verifyBindingSignature` primitive
+ *     the supervisor uses to emit `BindingRejected`, so admission and exclusion
+ *     never diverge. Seed entries bypass this gate (they are trusted by
+ *     construction — they ship in the kernel/seed manifest).
  *
  * PERF: O(N) in the number of `ToolRegistered` events on every read.
  * Incremental folding / caching is deferred until a future test demands it.
  */
 import { Effect, Layer, Schema } from 'effect'
+import { verifyBindingSignature } from '../../domain/binding.ts'
 import { EventKind, ToolRegisteredPayload } from '../../domain/events.ts'
 import type { ToolEntry } from '../../domain/toolEntry.ts'
 import { EventStore, type StoredEvent } from '../../ports/driven/EventStore.ts'
 import { ToolBindingProjection } from '../../ports/driven/ToolBindingProjection.ts'
 
-// Pure: decode a single `ToolRegistered` event payload into a `ToolEntry`.
-const eventToEntry = (event: StoredEvent): Effect.Effect<ToolEntry> =>
+// Pure: decode a single `ToolRegistered` event payload into a `ToolEntry`,
+// returning `null` if the signature fails admission. Excluded events never
+// reach the merge step.
+const eventToEntryOrNull = (event: StoredEvent): Effect.Effect<ToolEntry | null> =>
   Schema.decodeUnknownEffect(ToolRegisteredPayload)(event.payload).pipe(
     Effect.orDie,
-    Effect.map(payload => ({
-      description: payload.description,
-      inputSchema: payload.inputSchema,
-      name: payload.toolId,
-      roles: payload.roles,
-    })),
+    Effect.flatMap(payload =>
+      verifyBindingSignature(payload).pipe(
+        Effect.map(verdict =>
+          verdict.valid ?
+            ({
+              description: payload.description,
+              inputSchema: payload.inputSchema,
+              name: payload.toolId,
+              roles: payload.roles,
+            } satisfies ToolEntry)
+          : null,
+        ),
+      ),
+    ),
   )
 
 // Pure: last-writer-wins fold by tool name. Events are append-ordered, so the
@@ -55,7 +72,8 @@ export const EventSourcedToolBindingProjection = {
         const store = yield* EventStore
         const read = Effect.gen(function* () {
           const events = yield* store.query({ kind: [EventKind.ToolRegistered] }).pipe(Effect.orDie)
-          const registered = yield* Effect.all(events.map(eventToEntry))
+          const decoded = yield* Effect.all(events.map(eventToEntryOrNull))
+          const registered = decoded.filter((e): e is ToolEntry => e !== null)
           return mergeSeedWithRegistered(seed, registered)
         })
         return ToolBindingProjection.of({ read })

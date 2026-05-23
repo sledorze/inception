@@ -13,6 +13,8 @@ import { Effect, Layer } from 'effect'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { EventSourcedToolBindingProjection } from '../../src/adapters/driven/EventSourcedToolBindingProjection.ts'
 import { ProjectedToolRegistry } from '../../src/adapters/driven/ProjectedToolRegistry.ts'
+import { signBinding } from '../../src/domain/binding.ts'
+import { generateKeypair } from '../../src/domain/ceremony.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { ToolEntry } from '../../src/domain/toolEntry.ts'
@@ -50,15 +52,22 @@ const ECHO_V2_PAYLOAD = {
   toolId: 'echo-v2',
 } as const
 
+// C3 (PAIN `unsigned-binding-admission`): bindings appended via the event store
+// must be signed or they're rejected by `EventSourcedToolBindingProjection`.
+// A single test-scoped keypair is enough — admission only checks the signature,
+// not the signer identity (kernel directory is a later phase).
+const SIGNING_KEYPAIR = generateKeypair('claude')
+
 const appendToolRegistered = (payload: typeof ECHO_V2_PAYLOAD, suffix = '') =>
   Effect.gen(function* () {
     const store = yield* EventStore
+    const signed = yield* signBinding(payload, SIGNING_KEYPAIR.privateKeyPem)
     yield* store.append({
       actor: 'host',
       correlationId: `living-substrate-test${suffix}`,
       kind: EventKind.ToolRegistered,
       occurredAt: '2026-05-23T00:00:00.000Z',
-      payload,
+      payload: { ...payload, signature: signed.signature, signerPublicKey: signed.signerPublicKey },
       schemaV: 1,
       sessionId: `living-substrate-test${suffix}`,
       storyRef: 'PAIN/living-system-single-deploy',
