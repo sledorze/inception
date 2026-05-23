@@ -103,6 +103,26 @@ for file in "${TEST_FILES[@]+"${TEST_FILES[@]}"}"; do
   fi
 done
 
+# ── 3b. `it(...)` (not `it.effect(...)`) in a file that imports `it` from
+#       `@effect/vitest`. CLAUDE.md mandates `it.effect` whenever the
+#       Effect-aware harness is loaded — otherwise tests bypass TestClock,
+#       structured error channels, and the test scheduler. PAIN
+#       `test-pattern-it-effect-not-enforced`.
+for file in "${TEST_FILES[@]+"${TEST_FILES[@]}"}"; do
+  # Must import `it` from @effect/vitest. Allow re-exports / arbitrary positions.
+  if grep -qE "from ['\"]@effect/vitest['\"]" "$file" 2>/dev/null \
+     && grep -qE "\\bit\\b[^.]*from ['\"]@effect/vitest['\"]" "$file" 2>/dev/null; then
+    # Flag any `it(` call that isn't `it.effect(`, `it.scoped(`, `it.live(`, or `it.skip(`.
+    if grep -nE "^[[:space:]]*it\\(|[^.a-zA-Z_]it\\(" "$file" 2>/dev/null | grep -v "it\\." | grep -q .; then
+      echo "ERROR $file: uses plain it(...) while importing it from '@effect/vitest'."
+      echo "  → Use: it.effect('name', () => Effect.gen(...))"
+      echo "  If you genuinely need a non-Effect test (DOM, sync), import { it } from 'vitest' instead."
+      grep -nE "^[[:space:]]*it\\(|[^.a-zA-Z_]it\\(" "$file" | grep -v "it\\." | head -3
+      FAIL=1
+    fi
+  fi
+done
+
 
 # ── 4. correlationId: randomUUID() inside an adapter ─────────────────────────
 # Adapters that call store.append must inherit the request's correlation ID
