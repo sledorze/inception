@@ -6,6 +6,7 @@ import { makeSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
 import { runStep } from './helpers/runStep.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
+import { HostStepRegistry } from '../../ports/driven/HostStepRegistry.ts'
 import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
 import { WorkflowStore } from '../../ports/driven/WorkflowStore.ts'
 import { WorkflowRunner } from '../../ports/driven/WorkflowRunner.ts'
@@ -19,6 +20,7 @@ export const InMemoryWorkflowRunner = {
       const eventStore = yield* EventStore
       const workflowStore = yield* WorkflowStore
       const sandboxExec = yield* SandboxExecutor
+      const hostStepRegistry = yield* HostStepRegistry
 
       return WorkflowRunner.of({
         run: (workflow: Workflow, runId: string) =>
@@ -66,6 +68,7 @@ export const InMemoryWorkflowRunner = {
               yield* runStep(step, { correlationId, runId, workflowId: workflow.id }).pipe(
                 Effect.provideService(SandboxExecutor, sandboxExec),
                 Effect.provideService(EventStore, eventStore),
+                Effect.provideService(HostStepRegistry, hostStepRegistry),
                 Effect.orDie,
               )
 

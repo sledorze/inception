@@ -8,7 +8,7 @@ import { DateTime, Duration, Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 import { describe, expect, it } from '@effect/vitest'
 import { InMemoryGitLog } from '../../src/adapters/driven/InMemoryGitLog.ts'
-import { computeLastMatchRecency } from '../../src/application/computeLastMatchRecency.ts'
+import { computeLastMatchRecency } from '../../src/application/helpers/computeLastMatchRecency.ts'
 
 // Absolute time is irrelevant — only `daysAgo` deltas matter. Anchor 100
 // days after epoch so commit timestamps stay positive even with `daysAgo`

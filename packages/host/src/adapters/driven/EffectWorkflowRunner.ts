@@ -21,6 +21,7 @@ import { EventKind } from '../../domain/events.ts'
 import { makeCorrelationId, makeSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
+import { HostStepRegistry } from '../../ports/driven/HostStepRegistry.ts'
 import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
 import { WorkflowRunner } from '../../ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../../ports/driven/WorkflowStore.ts'
@@ -36,6 +37,7 @@ export const EffectWorkflowRunner = {
       const eventStore = yield* EventStore
       const workflowStore = yield* WorkflowStore
       const sandboxExec = yield* SandboxExecutor
+      const hostStepRegistry = yield* HostStepRegistry
       const engine = yield* WorkflowEngine
 
       type CompiledWf = ReturnType<typeof compileDefinition>
@@ -97,6 +99,7 @@ export const EffectWorkflowRunner = {
               execute: runStep(step, { correlationId, runId: payload.runId, workflowId: def.id }).pipe(
                 Effect.provideService(SandboxExecutor, sandboxExec),
                 Effect.provideService(EventStore, eventStore),
+                Effect.provideService(HostStepRegistry, hostStepRegistry),
                 Effect.tapError(err =>
                   Effect.gen(function* () {
                     const failedAt = DateTime.formatIso(yield* DateTime.now)

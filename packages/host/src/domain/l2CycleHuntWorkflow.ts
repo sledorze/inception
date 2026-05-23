@@ -36,7 +36,7 @@ export const makeL2CycleHuntWorkflow = (): Workflow => ({
   name: 'L2 — Cycle-Hunt',
   steps: [
     {
-      command: 'scripts/loop-health.sh --l2-recency',
+      command: 'host:l2-recency',
       dependsOn: [],
       id: 'recency-of-last-hunt',
       name: 'Last hunt within 14 days — fail if older (AUTO)',

@@ -14,6 +14,7 @@ import { WorkflowEngine } from 'effect/unstable/workflow'
 import { expect, layer } from '@effect/vitest'
 import { EffectWorkflowRunner } from '../../src/adapters/driven/EffectWorkflowRunner.ts'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
+import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { EventKind } from '../../src/domain/events.ts'
@@ -32,6 +33,7 @@ const testLayer = (() => {
     Layer.provide(workflowStoreLayer),
     Layer.provide(eventStoreLayer),
     Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({})),
     Layer.provide(WorkflowEngine.layerMemory),
   )
   return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)

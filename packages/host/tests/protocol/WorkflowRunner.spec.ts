@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import { EffectWorkflowRunner } from '../../src/adapters/driven/EffectWorkflowRunner.ts'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
+import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { EventKind, WorkflowStepStartedPayload } from '../../src/domain/events.ts'
@@ -175,6 +176,7 @@ const makeInMemoryLayer = (): Layer.Layer<RunnerContext> => {
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({})),
   )
   return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
 }
@@ -187,6 +189,7 @@ const makeEffectLayer = (): Layer.Layer<RunnerContext> => {
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({})),
     Layer.provide(WorkflowEngine.layerMemory),
   )
   return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)

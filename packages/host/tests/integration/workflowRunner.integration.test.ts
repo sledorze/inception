@@ -8,6 +8,7 @@ import { Effect, Layer, ManagedRuntime, Schema } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
+import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemoryTriggerBus } from '../../src/adapters/driven/InMemoryTriggerBus.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
@@ -29,6 +30,7 @@ const makeLayer = (): Layer.Layer<TestContext> => {
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({})),
   )
   const triggerBusLayer = InMemoryTriggerBus.layer.pipe(Layer.provide(workflowStoreLayer), Layer.provide(runnerLayer))
   return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, triggerBusLayer, sandboxLayer)

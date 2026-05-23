@@ -18,6 +18,7 @@ import { Effect, Layer, ManagedRuntime } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
+import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { EventKind } from '../../src/domain/events.ts'
@@ -44,6 +45,7 @@ const makeLayer = (): Layer.Layer<TestContext> => {
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({})),
   )
   return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, sandboxLayer)
 }

@@ -11,6 +11,7 @@ import { ClusterWorkflowEngine, SingleRunner } from 'effect/unstable/cluster'
 import * as SqliteClientLib from '@effect/sql-sqlite-node/SqliteClient'
 import { describe, expect, it } from '@effect/vitest'
 import { EffectWorkflowRunner } from '../../src/adapters/driven/EffectWorkflowRunner.ts'
+import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { SqliteEventStore } from '../../src/adapters/driven/SqliteEventStore.ts'
@@ -53,6 +54,7 @@ const makeLayer = () => {
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({})),
     Layer.provide(workflowEngineLayer),
   )
   return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer)

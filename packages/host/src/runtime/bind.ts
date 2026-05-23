@@ -29,8 +29,12 @@ import { EventStoreWorkItemGateway } from '../adapters/driving/EventStoreWorkIte
 import { GeorgesToolkit, GeorgesToolkitLive } from '../adapters/driving/GeorgesToolkit.ts'
 import type { CredentialEntry } from '../adapters/driving/ScryptAuthGateway.ts'
 import { ScryptAuthGateway } from '../adapters/driving/ScryptAuthGateway.ts'
+import { InMemoryHostStepRegistry } from '../adapters/driven/InMemoryHostStepRegistry.ts'
+import { NodeGitLog } from '../adapters/driven/NodeGitLog.ts'
+import { L2_RECENCY_KEY, l2RecencyAutoStep } from '../application/l2RecencyAutoStep.ts'
 import { makeL1FrictionFixWorkflow } from '../domain/l1FrictionFixWorkflow.ts'
 import { makeL2CycleHuntWorkflow } from '../domain/l2CycleHuntWorkflow.ts'
+import { GitLog } from '../ports/driven/GitLog.ts'
 
 export { GeorgesToolkit }
 
@@ -182,10 +186,30 @@ const workflowEngineLayer = Layer.unwrap(
   }),
 )
 
+// GitLog: read-only host-trusted access to `git log`. Used by meta-loop
+// AUTO checks (L2 recency, future L5/…) via the HostStepRegistry. Runs
+// against the workspace root so commits authored in any package are
+// visible.
+const gitLogLayer = NodeGitLog.layer(WORKSPACE_ROOT)
+
+// HostStepRegistry: meta-loop AUTO steps dispatch here instead of the
+// sandbox when their `command` starts with `host:`. Each bound effect
+// has its dependencies (GitLog, EventStore, …) provided at registry-build
+// time so the port type stays narrow (`Effect<void, HostStepError>`).
+const hostStepRegistryLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const gitLog = yield* GitLog
+    return InMemoryHostStepRegistry.layer({
+      [L2_RECENCY_KEY]: l2RecencyAutoStep.pipe(Effect.provideService(GitLog, gitLog)),
+    })
+  }),
+).pipe(Layer.provide(gitLogLayer))
+
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
   Layer.provide(workflowStoreLayer),
   Layer.provide(eventStoreLayer),
   Layer.provide(sandboxLayer),
+  Layer.provide(hostStepRegistryLayer),
   Layer.provide(workflowEngineLayer),
 )
 
@@ -195,6 +219,7 @@ const workflowRunnerTestLayer = EffectWorkflowRunner.layer.pipe(
   Layer.provide(workflowStoreLayer),
   Layer.provide(eventStoreLayer),
   Layer.provide(sandboxLayer),
+  Layer.provide(hostStepRegistryLayer),
   Layer.provide(workflowEngineLayerMemory),
 )
 
