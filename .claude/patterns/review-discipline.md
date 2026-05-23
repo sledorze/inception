@@ -113,9 +113,15 @@ include a _Scope of this closure_ / _What's left_ section that names:
 A "fully done" claim with no named deferral is almost always wrong for
 non-trivial work. Silent gaps regress invisibly.
 
-When the same gap reappears unnamed across three PRs, **promote** it:
-add a pre-commit check, a new prescriptive pattern, or escalate to a
-PAIN.
+**Enforced via `commit-msg` hook** (`review-discipline-deferred-scope`
+in `lefthook.yml`): `feat:` and `refactor:` commit messages must contain
+one of the markers — `Scope:`, `Deferred:`, `What's left:`, `Out of
+scope`, `Not …yet`, `follow-up`, `deferral`. Use `Deferred: none` if the
+commit truly leaves nothing. Verified to fire on synthetic violations.
+
+When the same gap reappears unnamed across three PRs, **promote** it
+further: add a dep-cruiser rule, a new prescriptive pattern, or
+escalate to a PAIN.
 
 ## How to use
 
