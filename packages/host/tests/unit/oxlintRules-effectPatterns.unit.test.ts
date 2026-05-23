@@ -39,10 +39,24 @@ const dateClockCases: { desc: string; expectError: boolean; expectMsg?: string; 
     src: `declare const ms: number\nconst _x = new Date(ms).toISOString()\n`,
   },
   {
-    desc: 'Date.now() in tests/ → allowed',
-    expectError: false,
+    desc: 'Date.now() in tests/ → error',
+    expectError: true,
+    expectMsg: 'Clock',
     path: 'packages/host/tests/unit/probe_date.ts',
     src: `const _x = Date.now()\n`,
+  },
+  {
+    desc: 'new Date() in tests/ → error',
+    expectError: true,
+    expectMsg: 'Clock',
+    path: 'packages/host/tests/unit/probe_newdate_tests.ts',
+    src: `const _x = new Date()\n`,
+  },
+  {
+    desc: 'new Date() in exempted oxlint-rules test file → allowed',
+    expectError: false,
+    path: 'packages/host/tests/unit/oxlintRules-effectPatterns.unit.test.ts',
+    src: `const _x = new Date()\n`,
   },
 ]
 

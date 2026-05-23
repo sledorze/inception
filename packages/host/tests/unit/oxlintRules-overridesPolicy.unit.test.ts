@@ -25,12 +25,12 @@ describe('P23 — oxlint overrides are a closed list (acceptance)', () => {
     expect(config.overrides.length).toBe(1)
   })
 
-  it('host config override count is exactly 4 — any new block must update this test', () => {
+  it('host config override count is exactly 5 — any new block must update this test', () => {
     const raw = readFileSync(HOST_CONFIG, 'utf8')
     const config = JSON.parse(raw) as {
       overrides: { files: string[]; rules: Record<string, unknown> }[]
     }
-    expect(config.overrides.length).toBe(4)
+    expect(config.overrides.length).toBe(5)
   })
 
   it('the no-restricted-imports "off" override allow-list contains exactly the sanctioned paths', () => {
@@ -76,10 +76,12 @@ describe('P23 — oxlint overrides are a closed list (acceptance)', () => {
     // Block 2: **/tests/**/*.ts — Effect test-discipline rules + barrel import ban enforced
     const b2 = overrides[2]?.rules ?? {}
     expect(Object.keys(b2).toSorted()).toEqual([
+      'effect-patterns/no-date-clock',
       'effect-patterns/no-effect-gen-without-vitest',
       'effect-patterns/no-runpromise-in-tests',
       'no-restricted-imports',
     ])
+    expect(sev(b2['effect-patterns/no-date-clock'])).toBe('error')
     expect(sev(b2['effect-patterns/no-effect-gen-without-vitest'])).toBe('error')
     expect(sev(b2['effect-patterns/no-runpromise-in-tests'])).toBe('error')
     expect(sev(b2['no-restricted-imports'])).toBe('error')
@@ -88,6 +90,11 @@ describe('P23 — oxlint overrides are a closed list (acceptance)', () => {
     const b3 = overrides[3]?.rules ?? {}
     expect(Object.keys(b3).toSorted()).toEqual(['effect-patterns/no-effect-gen-without-vitest'])
     expect(sev(b3['effect-patterns/no-effect-gen-without-vitest'])).toBe('off')
+
+    // Block 4: oxlint-rules test file — no-date-clock off (legitimately uses new Date() to test the rule)
+    const b4 = overrides[4]?.rules ?? {}
+    expect(Object.keys(b4).toSorted()).toEqual(['effect-patterns/no-date-clock'])
+    expect(sev(b4['effect-patterns/no-date-clock'])).toBe('off')
   })
 
   it('the effect-gen "off" override applies only to **/tests/helpers/**', () => {

@@ -27,6 +27,7 @@ import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
 import { Supervisor } from '../../src/ports/driven/Supervisor.ts'
 import type { SignalResult } from '../../src/ports/driven/Supervisor.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 const testLayer = InProcessSupervisor.layer.pipe(Layer.provideMerge(InMemoryEventStore.layer))
 
@@ -39,7 +40,7 @@ const makeEvent = (
   actor,
   correlationId,
   kind,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: {},
   schemaV: 1,
   sessionId,
@@ -55,7 +56,7 @@ layer(testLayer)('L3.7 — Continuous Risk Supervision', it => {
         actor: 'host',
         correlationId: randomUUID(),
         kind: EventKind.HandleExhausted,
-        occurredAt: new Date().toISOString(),
+        occurredAt: FIXED_ISO,
         payload: { bitsConsumed: 80_001, handleId: 'h1' },
         schemaV: 1,
         sessionId,

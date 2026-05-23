@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
 import { InMemoryVariantLog } from '../../src/adapters/driven/InMemoryVariantLog.ts'
 import { VariantLog } from '../../src/ports/driven/VariantLog.ts'
 import type { VariantEntry } from '../../src/ports/driven/VariantLog.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -16,7 +17,7 @@ const makeEntry = (overrides: Partial<VariantEntry> = {}): VariantEntry => ({
   budgetConsumed: { costUsd: 0.001, tokens: 100 },
   fitnessVector: { correctness: 0.9, status: undefined },
   modelId: 'test-model',
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   primitiveCompositionHash: 'abc123',
   promptHash: 'def456',
   roleVersionHash: '0.1.0',

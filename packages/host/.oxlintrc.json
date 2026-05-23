@@ -69,6 +69,7 @@
     {
       "files": ["**/tests/**/*.ts"],
       "rules": {
+        "effect-patterns/no-date-clock": "error",
         "effect-patterns/no-effect-gen-without-vitest": "error",
         "effect-patterns/no-runpromise-in-tests": "error",
         "no-restricted-imports": [
@@ -88,6 +89,12 @@
       "files": ["**/tests/helpers/**/*.ts"],
       "rules": {
         "effect-patterns/no-effect-gen-without-vitest": "off"
+      }
+    },
+    {
+      "files": ["**/tests/unit/oxlintRules-effectPatterns.unit.test.ts"],
+      "rules": {
+        "effect-patterns/no-date-clock": "off"
       }
     }
   ],

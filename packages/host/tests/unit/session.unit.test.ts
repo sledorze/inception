@@ -5,6 +5,7 @@
  *   (a) success — returns the bootstrap agent.md content with a known stable marker
  *   (b) SessionError — raised with populated cause when the file is missing
  */
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from '@effect/vitest'
@@ -24,7 +25,7 @@ describe(readAgentMd, () => {
 
   it.effect('raises SessionError with a populated cause when the file is missing', () =>
     Effect.gen(function* () {
-      const missing = join(tmpdir(), `no-such-agent-md-${Date.now()}.md`)
+      const missing = join(tmpdir(), `no-such-agent-md-${randomUUID()}.md`)
       const err = yield* Effect.flip(readAgentMd({ path: missing }))
       expect(err).toBeInstanceOf(SessionError)
       expect(err.cause).toBeDefined()

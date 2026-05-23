@@ -21,7 +21,7 @@ const STUB_CONTENT = 'Hello from live-URL stub.'
 
 const makeStubCompletion = () => ({
   choices: [{ finish_reason: 'stop', index: 0, message: { content: STUB_CONTENT, role: 'assistant' } }],
-  created: Math.floor(Date.now() / 1000),
+  created: 1_700_000_000,
   id: 'chatcmpl-stub-live',
   model: 'stub-model',
   object: 'chat.completion',
@@ -30,8 +30,7 @@ const makeStubCompletion = () => ({
 
 let stubServer: ReturnType<typeof createServer>
 let stubBaseUrl: string
-// Timestamp-based path — no node:crypto or node:os imports needed.
-const settingsPath = `/tmp/llm-url-live-settings-${Date.now()}.json`
+const settingsPath = `/tmp/llm-url-live-settings-${Math.random().toString(36).slice(2)}.json`
 
 // Dead boot URL: connection will be refused until the bridge rewrites it.
 const DEAD_BOOT_URL = 'http://127.0.0.1:1/v1'

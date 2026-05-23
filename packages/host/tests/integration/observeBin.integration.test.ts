@@ -19,12 +19,13 @@ import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
 import { ObservabilityGateway } from '../../src/ports/driving/ObservabilityGateway.ts'
 import type { ObservedEvent } from '../../src/ports/driving/ObservabilityGateway.ts'
 import { EventKind } from '../../src/domain/events.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 const baseEvent = (): NewEvent => ({
   actor: 'user',
   correlationId: globalThis.crypto.randomUUID(),
   kind: EventKind.GoalSubmitted,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: { goal: 'test', handleId: 'h1' },
   schemaV: 1,
   sessionId: globalThis.crypto.randomUUID(),

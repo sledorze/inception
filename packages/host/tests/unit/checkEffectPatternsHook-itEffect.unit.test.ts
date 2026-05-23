@@ -6,6 +6,7 @@
  * of `it.effect(...)`. CLAUDE.md mandates `it.effect` whenever the
  * Effect-aware harness is loaded.
  */
+import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import * as path from 'node:path'
@@ -15,7 +16,7 @@ const REPO_ROOT = path.join(import.meta.dirname, '..', '..', '..', '..')
 const HOOK = path.join(REPO_ROOT, '.claude/hooks/check-effect-patterns.sh')
 // Path must live under packages/host/tests/ so the hook's path filter
 // (matches `packages/host/tests/*.ts`) routes the fixture as a test file.
-const TMP_REL = `packages/host/tests/.tmp-effect-pattern-hook-${Date.now()}`
+const TMP_REL = `packages/host/tests/.tmp-effect-pattern-hook-${randomUUID()}`
 const TMP = path.join(REPO_ROOT, TMP_REL)
 
 beforeAll(() => {

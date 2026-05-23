@@ -21,12 +21,13 @@ import {
 import type { NewEvent, StoredEvent } from '../../src/ports/driven/EventStore.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { createTenant } from '../../src/application/createTenant.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 const baseEvent = (sessionId: string): NewEvent => ({
   actor: 'user' as const,
   correlationId: randomUUID(),
   kind: EventKind.GoalSubmitted,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: { goal: 'test' },
   schemaV: 1,
   sessionId,

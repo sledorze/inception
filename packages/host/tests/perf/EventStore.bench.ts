@@ -14,12 +14,13 @@ import { SqliteEventStore } from '../../src/adapters/driven/SqliteEventStore.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 const newEvent = (sessionId: string): NewEvent => ({
   actor: 'host',
   correlationId: randomUUID(),
   kind: EventKind.GoalSubmitted,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: { goal: 'benchmark' },
   schemaV: 1,
   sessionId,

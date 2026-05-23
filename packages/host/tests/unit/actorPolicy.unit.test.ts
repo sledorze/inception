@@ -15,12 +15,13 @@ import { ActorKindViolation, allowedKindsFor, checkActorKind } from '../../src/d
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore, EventStoreError } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 const baseEvent = (): NewEvent => ({
   actor: 'user',
   correlationId: randomUUID(),
   kind: EventKind.GoalSubmitted,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: {},
   schemaV: 1,
   sessionId: randomUUID(),
