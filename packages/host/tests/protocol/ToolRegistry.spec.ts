@@ -7,8 +7,12 @@ import { fileURLToPath } from 'node:url'
 import { Effect, Layer, ManagedRuntime } from 'effect'
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
+import { EventSourcedToolBindingProjection } from '../../src/adapters/driven/EventSourcedToolBindingProjection.ts'
+import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { InMemoryToolRegistry } from '../../src/adapters/driven/InMemoryToolRegistry.ts'
 import type { ToolEntry } from '../../src/adapters/driven/InMemoryToolRegistry.ts'
+import { ProjectedToolRegistry } from '../../src/adapters/driven/ProjectedToolRegistry.ts'
+import { StaticToolBindingProjection } from '../../src/adapters/driven/StaticToolBindingProjection.ts'
 import { ToolNotFound, ToolRegistry } from '../../src/ports/driven/ToolRegistry.ts'
 import type { ToolDescriptor } from '../../src/ports/driven/ToolRegistry.ts'
 
@@ -151,5 +155,22 @@ runContract('InMemoryToolRegistry (static entries)', () => ManagedRuntime.make(I
 runContract('InMemoryToolRegistry (YAML file bootstrap)', () =>
   ManagedRuntime.make(
     InMemoryToolRegistry.layerFromYamlFile(TOOLS_YAML_PATH).pipe(Layer.provide(NodeFileSystem.layer)),
+  ),
+)
+
+// ProjectedToolRegistry over a static projection — exercises the registry
+// adapter when no events flow.
+runContract('ProjectedToolRegistry (static projection)', () =>
+  ManagedRuntime.make(ProjectedToolRegistry.layer.pipe(Layer.provide(StaticToolBindingProjection.layer(TOOLS)))),
+)
+
+// ProjectedToolRegistry over an event-sourced projection with no events appended
+// — the seed is still the source of truth, and the same protocol must hold.
+runContract('ProjectedToolRegistry (event-sourced projection, no events)', () =>
+  ManagedRuntime.make(
+    ProjectedToolRegistry.layer.pipe(
+      Layer.provide(EventSourcedToolBindingProjection.layer(TOOLS)),
+      Layer.provide(InMemoryEventStore.layer),
+    ),
   ),
 )

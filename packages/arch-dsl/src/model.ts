@@ -41,6 +41,35 @@ export const architecture = defineWorkspace({
     // e2e tests are black-box — protocol constants belong in @app/shared-api, not host internals (M2)
     ban('^e2e/', '^packages/host/src/adapters/', { name: 'e2e-no-host-adapters' }),
     ban('^e2e/', '^packages/host/src/', { name: 'e2e-no-host-src' }),
+
+    // Phase 18 live-tier substrate — low-coupling-via-services invariants.
+    //
+    // ProjectedToolRegistry is the registry-side adapter: it must depend on the
+    // `ToolBindingProjection` *service*, never on the EventStore directly.
+    // Reaching past the projection would re-couple the registry to events and
+    // defeat the seam that lets us swap projection strategies / stub in tests.
+    ban(
+      String.raw`^packages/host/src/adapters/driven/ProjectedToolRegistry\.ts$`,
+      String.raw`^packages/host/src/ports/driven/EventStore\.ts$`,
+      { name: 'projected-tool-registry-no-eventstore' },
+    ),
+    // StaticToolBindingProjection is the event-free implementation by design.
+    // If a future change starts pulling event-shaped data into it, the right
+    // move is to use EventSourcedToolBindingProjection instead — not to weaken
+    // the static one. This rule keeps that intent honest.
+    ban(
+      String.raw`^packages/host/src/adapters/driven/StaticToolBindingProjection\.ts$`,
+      String.raw`^packages/host/src/ports/driven/EventStore\.ts$`,
+      { name: 'static-tool-binding-projection-no-eventstore' },
+    ),
+    // The shared registry factory operates on plain `ToolEntry` data. It must
+    // stay free of service tags so any future projection (whatever its data
+    // source) can hand it a reader without dragging in extra dependencies.
+    ban(
+      String.raw`^packages/host/src/adapters/driven/helpers/makeToolRegistry\.ts$`,
+      String.raw`^packages/host/src/ports/driven/(?!ToolRegistry\.ts$)`,
+      { name: 'make-tool-registry-pure' },
+    ),
   ],
 
   hexagons: {
