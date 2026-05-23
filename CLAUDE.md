@@ -230,19 +230,20 @@ Mutation report runs nightly (`mutation-report.yml`), not on PRs.
 
 Annotated code patterns for the codebase's recurring constructs. Check here **before** writing code that touches hex boundaries, test structure, or layer wiring — violations are caught at commit time by lefthook and cost a cycle to fix.
 
-| File                            | When to read                                                                                                          |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `dep-boundary.md`               | Importing anything across `domain/`, `application/`, `ports/`, `adapters/`, `runtime/`                                |
-| `application-vs-domain.md`      | Deciding where a new function or module lives                                                                         |
-| `composition-root.md`           | Adding an adapter or changing the Layer wiring                                                                        |
-| `effect-test-pattern.md`        | Writing or modifying any test under `packages/host/tests/`                                                            |
-| `cycle-hunt.md`                 | End of slice/phase, or when friction repeats — proactive scan for cycle-time + token-cost waste                       |
-| `frontend-design-system.md`     | Adding a new design-system oxlint rule or migrating a violation in `packages/frontend/`                               |
-| `frontend-llm-ui-generation.md` | Prompting any LLM to generate UI in `packages/app/` or `packages/backoffice/` — constraints, checklist, anti-patterns |
-| `breakdown-strategy.md`         | Planning a multi-slice task — when to spike, how to map blast radius, when to trigger a strategic refactor            |
-| `schema-decode.md`              | Decoding `unknown` data at any boundary — which API (`decodeUnknownEffect` / `Result` / generics) and why             |
-| `self-improvement-cycle.md`     | Adding a new allowed document type or extending the S4 idle→propose→review→approve/reject loop                        |
-| `alfred-coach.md`               | Adding a new Coach actor, extending Alfred's tool surface, or debugging per-actor cooldown isolation                  |
+| File                            | When to read                                                                                                                                                                |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dep-boundary.md`               | Importing anything across `domain/`, `application/`, `ports/`, `adapters/`, `runtime/`                                                                                      |
+| `application-vs-domain.md`      | Deciding where a new function or module lives                                                                                                                               |
+| `composition-root.md`           | Adding an adapter or changing the Layer wiring                                                                                                                              |
+| `effect-test-pattern.md`        | Writing or modifying any test under `packages/host/tests/`                                                                                                                  |
+| `cycle-hunt.md`                 | End of slice/phase, or when friction repeats — proactive scan for cycle-time + token-cost waste                                                                             |
+| `frontend-design-system.md`     | Adding a new design-system oxlint rule or migrating a violation in `packages/frontend/`                                                                                     |
+| `frontend-llm-ui-generation.md` | Prompting any LLM to generate UI in `packages/app/` or `packages/backoffice/` — constraints, checklist, anti-patterns                                                       |
+| `breakdown-strategy.md`         | Planning a multi-slice task — when to spike, how to map blast radius, when to trigger a strategic refactor                                                                  |
+| `schema-decode.md`              | Decoding `unknown` data at any boundary — which API (`decodeUnknownEffect` / `Result` / generics) and why                                                                   |
+| `self-improvement-cycle.md`     | Adding a new allowed document type or extending the S4 idle→propose→review→approve/reject loop                                                                              |
+| `alfred-coach.md`               | Adding a new Coach actor, extending Alfred's tool surface, or debugging per-actor cooldown isolation                                                                        |
+| `review-discipline.md`          | **Before claiming any task done** — walk the seven recurring trigger questions (white lie, enforcement, guard fire, named principle, split-on-need, spec-fit, deferred-gap) |
 
 ## When in doubt
 
