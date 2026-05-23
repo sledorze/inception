@@ -10,7 +10,7 @@ on:
 
 jobs:
   tlc:
-    name: TLC model check
+    name: TLC model check (promoter)
     runs-on: ubuntu-latest
 
     steps:
@@ -35,9 +35,28 @@ jobs:
             -deadlock \
             formal/promoter.tla
 
-      - name: Model-check formal/workflow-scheduler.tla
+  lean:
+    name: Lean proofs (workflow-scheduler)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
         run: |
-          java -jar /tmp/tla2tools.jar \
-            -config formal/workflow-scheduler.cfg \
-            -deadlock \
-            formal/workflow-scheduler.tla
+          curl -fsSL https://elan.lean-lang.org/elan-init.sh -o /tmp/elan-init.sh
+          chmod +x /tmp/elan-init.sh
+          /tmp/elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Cache Lean build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            formal/lean/.lake
+            ~/.elan
+          key: lean-${{ runner.os }}-${{ hashFiles('formal/lean/lean-toolchain', 'formal/lean/lakefile.toml') }}
+
+      - name: Build Lean proofs
+        working-directory: formal/lean
+        run: lake build

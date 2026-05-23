@@ -1,28 +1,29 @@
 /**
- * Workflow-scheduler TLA+ spec, projected into executable form (17.4).
+ * Workflow-scheduler spec, projected into executable form (17.4).
  *
- * `formal/workflow-scheduler.tla` defines the abstract transition relation for
- * the workflow scheduler. Model-checking proves the relation is internally
- * consistent; it does NOT prove that `EffectWorkflowRunner` actually refines
- * it. Without a coupling, the spec is paper safety (AL.5).
+ * `formal/lean/WorkflowScheduler.lean` defines the abstract transition
+ * relation and proves invariants about it (`stepState_monotone`,
+ * `runTerminal_stable`). Those theorems prove the relation is internally
+ * consistent; they do NOT prove that `EffectWorkflowRunner` actually
+ * refines it. Without a coupling, the Lean layer is paper safety (AL.5).
  *
- * This module is that coupling. It encodes the same transition relation and
- * invariants as the TLA+ spec, in a form that can be driven from real event
- * traces emitted by the production adapter. An integration test harvests
- * `WorkflowRun*` / `WorkflowStep*` events and feeds them through `checkTrace`;
- * any divergence between observed behaviour and the spec is a violation.
+ * This module is that coupling. It encodes the same transition relation
+ * and invariants as the Lean spec, in a form that can be driven from real
+ * event traces emitted by the production adapter. An integration test
+ * harvests `WorkflowRun*` / `WorkflowStep*` events and feeds them through
+ * `checkTrace`; any divergence is a violation.
  *
- * The mapping is one-to-one with `formal/workflow-scheduler.tla`:
- *   TLA+ action          ↔ Event kind                ↔ this module
- *   StartRun(r)          ↔ WorkflowRunStarted        ↔ applyRunStarted
- *   StartStep(r, s)      ↔ WorkflowStepStarted       ↔ applyStepStarted
- *   CompleteStep(r, s)   ↔ WorkflowStepCompleted     ↔ applyStepCompleted
- *   FailStep(r, s)       ↔ WorkflowStepFailed        ↔ applyStepFailed
- *   FinishRunCompleted   ↔ WorkflowRunCompleted      ↔ applyRunCompleted
- *   FinishRunFailed      ↔ WorkflowRunFailed         ↔ applyRunFailed
+ * The mapping is one-to-one with the Lean inductive `Trans`:
+ *   Lean constructor       ↔ Event kind                ↔ this module
+ *   .startRun              ↔ WorkflowRunStarted        ↔ applyRunStarted
+ *   .startStep             ↔ WorkflowStepStarted       ↔ applyStepStarted
+ *   .completeStep          ↔ WorkflowStepCompleted     ↔ applyStepCompleted
+ *   .failStep              ↔ WorkflowStepFailed        ↔ applyStepFailed
+ *   .finishCompleted       ↔ WorkflowRunCompleted      ↔ applyRunCompleted
+ *   .finishFailed          ↔ WorkflowRunFailed         ↔ applyRunFailed
  *
- * Adding a new transition to the runner without updating both the TLA+ spec
- * and this module will fail the conformance test.
+ * Adding a new transition to the runner without updating both the Lean
+ * spec and this module will fail the conformance test.
  */
 import { EventKind } from './events.ts'
 import type { Workflow } from './workflow.ts'
@@ -78,7 +79,7 @@ const violation = (event: RelevantEvent, reason: string, extra?: { stepId?: stri
   ...(extra?.stepId !== undefined ? { stepId: extra.stepId } : {}),
 })
 
-// ─── per-event transitions (mirror of TLA+ Next disjuncts) ──────────────────
+// ─── per-event transitions (mirror of Lean `Trans` constructors) ───────────
 
 const applyRunStarted = (
   state: SchedulerState,

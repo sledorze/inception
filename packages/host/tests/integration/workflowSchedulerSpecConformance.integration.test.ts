@@ -1,8 +1,8 @@
 /**
- * Conformance: runtime → TLA+ workflow-scheduler spec (17.4).
+ * Conformance: runtime → Lean workflow-scheduler spec (17.4).
  *
- * Couples `formal/workflow-scheduler.tla` to the production adapter so the
- * spec stops being paper safety (AL.5). Two tests:
+ * Couples `formal/lean/WorkflowScheduler.lean` to the production adapter so
+ * the spec stops being paper safety (AL.5). Two tests:
  *
  *  1. Positive: drive a real DAG workflow through `InMemoryWorkflowRunner`,
  *     harvest emitted scheduler events (WorkflowRun + WorkflowStep families),
@@ -11,7 +11,7 @@
  *     violations, proving the checker is not vacuously green.
  *
  * Adding a new transition to the runner (e.g. WorkflowRunCancelled) without
- * also updating `domain/workflowSchedulerSpec.ts` + the TLA+ file will fail
+ * also updating `domain/workflowSchedulerSpec.ts` + the Lean file will fail
  * this test.
  */
 import { Effect, Layer, ManagedRuntime } from 'effect'
