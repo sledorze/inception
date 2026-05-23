@@ -40,8 +40,13 @@ const isToolRegistered = (p: unknown): p is ToolRegisteredShape => {
 }
 
 export const computeBindings = (events: readonly ObservedEvent[]): readonly MonitorBinding[] => {
+  // Sort by occurredAt so last-writer-wins is independent of the
+  // ObservabilityGateway adapter's emission order (PAIN
+  // monitor-bindings-assumes-chronological-order). Stable sort suffices —
+  // same-timestamp ties keep input order, which matches EventStore append order.
+  const ordered = [...events].toSorted((a, b) => a.occurredAt.localeCompare(b.occurredAt))
   const merged = new Map<string, MonitorBinding>()
-  for (const event of events) {
+  for (const event of ordered) {
     if (event.kind !== 'ToolRegistered') {
       continue
     }

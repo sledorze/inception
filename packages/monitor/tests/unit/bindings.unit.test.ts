@@ -41,6 +41,17 @@ describe('Monitor bindings — independent recomputation (L3.7)', () => {
     expect(result[0]?.description).toBe('second')
   })
 
+  it('orders by occurredAt before folding (PAIN monitor-bindings-assumes-chronological-order)', () => {
+    // Adapter returns events newest-first; computeBindings must still resolve
+    // "second" (the chronologically last write) as the winner.
+    const first = { ...makeRegistered('toolA', 'first'), occurredAt: '2026-01-01T00:00:00.000Z' }
+    const second = { ...makeRegistered('toolA', 'second'), occurredAt: '2026-02-01T00:00:00.000Z' }
+    const reversed = [second, first]
+    const result = computeBindings(reversed)
+    expect(result).toHaveLength(1)
+    expect(result[0]?.description).toBe('second')
+  })
+
   it('skips events with a malformed payload (no toolId)', () => {
     const broken = { ...makeRegistered('toolA'), payload: { description: 'x', roles: [] } }
     expect(computeBindings([broken])).toEqual([])

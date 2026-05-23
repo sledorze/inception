@@ -13,6 +13,13 @@
  * Closes PAIN `tool-binding-no-monitor-recomputation` — before this module,
  * `ToolBindingProjection` had no cross-domain recomputation and divergence
  * was silent.
+ *
+ * Idempotency: appended events share a deterministic `correlationId` and a
+ * `payload` that depends only on (toolId, reason, fingerprints). Combined
+ * with the EventStore's content-hash dedup (§9 / `computeContentHash`), a
+ * persistent divergence is recorded exactly once per cycle until something
+ * about it changes — closes PAIN `binding-divergence-flood`. Regression
+ * test: L3.7.spec.ts "dedupes across cycles".
  */
 import { DateTime, Effect } from 'effect'
 import { EventKind } from '../domain/events.ts'
@@ -21,8 +28,57 @@ import { makeCorrelationId, makeSessionId } from '../domain/ids.ts'
 import { CurrentTenantId } from '../domain/tracing.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 
+// Stable, side-effect-free fingerprint that survives BigInt, circular
+// references, functions, and Symbol keys — none of which the underlying
+// JSON.stringify handles safely (PAIN binding-fingerprint-json-stringify-crash).
+// Two structurally-equivalent values produce the same fingerprint; circular
+// refs are encoded as `[Circular]` once detected; primitives are tagged with
+// their typeof so `1` and `'1'` do not collide.
+const stableStringify = (value: unknown): string => {
+  const seen = new WeakSet<object>()
+  const walk = (v: unknown): string => {
+    if (v === null) {
+      return 'null'
+    }
+    if (v === undefined) {
+      return 'undefined'
+    }
+    const t = typeof v
+    if (t === 'string') {
+      return `s:${JSON.stringify(v as string)}`
+    }
+    if (t === 'number' || t === 'boolean') {
+      return `${t[0]}:${String(v)}`
+    }
+    if (t === 'bigint') {
+      return `B:${(v as bigint).toString()}`
+    }
+    if (t === 'symbol') {
+      return `Y:${(v as symbol).description ?? ''}`
+    }
+    if (t === 'function') {
+      return 'F:fn'
+    }
+    if (Array.isArray(v)) {
+      if (seen.has(v)) {
+        return '[Circular]'
+      }
+      seen.add(v)
+      return `[${v.map(walk).join(',')}]`
+    }
+    const obj = v as Record<string, unknown>
+    if (seen.has(obj)) {
+      return '[Circular]'
+    }
+    seen.add(obj)
+    const keys = Object.keys(obj).toSorted()
+    return `{${keys.map(k => `${JSON.stringify(k)}:${walk(obj[k])}`).join(',')}}`
+  }
+  return walk(value)
+}
+
 const entryFingerprint = (entry: ToolEntry): string =>
-  `${entry.description}|${entry.roles.toSorted().join(',')}|${JSON.stringify(entry.inputSchema)}`
+  `${entry.description}|${entry.roles.toSorted().join(',')}|${stableStringify(entry.inputSchema)}`
 
 const indexByName = (entries: readonly ToolEntry[]): ReadonlyMap<string, ToolEntry> =>
   new Map(entries.map(e => [e.name, e]))

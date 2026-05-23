@@ -178,6 +178,25 @@ layer(testLayer)('L3.7 — Continuous Risk Supervision', it => {
     }),
   )
 
+  it.effect(
+    'checkBindingDivergence does not defect on non-JSON-safe inputSchema (PAIN binding-fingerprint-json-stringify-crash)',
+    () =>
+      Effect.gen(function* () {
+        const sessionId = randomUUID()
+        const store = yield* EventStore
+        // Circular reference: JSON.stringify on this throws TypeError.
+        const circular: Record<string, unknown> = {}
+        circular['self'] = circular
+        const tool: ToolEntry = { description: 'A', inputSchema: circular, name: 'toolA', roles: ['georges'] }
+        // Should not defect; should converge to "no divergence" since the two
+        // descriptors are the same reference and produce the same fingerprint.
+        const divergences = yield* checkBindingDivergence(sessionId, [tool], [tool])
+        expect(divergences).toEqual([])
+        const events = yield* store.query({ sessionId })
+        expect(events.some(e => e.kind === EventKind.BindingDivergence)).toBeFalsy()
+      }),
+  )
+
   it.effect('BindingDivergence reason=descriptor-mismatch when both have the tool but descriptors differ', () =>
     Effect.gen(function* () {
       const sessionId = randomUUID()
@@ -192,6 +211,22 @@ layer(testLayer)('L3.7 — Continuous Risk Supervision', it => {
       expect(payload.reason).toBe('descriptor-mismatch')
       expect(payload.hostFingerprint).not.toBe(payload.monitorFingerprint)
     }),
+  )
+
+  it.effect(
+    'checkBindingDivergence dedupes across cycles for the same (toolId, reason, fingerprints) (PAIN binding-divergence-flood)',
+    () =>
+      Effect.gen(function* () {
+        const sessionId = randomUUID()
+        const store = yield* EventStore
+        const toolA: ToolEntry = { description: 'A', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+        // Same divergence twice in a row — second call must not append a fresh event.
+        yield* checkBindingDivergence(sessionId, [toolA], [])
+        yield* checkBindingDivergence(sessionId, [toolA], [])
+        const events = yield* store.query({ sessionId })
+        const divs = events.filter(e => e.kind === EventKind.BindingDivergence)
+        expect(divs).toHaveLength(1)
+      }),
   )
 
   it.effect('checkBindingDivergence emits NO event when Host and Monitor agree', () =>
