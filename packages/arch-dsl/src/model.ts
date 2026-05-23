@@ -70,6 +70,32 @@ export const architecture = defineWorkspace({
       String.raw`^packages/host/src/ports/driven/(?!ToolRegistry\.ts$)`,
       { name: 'make-tool-registry-pure' },
     ),
+
+    // 17.4 — workflow-scheduler spec is a pure leaf coupling
+    // `formal/lean/WorkflowScheduler.lean` to runtime. Three rules:
+    //
+    // 1. Pure-leaf: spec internals depend only on sibling domain modules. No
+    //    application / adapters / ports / runtime imports.
+    ban(
+      String.raw`^packages/host/src/domain/workflowSchedulerSpec/`,
+      String.raw`^packages/host/src/(application|adapters|ports|runtime)/`,
+      { name: 'workflow-scheduler-spec-pure-leaf' },
+    ),
+    // 2. Encapsulation: outside callers (any `src/` path NOT inside the
+    //    spec's own directory) may only import `workflowSchedulerSpec/
+    //    index.ts`; internals (`state.ts`, `transitions.ts`, `checkTrace.ts`)
+    //    are private. Information-Hiding (Parnas).
+    //
+    //    Scope limitation: dep-cruise only scans `packages/host/src/` (see
+    //    package.json `deps:check`), so this rule enforces the boundary
+    //    against other `src/` modules. The black-box-testing convention
+    //    (tests reach only `index.ts`, never internals) is audited at
+    //    review time, not by dep-cruise.
+    ban(
+      String.raw`^(?!packages/host/src/domain/workflowSchedulerSpec/).+`,
+      String.raw`^packages/host/src/domain/workflowSchedulerSpec/(state|transitions|checkTrace)\.ts$`,
+      { name: 'workflow-scheduler-spec-internals-private' },
+    ),
   ],
 
   hexagons: {

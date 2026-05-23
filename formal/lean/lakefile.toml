@@ -1,0 +1,12 @@
+name = "formal"
+defaultTargets = ["WorkflowScheduler"]
+
+# Treat `sorry` warnings (and other Lean warnings) as errors so CI rejects any
+# unproven theorem. Without this, `lake build` exits 0 on `sorry` — the guard
+# would not fire as the SPEC §13 row claims.
+moreServerOptions = [{ name = "warningAsError", value = true }]
+moreGlobalServerArgs = ["-DwarningAsError=true"]
+moreLeanArgs = ["-DwarningAsError=true"]
+
+[[lean_lib]]
+name = "WorkflowScheduler"
