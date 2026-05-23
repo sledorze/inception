@@ -96,6 +96,30 @@ export const architecture = defineWorkspace({
       String.raw`^packages/host/src/domain/workflowSchedulerSpec/(state|transitions|checkTrace)\.ts$`,
       { name: 'workflow-scheduler-spec-internals-private' },
     ),
+
+    // 17.5 — `domain/promotion/` is the L5 promotion-metrics sub-domain.
+    // Same Parnas information-hiding boundary as the workflow-scheduler
+    // spec: outside callers go through `index.ts`; internals are private.
+    ban(
+      String.raw`^(?!packages/host/src/domain/promotion/).+`,
+      String.raw`^packages/host/src/domain/promotion/(?!index\.ts$).+\.ts$`,
+      { name: 'promotion-internals-private' },
+    ),
+    // 17.5 — concern isolation inside `domain/promotion/`. The three
+    // top-level "concern" modules each own one slice of the snapshot and
+    // must not import each other:
+    //   - capabilityLifecycle.ts  (capability proposal counts + age)
+    //   - workingMethodLifecycle.ts (per-actor WME breakdown)
+    //   - grade.ts                (verdict policy)
+    // Composition happens in `snapshot.ts` (which is allowed to import
+    // both lifecycle modules). Shared primitives — `actors.ts`,
+    // `time.ts`, `eventLike.ts`, `correlate.ts`, `types.ts` — are leaf
+    // utilities consumed by any concern.
+    ban(
+      String.raw`^packages/host/src/domain/promotion/(capabilityLifecycle|workingMethodLifecycle|grade)\.ts$`,
+      String.raw`^packages/host/src/domain/promotion/(capabilityLifecycle|workingMethodLifecycle|grade)\.ts$`,
+      { name: 'promotion-concerns-isolated' },
+    ),
   ],
 
   hexagons: {
