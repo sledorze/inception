@@ -17,6 +17,7 @@ import { Effect, type FileSystem, type Path } from 'effect'
 import type { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner'
 import { Toolkit } from 'effect/unstable/ai'
 import type { CapabilityRegistry } from '../../ports/driven/CapabilityRegistry.ts'
+import type { ContentStore } from '../../ports/driven/ContentStore.ts'
 import type { DataHandleRegistry } from '../../ports/driven/DataHandle.ts'
 import type { EventStore } from '../../ports/driven/EventStore.ts'
 import type { PolicyGate } from '../../ports/driven/PolicyGate.ts'
@@ -24,6 +25,7 @@ import type { ToolRegistry } from '../../ports/driven/ToolRegistry.ts'
 import type { WorkspaceMount } from '../../ports/driven/WorkspaceMount.ts'
 import { CallCapabilityTool, callCapabilityHandler } from './tools/callCapability.ts'
 import { FetchHandleShapeTool, fetchHandleShapeHandler } from './tools/fetchHandleShape.ts'
+import { GenerateReportTool, generateReportHandler } from './tools/generateReport.ts'
 import { ListToolsTool, listToolsHandler } from './tools/listTools.ts'
 import { ProposeCapabilityTool, proposeCapabilityHandler } from './tools/proposeCapability.ts'
 import { ProposeWorkingMethodEditTool, proposeWorkingMethodEditHandler } from './tools/proposeWorkingMethodEdit.ts'
@@ -36,6 +38,7 @@ import { WriteWorkspaceTool, writeWorkspaceHandler } from './tools/writeWorkspac
 export {
   CallCapabilityTool,
   FetchHandleShapeTool,
+  GenerateReportTool,
   ListToolsTool,
   ProposeCapabilityTool,
   ProposeWorkingMethodEditTool,
@@ -49,6 +52,7 @@ export {
 export const GeorgesToolkit = Toolkit.make(
   CallCapabilityTool,
   FetchHandleShapeTool,
+  GenerateReportTool,
   ListToolsTool,
   ProposeCapabilityTool,
   ProposeWorkingMethodEditTool,
@@ -63,6 +67,7 @@ export const GeorgesToolkit = Toolkit.make(
 // once and provides it to each handler so `Toolkit.of` sees `R = never`.
 type ToolkitServices =
   | CapabilityRegistry
+  | ContentStore
   | DataHandleRegistry
   | EventStore
   | PolicyGate
@@ -83,6 +88,7 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
     return GeorgesToolkit.of({
       'call-capability': wrap(callCapabilityHandler),
       'fetch-handle-shape': wrap(fetchHandleShapeHandler),
+      'generate-report': wrap(generateReportHandler),
       'list-tools': wrap(listToolsHandler),
       'propose-capability': wrap(proposeCapabilityHandler),
       'propose-working-method-edit': wrap(proposeWorkingMethodEditHandler),

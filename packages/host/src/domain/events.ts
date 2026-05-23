@@ -45,6 +45,8 @@ export const EventKind = {
   AlfredAnalysisStarted: 'AlfredAnalysisStarted',
   AlfredAnalysisCompleted: 'AlfredAnalysisCompleted',
   AlfredAnalysisFailed: 'AlfredAnalysisFailed',
+  // 17.2b: Alfred publishes a named report to the back-office via generate-report
+  AlfredReportPublished: 'AlfredReportPublished',
   // S6: Conversation title events
   ConversationTitled: 'ConversationTitled',
   ConversationRenamed: 'ConversationRenamed',
@@ -235,6 +237,14 @@ export const AlfredAnalysisFailedPayload = Schema.Struct({
   detail: Schema.String,
   error: Schema.String,
   sessionId: Schema.String,
+})
+
+// 17.2b: Emitted by the generate-report tool when Alfred publishes a named report.
+// The full content lives in ContentStore under ref `alfred-reports/<reportName>`;
+// the event carries only the hash (L1.3 — event log holds metadata, not blob bytes).
+export const AlfredReportPublishedPayload = Schema.Struct({
+  contentHash: Schema.String,
+  reportName: Schema.String,
 })
 
 // S5: Request body for POST /api/admin/alfred/analyze.

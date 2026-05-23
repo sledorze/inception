@@ -11,6 +11,7 @@
     "./error-alert": "./src/error-alert.tsx",
     "./input": "./src/input.tsx",
     "./section-header": "./src/section-header.tsx",
+    "./select": "./src/select.tsx",
     "./textarea": "./src/textarea.tsx",
     "./tooltip": "./src/tooltip.tsx",
     "./logos": "./src/logos.tsx",

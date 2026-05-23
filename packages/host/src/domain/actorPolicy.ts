@@ -26,6 +26,7 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.AlfredAnalysisFailed,
     EventKind.AlfredAnalysisRequested,
     EventKind.AlfredAnalysisStarted,
+    EventKind.AlfredReportPublished,
     EventKind.WorkingMethodEditProposed, // alfred shares this with georges
   ]),
   claude: new Set([

@@ -26,6 +26,19 @@ export class AdminQueryError extends Schema.TaggedErrorClass<AdminQueryError>()(
   cause: Schema.Defect,
 }) {}
 
+export const TodoItemNotFoundTag = '@app/host/TodoItemNotFound' as const
+export class TodoItemNotFound extends Schema.TaggedErrorClass<TodoItemNotFound>()(TodoItemNotFoundTag, {
+  todoId: Schema.String,
+}) {}
+
+export interface TodoItemDetail {
+  readonly id: string
+  readonly phase: string
+  readonly title: string
+  readonly status: 'todo' | 'in-progress' | 'done' | 'blocked' | 'parked'
+  readonly body: string | null
+}
+
 export interface PainArchiveEntry {
   readonly eventId: string
   readonly painId: string
@@ -56,5 +69,6 @@ export class AdminQuery extends Context.Service<
     readonly todoActivity: (filter?: TodoActivityFilter) => Effect.Effect<readonly TodoActivityEntry[], AdminQueryError>
     readonly trace: (q: TraceQuery) => Effect.Effect<readonly ObservedEvent[], AdminQueryError>
     readonly work: () => Effect.Effect<readonly TodoItem[], AdminQueryError>
+    readonly workItem: (id: string) => Effect.Effect<TodoItemDetail, AdminQueryError | TodoItemNotFound>
   }
 >()('@app/host/ports/driving/AdminQuery') {}

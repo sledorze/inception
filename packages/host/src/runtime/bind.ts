@@ -126,6 +126,9 @@ const toolRegistryLayer = CapabilityAwareToolRegistry.layerFromYamlFile(TOOLS_YA
   Layer.provide(capabilityRegistryLayer),
 )
 
+const WORKSPACE_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
+const contentStoreLayer = GitContentStore.layer(WORKSPACE_ROOT)
+
 const toolkitLayer = GeorgesToolkitLive.pipe(
   Layer.provide(eventStoreLayer),
   Layer.provide(toolRegistryLayer),
@@ -133,13 +136,11 @@ const toolkitLayer = GeorgesToolkitLive.pipe(
   Layer.provide(dataHandlesLayer),
   Layer.provide(InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS)),
   Layer.provide(capabilityRegistryLayer),
+  Layer.provide(contentStoreLayer),
 )
 
 // InMemoryCapabilityRegistry for tests that don't touch the capability flow.
 export const InMemoryCapabilityRegistryLayer = InMemoryCapabilityRegistry.layer
-
-const WORKSPACE_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
-const contentStoreLayer = GitContentStore.layer(WORKSPACE_ROOT)
 
 const adminQueryLayer = EventStoreAdminQuery.layer.pipe(
   Layer.provide(eventStoreLayer),

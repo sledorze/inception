@@ -1,7 +1,7 @@
 import { Effect, Layer } from 'effect'
 import type { LoopHealth, PainItem, TodoItem } from '../../domain/loopHealth.ts'
-import { AdminQuery } from '../../ports/driving/AdminQuery.ts'
-import type { PainArchiveEntry, TodoActivityEntry } from '../../ports/driving/AdminQuery.ts'
+import { AdminQuery, TodoItemNotFound } from '../../ports/driving/AdminQuery.ts'
+import type { PainArchiveEntry, TodoActivityEntry, TodoItemDetail } from '../../ports/driving/AdminQuery.ts'
 import type { ObservedEvent, TraceQuery } from '../../ports/driving/ObservabilityGateway.ts'
 
 export interface InMemoryAdminQuerySeed {
@@ -11,6 +11,7 @@ export interface InMemoryAdminQuerySeed {
   readonly pain?: readonly PainItem[]
   readonly todoActivity?: readonly TodoActivityEntry[]
   readonly work?: readonly TodoItem[]
+  readonly workItemDetail?: Readonly<Record<string, TodoItemDetail>>
 }
 
 const defaultHealth: LoopHealth = {
@@ -32,6 +33,10 @@ export const InMemoryAdminQuery = {
         todoActivity: () => Effect.succeed(seed.todoActivity ?? []),
         trace: (_q: TraceQuery) => Effect.succeed(seed.events ?? []),
         work: () => Effect.succeed(seed.work ?? []),
+        workItem: (id: string) => {
+          const detail = seed.workItemDetail?.[id]
+          return detail !== undefined ? Effect.succeed(detail) : Effect.fail(new TodoItemNotFound({ todoId: id }))
+        },
       }),
     ),
 }

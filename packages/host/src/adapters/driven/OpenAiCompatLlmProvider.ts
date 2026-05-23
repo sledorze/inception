@@ -6,7 +6,7 @@
  * Replaces the hand-rolled OpenAiLlmProvider (AL.7 adoption).
  * Target: LMStudio (or any OpenAI-compatible endpoint) via LLM_BASE_URL env.
  */
-import { Config, Context, DateTime, Effect, Layer, Option, Schema } from 'effect'
+import { Config, Context, DateTime, Effect, Layer, Option, Redacted, Schema } from 'effect'
 import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai-compat'
 import { FetchHttpClient } from 'effect/unstable/http'
 import { EventKind } from '../../domain/events.ts'
@@ -133,7 +133,25 @@ export const OpenAiCompatLlmProvider = {
     Layer.unwrap(
       Effect.gen(function* () {
         const baseUrl = opts?.baseUrl ?? (yield* LLM_BASE_URL)
-        const model = opts?.model ?? (yield* LLM_MODEL)
+        // 17.8: prefer the persisted Settings value over the static Config default so the
+        // back-office model browser actually steers traffic. Falls back to LLM_MODEL config
+        // when Settings is unreadable (boot-before-file). Layer-init only — takes effect on
+        // next process start (consistent with prior behaviour).
+        const settingsSnapshot = yield* Effect.serviceOption(Settings).pipe(
+          Effect.flatMap(opt =>
+            opt._tag === 'Some' ?
+              opt.value.get().pipe(
+                Effect.map(s => ({ apiKey: s.llmApiKey, model: s.llmModel })),
+                Effect.orElseSucceed(() => null as { apiKey: string; model: string } | null),
+              )
+            : Effect.succeed(null as { apiKey: string; model: string } | null),
+          ),
+        )
+        const model = opts?.model ?? settingsSnapshot?.model ?? (yield* LLM_MODEL)
+        // LMStudio 0.3.30+ requires Authorization: Bearer <key>. When the user supplies one
+        // via Settings, plumb it through OpenAiClient (it adds the header automatically).
+        // Empty string == no header sent (older LMStudio + most local OpenAI mocks).
+        const apiKey = settingsSnapshot?.apiKey ?? ''
         // Capture the full service context so we can run Effects from Promise territory (P10).
         const ctx = yield* Effect.context<EventStore>()
 
@@ -164,7 +182,12 @@ export const OpenAiCompatLlmProvider = {
         const baseFetch = yield* FetchHttpClient.Fetch
         const fetch = makeReasoningAwareFetch(baseFetch, onShapeAlert, ctx, baseUrl)
         return OpenAiLanguageModel.layer({ model }).pipe(
-          Layer.provide(OpenAiClient.layer({ apiUrl: baseUrl })),
+          Layer.provide(
+            OpenAiClient.layer({
+              apiUrl: baseUrl,
+              ...(apiKey !== '' ? { apiKey: Redacted.make(apiKey) } : {}),
+            }),
+          ),
           Layer.provide(FetchHttpClient.layer),
           Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
         )

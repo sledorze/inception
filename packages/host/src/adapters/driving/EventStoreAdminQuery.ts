@@ -12,12 +12,13 @@ import {
 } from '../../domain/events.ts'
 import { ContentStore } from '../../ports/driven/ContentStore.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
-import { AdminQuery, AdminQueryError } from '../../ports/driving/AdminQuery.ts'
+import { AdminQuery, AdminQueryError, TodoItemNotFound } from '../../ports/driving/AdminQuery.ts'
 import type {
   PainArchiveEntry,
   PainArchiveFilter,
   TodoActivityEntry,
   TodoActivityFilter,
+  TodoItemDetail,
 } from '../../ports/driving/AdminQuery.ts'
 import type { ObservedEvent, TraceQuery } from '../../ports/driving/ObservabilityGateway.ts'
 
@@ -299,6 +300,52 @@ export const EventStoreAdminQuery = {
             }
 
             return [...latest.values()]
+          }),
+
+        // Look up a single TODO with body resolved from ContentStore (17.9).
+        // Walks the same projection as work() but for one id; uses the Opened event's
+        // bodyRef to fetch the markdown body lazily.
+        workItem: (id: string): Effect.Effect<TodoItemDetail, AdminQueryError | TodoItemNotFound> =>
+          Effect.gen(function* () {
+            const events = yield* store
+              .query({ kind: [EventKind.TodoItemOpened, EventKind.TodoItemStarted, EventKind.TodoItemCompleted] })
+              .pipe(Effect.mapError(toAdminQueryError))
+
+            let detail: TodoItemDetail | null = null
+            let bodyRef: string | null = null
+
+            for (const e of events) {
+              if (e.kind === EventKind.TodoItemCompleted) {
+                const p = yield* Schema.decodeUnknownEffect(TodoItemCompletedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                if (p.todoId === id && detail !== null) {
+                  detail = { body: detail.body, id, phase: p.phase, status: 'done', title: p.title }
+                }
+              } else if (e.kind === EventKind.TodoItemStarted) {
+                const p = yield* Schema.decodeUnknownEffect(TodoItemStartedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                if (p.todoId === id && detail !== null) {
+                  detail = { body: detail.body, id, phase: p.phase, status: 'in-progress', title: p.title }
+                }
+              } else {
+                const p = yield* Schema.decodeUnknownEffect(TodoItemOpenedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                if (p.todoId === id) {
+                  bodyRef = p.bodyRef ?? null
+                  detail = { body: null, id, phase: p.phase, status: p.status, title: p.title }
+                }
+              }
+            }
+
+            if (detail === null) {
+              return yield* new TodoItemNotFound({ todoId: id })
+            }
+
+            const body = bodyRef !== null ? yield* getBody(bodyRef) : null
+            return { ...detail, body }
           }),
       })
       return query
