@@ -14,6 +14,7 @@ import { Cause, Config, Effect, Layer, ManagedRuntime } from 'effect'
 import * as HttpRouter from 'effect/unstable/http/HttpRouter'
 import type * as HttpServerRequest from 'effect/unstable/http/HttpServerRequest'
 import * as HttpServerResponse from 'effect/unstable/http/HttpServerResponse'
+import { publishToolSnapshot } from './application/publishToolSnapshot.ts'
 import { seedDefaultTenant } from './application/seedDefaultTenant.ts'
 import { makeSubmitGoal } from './application/submitGoal.ts'
 import { UserGateway } from './ports/driving/UserGateway.ts'
@@ -118,6 +119,11 @@ const PORT = await rt.runPromise(Config.int('PORT').pipe(Config.withDefault(3000
 
 // Seed the default tenant (idempotent — same correlationId; no-op on re-run).
 rt.runFork(seedDefaultTenant().pipe(Effect.orDie))
+
+// Publish the authoritative tool snapshot for the Monitor to compare against
+// its event-fold recomputation (PAIN host-toolsnapshot-publisher-not-wired,
+// L3.7). Idempotent on identical snapshots via EventStore content-hash dedup.
+rt.runFork(publishToolSnapshot)
 
 // Start the UserGateway listener as a background fiber — processes goals on :3001.
 rt.runFork(
