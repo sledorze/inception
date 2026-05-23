@@ -91,53 +91,42 @@ const runEventSourcedAdmissionContract = (
   makeLayer: (seed: readonly ToolEntry[]) => Layer.Layer<ToolBindingProjection, never, EventStore>,
 ) => {
   describe(`${name} — signed-binding admission`, () => {
-    it('appends signed ToolRegistered → admitted; appends unsigned → excluded', async () => {
-      const kp = generateKeypair('claude')
-      const rt = ManagedRuntime.make(makeLayer([]).pipe(Layer.provideMerge(InMemoryEventStore.layer)))
-      try {
-        const entries = await rt.runPromise(
-          Effect.gen(function* () {
-            const store = yield* EventStore
-            const signed = yield* signBinding(SIGNED_PAYLOAD, kp.privateKeyPem)
-            // Append a signed binding.
-            yield* store.append({
-              actor: 'host',
-              correlationId: 'contract-signed',
-              kind: EventKind.ToolRegistered,
-              occurredAt: '2026-05-23T00:00:00.000Z',
-              payload: {
-                ...SIGNED_PAYLOAD,
-                signature: signed.signature,
-                signerPublicKey: signed.signerPublicKey,
-              },
-              schemaV: 1,
-              sessionId: 'contract-signed',
-              storyRef: 'admission-contract',
-              tenantId: 'default',
-            })
-            // And an unsigned one.
-            yield* store.append({
-              actor: 'host',
-              correlationId: 'contract-unsigned',
-              kind: EventKind.ToolRegistered,
-              occurredAt: '2026-05-23T00:00:00.000Z',
-              payload: { ...SIGNED_PAYLOAD, toolId: 'unsigned-contract-tool' },
-              schemaV: 1,
-              sessionId: 'contract-unsigned',
-              storyRef: 'admission-contract',
-              tenantId: 'default',
-            })
-            const projection = yield* ToolBindingProjection
-            return yield* projection.read
-          }),
-        )
+    it.effect('appends signed ToolRegistered → admitted; appends unsigned → excluded', () =>
+      Effect.gen(function* () {
+        const store = yield* EventStore
+        const kp = generateKeypair('claude')
+        const signed = yield* signBinding(SIGNED_PAYLOAD, kp.privateKeyPem)
+
+        yield* store.append({
+          actor: 'host',
+          correlationId: 'contract-signed',
+          kind: EventKind.ToolRegistered,
+          occurredAt: '2026-05-23T00:00:00.000Z',
+          payload: { ...SIGNED_PAYLOAD, signature: signed.signature, signerPublicKey: signed.signerPublicKey },
+          schemaV: 1,
+          sessionId: 'contract-signed',
+          storyRef: 'admission-contract',
+          tenantId: 'default',
+        })
+        yield* store.append({
+          actor: 'host',
+          correlationId: 'contract-unsigned',
+          kind: EventKind.ToolRegistered,
+          occurredAt: '2026-05-23T00:00:00.000Z',
+          payload: { ...SIGNED_PAYLOAD, toolId: 'unsigned-contract-tool' },
+          schemaV: 1,
+          sessionId: 'contract-unsigned',
+          storyRef: 'admission-contract',
+          tenantId: 'default',
+        })
+
+        const projection = yield* ToolBindingProjection
+        const entries = yield* projection.read
         const names = entries.map(e => e.name)
         expect(names).toContain('admission-contract-tool')
         expect(names).not.toContain('unsigned-contract-tool')
-      } finally {
-        await rt.dispose()
-      }
-    })
+      }).pipe(Effect.provide(makeLayer([]).pipe(Layer.provideMerge(InMemoryEventStore.layer)))),
+    )
   })
 }
 
