@@ -1,5 +1,6 @@
 import { DateTime, Effect, Option, Schema, Stream } from 'effect'
 import * as HttpRouter from 'effect/unstable/http/HttpRouter'
+import { FetchHttpClient } from 'effect/unstable/http'
 import { jsonErr, jsonOk, parseBody, withRole } from '../adapters/driving/http/guards.ts'
 import { listLmStudioModels } from '../application/listLmStudioModels.ts'
 import { makeRunAlfredAnalysis } from '../application/runAlfredAnalysis.ts'
@@ -144,10 +145,18 @@ export const adminWorkRoute = adminGet(
 )
 
 // 17.8: Browse the LMStudio model pool — graceful empty list on unreachable.
+// FetchHttpClient.layer is provided locally here (not in appLayer) to avoid
+// interfering with the LLM provider's own HTTP client wiring.
 export const adminListLmStudioModelsRoute = HttpRouter.add(
   'GET',
   '/api/admin/lmstudio/models',
-  withRole('admin')(listLmStudioModels().pipe(Effect.map(jsonOk))),
+  withRole('admin')(
+    listLmStudioModels().pipe(
+      // @effect-diagnostics-next-line strictEffectProvide:off
+      Effect.provide(FetchHttpClient.layer),
+      Effect.map(jsonOk),
+    ),
+  ),
 )
 
 // 17.9: Single TODO detail with markdown body resolved from ContentStore.

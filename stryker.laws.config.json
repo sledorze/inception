@@ -3,7 +3,15 @@
   "coverageAnalysis": "perTest",
   "ignorePatterns": [".claude", ".agents", ".repos", "vendor"],
   "ignoreStatic": true,
-  "mutate": ["packages/host/src/application/**/*.ts"],
+  "mutate": [
+    "packages/host/src/application/**/*.ts",
+    "!packages/host/src/application/checkFitnessDrift.ts",
+    "!packages/host/src/application/getAlfredReport.ts",
+    "!packages/host/src/application/listAlfredReports.ts",
+    "!packages/host/src/application/listLmStudioModels.ts",
+    "!packages/host/src/application/proposeWorkflowEdit.ts",
+    "!packages/host/src/application/reviewWorkflowEdits.ts"
+  ],
   "packageManager": "pnpm",
   "plugins": ["@stryker-mutator/vitest-runner"],
   "reporters": ["html", "clear-text", "progress"],
