@@ -32,11 +32,29 @@ export interface BindingFact {
   readonly toolId: string
 }
 
-// Canonical JSON: sorted keys, no whitespace, JSON.stringify of a normalised
-// shape. The narrow shape rules out drift from extra payload fields sneaking
-// into the signed surface.
+// Recursive canonical JSON: every nested object's keys are sorted, no
+// whitespace. Without recursion, signer/verifier agree only by accident of
+// insertion order — a downstream JSON re-serializer that reorders nested
+// keys of `inputSchema` would make a legitimately-signed binding verify
+// as `sig-invalid`.
+//
+// (`canonicalJson` in `ports/driven/EventStore.ts` already implements this,
+// but `domain/` does not depend on `ports/` per L2.14 — duplicating the
+// six-line primitive is the cheaper choice.)
+const canonicalJson = (value: unknown): string => {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value)
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJson).join(',')}]`
+  }
+  const obj = value as Record<string, unknown>
+  const sorted = Object.keys(obj).toSorted()
+  return `{${sorted.map(k => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(',')}}`
+}
+
 const canonicalize = (fact: BindingFact): string =>
-  JSON.stringify({
+  canonicalJson({
     description: fact.description,
     inputSchema: fact.inputSchema,
     roles: [...fact.roles],

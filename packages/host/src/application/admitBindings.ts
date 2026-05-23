@@ -31,15 +31,38 @@ export const admitBindings = Effect.gen(function* () {
   const store = yield* EventStore
   const tenantId = yield* CurrentTenantId
 
-  const candidates = yield* store.query({ kind: [EventKind.ToolRegistered] }).pipe(Effect.orDie)
-  const alreadyRejected = yield* store.query({ kind: [EventKind.BindingRejected] }).pipe(Effect.orDie)
-  const rejectedCorrelations = new Set(
-    alreadyRejected.map(e => (e.payload as { correlationId?: string }).correlationId).filter((c): c is string => !!c),
+  // C1 — Tenant scoping: a supervisor running for tenant X must not see
+  // other tenants' ToolRegistered events (would write tenant-X rejection
+  // envelopes referencing tenant-Y correlationIds — cross-tenant leak).
+  const candidates = yield* store.query({ kind: [EventKind.ToolRegistered], tenantId }).pipe(Effect.orDie)
+  const alreadyRejected = yield* store.query({ kind: [EventKind.BindingRejected], tenantId }).pipe(Effect.orDie)
+
+  // C6 — Schema-decode previous rejections rather than raw-casting `.payload`;
+  // a corrupted historical payload simply doesn't contribute to the dedupe set
+  // instead of silently becoming `undefined` and breaking idempotency.
+  const previousRejections = yield* Effect.all(
+    alreadyRejected.map(e =>
+      Schema.decodeUnknownEffect(BindingRejectedPayload)(e.payload).pipe(
+        Effect.map(p => p.correlationId),
+        Effect.orElseSucceed(() => null),
+      ),
+    ),
   )
+  const rejectedCorrelations = new Set(previousRejections.filter((c): c is string => c !== null))
 
   const results: BindingAdmissionResult[] = []
   for (const event of candidates) {
-    const payload = yield* Schema.decodeUnknownEffect(ToolRegisteredPayload)(event.payload).pipe(Effect.orDie)
+    // C3 — One malformed historical `ToolRegistered` event must not abort the
+    // entire scan. Schema-decode failures are logged-by-omission: the event
+    // is skipped (no admission verdict, no rejection emit). Healthy events
+    // continue to be processed.
+    const payload = yield* Schema.decodeUnknownEffect(ToolRegisteredPayload)(event.payload).pipe(
+      Effect.map(p => p as typeof p | null),
+      Effect.orElseSucceed(() => null),
+    )
+    if (payload === null) {
+      continue
+    }
     const verdict = yield* verifyBindingSignature(payload)
 
     if (verdict.valid) {

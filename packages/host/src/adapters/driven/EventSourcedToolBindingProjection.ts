@@ -28,11 +28,13 @@ import { EventStore, type StoredEvent } from '../../ports/driven/EventStore.ts'
 import { ToolBindingProjection } from '../../ports/driven/ToolBindingProjection.ts'
 
 // Pure: decode a single `ToolRegistered` event payload into a `ToolEntry`,
-// returning `null` if the signature fails admission. Excluded events never
-// reach the merge step.
+// returning `null` if the payload is malformed OR the signature fails
+// admission. Excluded events never reach the merge step.
+//
+// C3 — Malformed payloads are skipped rather than defect-aborting the read,
+// so one corrupted historical event doesn't poison every `projection.read`.
 const eventToEntryOrNull = (event: StoredEvent): Effect.Effect<ToolEntry | null> =>
   Schema.decodeUnknownEffect(ToolRegisteredPayload)(event.payload).pipe(
-    Effect.orDie,
     Effect.flatMap(payload =>
       verifyBindingSignature(payload).pipe(
         Effect.map(verdict =>
@@ -47,6 +49,7 @@ const eventToEntryOrNull = (event: StoredEvent): Effect.Effect<ToolEntry | null>
         ),
       ),
     ),
+    Effect.orElseSucceed(() => null),
   )
 
 // Pure: last-writer-wins fold by tool name. Events are append-ordered, so the
