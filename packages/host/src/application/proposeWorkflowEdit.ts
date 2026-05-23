@@ -11,13 +11,17 @@
  * Tool wiring (Alfred's `propose-workflow-edit` PolicyGate permission) lands in slice C.
  */
 import { DateTime, Effect, Schema } from 'effect'
-import { EventKind, WorkflowEditProposedPayload, WorkflowEditRejectedPayload } from '../domain/events.ts'
+import { EventKind, WorkflowEditProposedPayload } from '../domain/events.ts'
 import { bootstrapSessionId } from '../domain/ids.ts'
 import { CurrentCorrelationId, CurrentSessionActor, CurrentTenantId } from '../domain/tracing.ts'
 import { Workflow, validateWorkflow } from '../domain/workflow.ts'
 import { WORKING_METHOD_COOLDOWN_MS } from '../domain/workingMethodPolicy.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { WorkflowStore } from '../ports/driven/WorkflowStore.ts'
+
+// Codec for the `definition` field: encode/decode Workflow <-> JSON-string in one step.
+// Hoisted to module level so the codec is built once, not per-invocation.
+const WorkflowJsonString = Schema.fromJsonString(Workflow)
 
 export interface ProposeWorkflowEditInput {
   readonly evidenceCorrelationIds: readonly string[]
@@ -93,7 +97,7 @@ export const proposeWorkflowEdit = Effect.fn('Application.proposeWorkflowEdit')(
   // Encode the Workflow to its JSON-string representation via the Schema codec —
   // catches schema drift here (rather than at approve time) and keeps JSON.stringify
   // out of Effect code per the preferSchemaOverJson rule.
-  const definition = yield* Schema.encodeEffect(Schema.fromJsonString(Workflow))(input.workflow).pipe(Effect.orDie)
+  const definition = yield* Schema.encodeEffect(WorkflowJsonString)(input.workflow).pipe(Effect.orDie)
   const payload = {
     definition,
     evidenceCorrelationIds: input.evidenceCorrelationIds,
@@ -115,9 +119,6 @@ export const proposeWorkflowEdit = Effect.fn('Application.proposeWorkflowEdit')(
       tenantId,
     })
     .pipe(Effect.orDie)
-
-  // schema-roundtrip on rejection payload too, just to surface drift early (no runtime use here).
-  void WorkflowEditRejectedPayload
 
   return { proposalId: stored.contentHash }
 })

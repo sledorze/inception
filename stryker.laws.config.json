@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_mutateRationale_": "Files below are excluded because they are covered by unit tests, not law specs — stryker.laws.config.json only runs tests/laws/**/*.spec.ts so they would always score 0% and drag the threshold below break. Re-enable any file once a paired tests/laws/<law-id>.spec.ts exists (planned: 17.6 meta-meta-workflow may add law tests for the proposal/review pipeline).",
   "coverageAnalysis": "perTest",
   "ignorePatterns": [".claude", ".agents", ".repos", "vendor"],
   "ignoreStatic": true,

@@ -147,7 +147,11 @@ export const OpenAiCompatLlmProvider = {
             : Effect.succeed(null as { apiKey: string; model: string } | null),
           ),
         )
-        const model = opts?.model ?? settingsSnapshot?.model ?? (yield* LLM_MODEL)
+        // Empty-string llmModel (fresh settings file, user clears the field) must NOT shadow
+        // the LLM_MODEL config fallback — ?? would otherwise return '' and the LLM would 4xx.
+        const settingsModel = settingsSnapshot?.model
+        const model =
+          opts?.model ?? (settingsModel !== undefined && settingsModel !== '' ? settingsModel : yield* LLM_MODEL)
         // LMStudio 0.3.30+ requires Authorization: Bearer <key>. When the user supplies one
         // via Settings, plumb it through OpenAiClient (it adds the header automatically).
         // Empty string == no header sent (older LMStudio + most local OpenAI mocks).

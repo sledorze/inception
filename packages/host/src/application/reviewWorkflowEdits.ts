@@ -15,6 +15,10 @@ import { EventStore } from '../ports/driven/EventStore.ts'
 import type { StoredEvent } from '../ports/driven/EventStore.ts'
 import { WorkflowStore } from '../ports/driven/WorkflowStore.ts'
 
+// Codec for decoding `definition` (JSON string) back to a Workflow in one step.
+// Hoisted to module level so the codec is built once, not per-approval.
+const WorkflowJsonString = Schema.fromJsonString(Workflow)
+
 const findProposedWorkflowEdit = (all: readonly StoredEvent[], proposalId: string): StoredEvent | undefined =>
   all.find(e => e.kind === EventKind.WorkflowEditProposed && e.contentHash === proposalId)
 
@@ -59,12 +63,19 @@ export const approveWorkflowEdit = Effect.fn('ReviewWorkflowEdits.approve')(func
     Effect.orDie,
   )
 
-  // The embedded `definition` is a JSON-stringified Workflow. Schema.fromJsonString
-  // decodes JSON + schema in one step — keeps JSON.parse out of Effect code per
-  // the preferSchemaOverJson rule, and catches schema drift between propose and approve.
-  const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(Workflow))(proposalPayload.definition).pipe(
-    Effect.orDie,
-  )
+  // The embedded `definition` is a JSON-stringified Workflow. WorkflowJsonString (module-level
+  // codec) decodes JSON + schema in one step — keeps JSON.parse out of Effect code per the
+  // preferSchemaOverJson rule, and catches schema drift between propose and approve.
+  const decoded = yield* Schema.decodeEffect(WorkflowJsonString)(proposalPayload.definition).pipe(Effect.orDie)
+
+  // Defence-in-depth: the payload-level workflowId and the embedded definition.id MUST match.
+  // The proposal schema doesn't enforce equality so this guards against a malformed proposal
+  // sneaking through (or a future change to the schema that loses the constraint).
+  if (decoded.id !== proposalPayload.workflowId) {
+    return yield* Effect.die(
+      `workflow-edit proposal ${proposalId} has mismatched ids: payload.workflowId='${proposalPayload.workflowId}' vs definition.id='${decoded.id}'`,
+    )
+  }
 
   // Bump version off the current (not the proposal — handles the case where another edit
   // landed between propose and approve). updatedAt is set to now.
