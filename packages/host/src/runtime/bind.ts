@@ -30,6 +30,7 @@ import { GeorgesToolkit, GeorgesToolkitLive } from '../adapters/driving/GeorgesT
 import type { CredentialEntry } from '../adapters/driving/ScryptAuthGateway.ts'
 import { ScryptAuthGateway } from '../adapters/driving/ScryptAuthGateway.ts'
 import { makeL1FrictionFixWorkflow } from '../domain/l1FrictionFixWorkflow.ts'
+import { makeL2CycleHuntWorkflow } from '../domain/l2CycleHuntWorkflow.ts'
 
 export { GeorgesToolkit }
 
@@ -159,7 +160,7 @@ const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH)
 // Needs FileSystem + Path + ChildProcessSpawner, all provided by NodeServices.
 const sandboxLayer = OsProcessSandboxExecutor.layer
 
-const BOOT_WORKFLOWS = [makeL1FrictionFixWorkflow()]
+const BOOT_WORKFLOWS = [makeL1FrictionFixWorkflow(), makeL2CycleHuntWorkflow()]
 const workflowStoreLayer = InMemoryWorkflowStore.layerWithSeed(BOOT_WORKFLOWS)
 
 // 17.3 slice A: append-only fitness datapoints keyed by workflowId.
