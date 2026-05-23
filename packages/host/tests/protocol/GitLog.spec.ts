@@ -54,6 +54,16 @@ describe('GitLog protocol contract', () => {
           expect(a).toEqual(b)
         }).pipe(Effect.provide(layer)),
       )
+
+      // Pins regex (not substring) semantics — `--grep` is regex by default.
+      // A substring-only implementation would fail this case.
+      it.effect('lastCommitMatching treats pattern as POSIX-extended regex', () =>
+        Effect.gen(function* () {
+          const gitLog = yield* GitLog
+          const result = yield* gitLog.lastCommitMatching('sweep|hunt')
+          expect(result?.sha).toBe('aaa11111')
+        }).pipe(Effect.provide(layer)),
+      )
     })
   }
 })

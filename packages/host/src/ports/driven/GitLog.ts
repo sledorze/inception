@@ -15,7 +15,7 @@ import { Context, Schema } from 'effect'
 
 export type GitCommitInfo = {
   readonly sha: string
-  readonly /** ISO-8601 author date */ date: string
+  readonly /** ISO-8601 author date with millisecond precision (`YYYY-MM-DDTHH:mm:ss.sssZ`), matching `Date.prototype.toISOString()`. Adapters MUST emit this shape so string comparison is contract. */ date: string
   readonly /** Unix seconds */ unixTs: number
   readonly /** Full commit message body */ body: string
 }
@@ -29,9 +29,9 @@ export class GitLog extends Context.Service<
   GitLog,
   {
     /**
-     * Most-recent commit whose message matches the given `--grep` pattern.
-     * Returns `undefined` if no commit matches (e.g. fresh repo, or no hunt
-     * commits yet).
+     * Most-recent commit whose message matches the given pattern.
+     * `grepPattern` is a **POSIX-extended regex** (matches `git log --grep`
+     * default semantics). Returns `undefined` if no commit matches.
      */
     readonly lastCommitMatching: (grepPattern: string) => Effect.Effect<GitCommitInfo | undefined, GitLogError>
   }

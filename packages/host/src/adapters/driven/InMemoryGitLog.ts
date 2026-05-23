@@ -1,9 +1,9 @@
 /**
  * In-memory `GitLog` adapter for tests.
  *
- * Pass a static list of commits; `lastCommitMatching` returns the most-recent
- * one whose body contains the grep pattern as a substring. No git CLI, no
- * spawn — pure data.
+ * `lastCommitMatching` treats `grepPattern` as a **POSIX-extended regex**,
+ * matching `git log --grep` semantics. Callers that want literal substring
+ * matching must escape regex metacharacters themselves.
  */
 import { Effect, Layer } from 'effect'
 import { GitLog, type GitCommitInfo } from '../../ports/driven/GitLog.ts'
@@ -16,7 +16,10 @@ export const InMemoryGitLog = {
       Effect.succeed(
         GitLog.of({
           lastCommitMatching: (grepPattern: string) =>
-            Effect.sync(() => commits.find(c => c.body.includes(grepPattern))),
+            Effect.sync(() => {
+              const re = new RegExp(grepPattern, 'u')
+              return commits.find(c => re.test(c.body))
+            }),
         }),
       ),
     ),
