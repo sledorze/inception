@@ -15,7 +15,7 @@
  * Wired in `bind.ts` under `L5_PROMOTION_KEY`.
  */
 import { Effect } from 'effect'
-import { gradePromotionMetrics, STALE_REVIEW_DAYS } from '../domain/promotionMetrics.ts'
+import { gradePromotionMetrics, STALE_REVIEW_DAYS } from '../domain/promotion/index.ts'
 import { HostStepError } from '../ports/driven/HostStepRegistry.ts'
 import { PromotionMetrics } from '../ports/driven/PromotionMetrics.ts'
 

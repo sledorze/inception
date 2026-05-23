@@ -19,7 +19,7 @@ import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore
 import { InMemoryPromotionMetrics } from '../../src/adapters/driven/InMemoryPromotionMetrics.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { makeCorrelationId, makeSessionId } from '../../src/domain/ids.ts'
-import type { PromotionMetricsSnapshot } from '../../src/domain/promotionMetrics.ts'
+import type { PromotionMetricsSnapshot } from '../../src/domain/promotion/index.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { PromotionMetrics } from '../../src/ports/driven/PromotionMetrics.ts'
 

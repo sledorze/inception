@@ -21,7 +21,7 @@
  * `EventStore.query()`.
  */
 import { Clock, Effect, Layer } from 'effect'
-import { computePromotionMetrics } from '../../domain/promotionMetrics.ts'
+import { computePromotionMetrics } from '../../domain/promotion/index.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import { PromotionMetrics, PromotionMetricsError } from '../../ports/driven/PromotionMetrics.ts'
 

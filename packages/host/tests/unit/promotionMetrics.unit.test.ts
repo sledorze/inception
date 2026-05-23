@@ -1,7 +1,7 @@
 /**
- * Unit tests for the pure L5 helpers in `domain/promotionMetrics.ts`.
- * Migrates the count-based shell-script verdict + adds chain-aware
- * stale-backlog detection — fixtures pin both surfaces.
+ * Unit tests for the pure L5 helpers in `domain/promotion/`. Imports
+ * only through the public barrel — deep imports are blocked by the
+ * `promotion-internals-private` dep-cruiser rule.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -9,7 +9,7 @@ import {
   gradePromotionMetrics,
   STALE_REVIEW_DAYS,
   type EventLike,
-} from '../../src/domain/promotionMetrics.ts'
+} from '../../src/domain/promotion/index.ts'
 
 const NOW = Date.parse('2026-05-23T12:00:00Z')
 const HOURS_AGO = (h: number): string => new Date(NOW - h * 60 * 60 * 1000).toISOString()

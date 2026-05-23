@@ -22,7 +22,7 @@ import { L5_PROMOTION_KEY, l5PromotionAutoStep } from '../../src/application/l5P
 import { EventKind } from '../../src/domain/events.ts'
 import { makeCorrelationId } from '../../src/domain/ids.ts'
 import { makeL5PromotionWorkflow } from '../../src/domain/l5PromotionWorkflow.ts'
-import type { PromotionMetricsSnapshot } from '../../src/domain/promotionMetrics.ts'
+import type { PromotionMetricsSnapshot } from '../../src/domain/promotion/index.ts'
 import { CurrentCorrelationId } from '../../src/domain/tracing.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { PromotionMetrics } from '../../src/ports/driven/PromotionMetrics.ts'

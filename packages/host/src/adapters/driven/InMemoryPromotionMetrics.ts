@@ -8,7 +8,7 @@
  */
 import { Effect, Layer } from 'effect'
 import { PromotionMetrics } from '../../ports/driven/PromotionMetrics.ts'
-import type { PromotionMetricsSnapshot } from '../../domain/promotionMetrics.ts'
+import type { PromotionMetricsSnapshot } from '../../domain/promotion/index.ts'
 
 export const InMemoryPromotionMetrics = {
   layer: (snapshot: PromotionMetricsSnapshot) =>

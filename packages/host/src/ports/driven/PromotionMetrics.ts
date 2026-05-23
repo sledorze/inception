@@ -10,12 +10,12 @@
  * `HostStepRegistry`.
  *
  * The snapshot is produced by `computePromotionMetrics` in
- * `domain/promotionMetrics.ts`; adapters source the events (real
- * EventStore for production, in-memory list for tests).
+ * `domain/promotion/`; adapters source the events (real EventStore for
+ * production, in-memory list for tests).
  */
 import type { Effect } from 'effect'
 import { Context, Schema } from 'effect'
-import type { PromotionMetricsSnapshot } from '../../domain/promotionMetrics.ts'
+import type { PromotionMetricsSnapshot } from '../../domain/promotion/index.ts'
 
 export const PromotionMetricsErrorTag = '@app/host/PromotionMetricsError' as const
 export class PromotionMetricsError extends Schema.TaggedErrorClass<PromotionMetricsError>()(PromotionMetricsErrorTag, {
