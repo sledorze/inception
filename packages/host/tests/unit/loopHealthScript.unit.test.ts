@@ -34,30 +34,28 @@ afterAll(() => {
   rmSync(TMP, { force: true, recursive: true })
 })
 
+// Pin PAIN_OPEN=0 in every script invocation so severity-policy tests are
+// independent of the live PAIN backlog (which floats as PAINs open/close).
+const CLEAN_ENV: NodeJS.ProcessEnv = { ...process.env, TEST_PAIN_OPEN: '0' }
+
 const runMutated = (mutate: (src: string) => string): { exitCode: number; stdout: string } => {
   const original = readFileSync(SCRIPT_PATH, 'utf8')
   const mutated = mutate(original)
   const mutatedPath = join(TMP, `loop-health-${Date.now()}-${Math.random().toString(36).slice(2)}.sh`)
   writeFileSync(mutatedPath, mutated)
-  const result = spawnSync('bash', [mutatedPath], { cwd: REPO_ROOT, encoding: 'utf8' })
+  const result = spawnSync('bash', [mutatedPath], { cwd: REPO_ROOT, encoding: 'utf8', env: CLEAN_ENV })
   return { exitCode: result.status ?? -1, stdout: (result.stdout ?? '') + (result.stderr ?? '') }
 }
 
 describe('loop-health.sh — severity policy (P78 / 17.7a)', () => {
   it('current repo: AUTO clean → exit 0', () => {
-    const result = spawnSync('bash', [SCRIPT_PATH], { cwd: REPO_ROOT, encoding: 'utf8' })
+    const result = spawnSync('bash', [SCRIPT_PATH], { cwd: REPO_ROOT, encoding: 'utf8', env: CLEAN_ENV })
     expect(result.status).toBe(0)
   })
 
   it('injected AUTO red signal → exit 1 (pre-push gate fails)', () => {
     const { exitCode, stdout } = runMutated(src =>
-      // Mutate whichever PAIN-backlog branch is active for the current backlog
-      // (auto_fail > 4, hybrid_red > 2, pass AUTO otherwise) so the test is
-      // robust to the live PAIN count.
-      src.replace(
-        /(?:auto_fail|hybrid_red|pass AUTO) "PAIN backlog: \$PAIN_OPEN open[^"]*"/gu,
-        'auto_fail "TEST INJECTION: simulated AUTO failure"',
-      ),
+      src.replace(/pass AUTO "PAIN backlog: \$PAIN_OPEN open"/u, 'auto_fail "TEST INJECTION: simulated AUTO failure"'),
     )
     expect(exitCode).toBe(1)
     expect(stdout).toContain('[AUTO] TEST INJECTION')

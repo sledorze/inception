@@ -6,6 +6,7 @@
  *   MONITOR_INTERVAL_MS — polling interval in ms (default: 30_000).
  */
 import { Effect, Layer, Schedule } from 'effect'
+import { EventSourcedToolBindingProjection } from '@app/host/src/adapters/driven/EventSourcedToolBindingProjection.ts'
 import { SqliteEventStore } from '@app/host/src/adapters/driven/SqliteEventStore.ts'
 import { EventStoreObservabilityGateway } from '@app/host/src/adapters/driving/EventStoreObservabilityGateway.ts'
 import { runOneCycle } from './daemon.ts'
@@ -18,7 +19,10 @@ if (!sqlitePath) {
 
 const intervalMs = Number(process.env['MONITOR_INTERVAL_MS'] ?? 30_000)
 
-const monitorLayer = EventStoreObservabilityGateway.layer.pipe(Layer.provideMerge(SqliteEventStore.layer(sqlitePath)))
+const monitorLayer = Layer.mergeAll(
+  EventStoreObservabilityGateway.layer,
+  EventSourcedToolBindingProjection.layer([]),
+).pipe(Layer.provideMerge(SqliteEventStore.layer(sqlitePath)))
 
 const program = runOneCycle.pipe(
   Effect.tap(divergences => {

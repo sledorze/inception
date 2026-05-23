@@ -11,9 +11,10 @@
  */
 import { Effect } from 'effect'
 import { checkBindingDivergence } from '@app/host/src/application/bindingDivergence.ts'
-import { EventStore } from '@app/host/src/ports/driven/EventStore.ts'
+import { checkSupervisorDivergence } from '@app/host/src/application/supervisorDivergence.ts'
 import { ObservabilityGateway } from '@app/host/src/ports/driving/ObservabilityGateway.ts'
 import { ToolBindingProjection } from '@app/host/src/ports/driven/ToolBindingProjection.ts'
+import type { SignalResult } from '@app/host/src/ports/driven/Supervisor.ts'
 import { computeBindings } from './bindings.ts'
 import { computeSignals } from './signals.ts'
 
@@ -26,7 +27,6 @@ function selectRandomSubset<T>(items: readonly T[], fraction: number): T[] {
 
 export const runOneCycle = Effect.gen(function* () {
   const gateway = yield* ObservabilityGateway
-  const store = yield* EventStore
   const projection = yield* ToolBindingProjection
 
   const allEvents = yield* gateway.query({})
@@ -57,31 +57,20 @@ export const runOneCycle = Effect.gen(function* () {
         .map(e => (e.payload as { riskId: string }).riskId),
     )
 
-    for (const monitorResult of monitorResults) {
-      const supervisorTripped = supervisorTrippedIds.has(monitorResult.riskId)
-      if (monitorResult.tripped === supervisorTripped) {
-        continue
-      }
+    // Synthesize supervisor SignalResults from the inferred trip set so the
+    // host-side `checkSupervisorDivergence` can do the comparison + emission
+    // without the monitor having to construct branded EventStore payloads.
+    const supervisorResults: readonly SignalResult[] = monitorResults.map(r => ({
+      currentValue: r.currentValue,
+      riskId: r.riskId,
+      sessionId: r.sessionId,
+      threshold: r.threshold,
+      tripped: supervisorTrippedIds.has(r.riskId),
+    }))
 
-      const riskId = monitorResult.riskId
+    const sessionDivergences = yield* checkSupervisorDivergence(sessionId, supervisorResults, monitorResults)
+    for (const riskId of sessionDivergences) {
       divergences.push(`${sessionId}:${riskId}`)
-
-      yield* store.append({
-        actor: 'monitor',
-        correlationId: `monitor-divergence-${riskId}-${sessionId}`,
-        kind: 'SupervisorDivergence',
-        occurredAt: new Date().toISOString(),
-        payload: {
-          monitorTripped: monitorResult.tripped,
-          monitorValue: monitorResult.currentValue,
-          riskId,
-          supervisorTripped,
-          supervisorValue: monitorResult.currentValue,
-        },
-        schemaV: 1,
-        sessionId,
-        storyRef: 'supervision',
-      })
     }
   }
 
