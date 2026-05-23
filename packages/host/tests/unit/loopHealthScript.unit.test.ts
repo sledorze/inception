@@ -51,7 +51,13 @@ describe('loop-health.sh — severity policy (P78 / 17.7a)', () => {
 
   it('injected AUTO red signal → exit 1 (pre-push gate fails)', () => {
     const { exitCode, stdout } = runMutated(src =>
-      src.replace(/pass AUTO "PAIN backlog: \$PAIN_OPEN open"/u, 'auto_fail "TEST INJECTION: simulated AUTO failure"'),
+      // Mutate whichever PAIN-backlog branch is active for the current backlog
+      // (auto_fail > 4, hybrid_red > 2, pass AUTO otherwise) so the test is
+      // robust to the live PAIN count.
+      src.replace(
+        /(?:auto_fail|hybrid_red|pass AUTO) "PAIN backlog: \$PAIN_OPEN open[^"]*"/gu,
+        'auto_fail "TEST INJECTION: simulated AUTO failure"',
+      ),
     )
     expect(exitCode).toBe(1)
     expect(stdout).toContain('[AUTO] TEST INJECTION')
