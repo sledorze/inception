@@ -60,6 +60,17 @@ Reachable(s) ==
   IN direct \cup UNION { Reachable(d) : d \in direct }
 ASSUME \A s \in Steps : s \notin Reachable(s)
 
+\* Default DAG used by the .cfg model: s1 -> s2 -> s3 (chain). Bound via
+\* `CONSTANT DependsOn <- DefaultDependsOn` because TLC's .cfg parser does
+\* not accept TLA+ expressions in CONSTANT assignments (record literals OK,
+\* IF/THEN/ELSE not OK).
+DefaultDependsOn ==
+  [s \in Steps |->
+     IF s = "s1" THEN {}
+     ELSE IF s = "s2" THEN {"s1"}
+     ELSE IF s = "s3" THEN {"s2"}
+     ELSE {}]
+
 VARIABLES
   runState,   \* run -> "idle" | "running" | "completed" | "failed" | "cancelled"
   stepState   \* <<run, step>> -> "pending" | "running" | "completed" | "failed"
