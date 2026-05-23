@@ -72,122 +72,79 @@ const setStep = (state: SchedulerState, stepId: string, next: StepState): Schedu
 
 const setRun = (state: SchedulerState, next: RunState): SchedulerState => ({ ...state, runState: next })
 
-const violation = (event: RelevantEvent, reason: string, extra?: { stepId?: string }): Violation => ({
+type Result = { state: SchedulerState; violation: Violation | null }
+
+const violation = (event: RelevantEvent, reason: string, stepId?: string): Violation => ({
   eventKind: event.kind,
   reason,
   runId: event.payload.runId,
-  ...(extra?.stepId !== undefined ? { stepId: extra.stepId } : {}),
+  ...(stepId !== undefined ? { stepId } : {}),
 })
+
+const fail = (state: SchedulerState, event: RelevantEvent, reason: string, stepId?: string): Result => ({
+  state,
+  violation: violation(event, reason, stepId),
+})
+
+const ok = (state: SchedulerState): Result => ({ state, violation: null })
 
 // ─── per-event transitions (mirror of Lean `Trans` constructors) ───────────
 
-const applyRunStarted = (
-  state: SchedulerState,
-  event: RelevantEvent,
-): { state: SchedulerState; violation: Violation | null } => {
-  if (state.runState !== 'idle') {
-    return { state, violation: violation(event, `StartRun requires runState="idle" but was "${state.runState}"`) }
-  }
-  return { state: setRun(state, 'running'), violation: null }
-}
+const applyRunStarted = (state: SchedulerState, event: RelevantEvent): Result =>
+  state.runState !== 'idle' ?
+    fail(state, event, `StartRun requires runState="idle" but was "${state.runState}"`)
+  : ok(setRun(state, 'running'))
 
-const applyStepStarted = (
-  workflow: Workflow,
-  state: SchedulerState,
-  event: RelevantEvent,
-): { state: SchedulerState; violation: Violation | null } => {
+const applyStepStarted = (workflow: Workflow, state: SchedulerState, event: RelevantEvent): Result => {
   const stepId = event.payload.stepId
   if (stepId === undefined) {
-    return { state, violation: violation(event, 'WorkflowStepStarted payload missing stepId') }
+    return fail(state, event, 'WorkflowStepStarted payload missing stepId')
   }
   if (state.runState !== 'running') {
-    return {
-      state,
-      violation: violation(event, `StartStep requires runState="running" but was "${state.runState}"`, { stepId }),
-    }
+    return fail(state, event, `StartStep requires runState="running" but was "${state.runState}"`, stepId)
   }
   const current = state.stepState.get(stepId)
   if (current !== 'pending') {
-    return {
-      state,
-      violation: violation(event, `StartStep requires stepState="pending" but was "${String(current)}"`, { stepId }),
-    }
+    return fail(state, event, `StartStep requires stepState="pending" but was "${String(current)}"`, stepId)
   }
   if (!allDepsCompleted(workflow, state, stepId)) {
-    return {
-      state,
-      violation: violation(event, 'StartStep precondition failed: not all dependsOn completed', { stepId }),
-    }
+    return fail(state, event, 'StartStep precondition failed: not all dependsOn completed', stepId)
   }
-  return { state: setStep(state, stepId, 'running'), violation: null }
+  return ok(setStep(state, stepId, 'running'))
 }
 
-const applyStepCompleted = (
-  state: SchedulerState,
-  event: RelevantEvent,
-): { state: SchedulerState; violation: Violation | null } => {
+const applyStepTerminal = (state: SchedulerState, event: RelevantEvent, next: 'completed' | 'failed'): Result => {
+  const action = next === 'completed' ? 'CompleteStep' : 'FailStep'
+  const missingMsg = next === 'completed' ? 'WorkflowStepCompleted' : 'WorkflowStepFailed'
   const stepId = event.payload.stepId
   if (stepId === undefined) {
-    return { state, violation: violation(event, 'WorkflowStepCompleted payload missing stepId') }
+    return fail(state, event, `${missingMsg} payload missing stepId`)
   }
   const current = state.stepState.get(stepId)
   if (current !== 'running') {
-    return {
-      state,
-      violation: violation(event, `CompleteStep requires stepState="running" but was "${String(current)}"`, { stepId }),
-    }
+    return fail(state, event, `${action} requires stepState="running" but was "${String(current)}"`, stepId)
   }
-  return { state: setStep(state, stepId, 'completed'), violation: null }
+  return ok(setStep(state, stepId, next))
 }
 
-const applyStepFailed = (
-  state: SchedulerState,
-  event: RelevantEvent,
-): { state: SchedulerState; violation: Violation | null } => {
-  const stepId = event.payload.stepId
-  if (stepId === undefined) {
-    return { state, violation: violation(event, 'WorkflowStepFailed payload missing stepId') }
-  }
-  const current = state.stepState.get(stepId)
-  if (current !== 'running') {
-    return {
-      state,
-      violation: violation(event, `FailStep requires stepState="running" but was "${String(current)}"`, { stepId }),
-    }
-  }
-  return { state: setStep(state, stepId, 'failed'), violation: null }
-}
-
-const applyRunCompleted = (
-  state: SchedulerState,
-  event: RelevantEvent,
-): { state: SchedulerState; violation: Violation | null } => {
+const applyRunCompleted = (state: SchedulerState, event: RelevantEvent): Result => {
   if (state.runState !== 'running') {
-    return {
-      state,
-      violation: violation(event, `FinishRunCompleted requires runState="running" but was "${state.runState}"`),
-    }
+    return fail(state, event, `FinishRunCompleted requires runState="running" but was "${state.runState}"`)
   }
   if (!allStepsCompleted(state)) {
-    return { state, violation: violation(event, 'FinishRunCompleted requires every step to be completed') }
+    return fail(state, event, 'FinishRunCompleted requires every step to be completed')
   }
-  return { state: setRun(state, 'completed'), violation: null }
+  return ok(setRun(state, 'completed'))
 }
 
-const applyRunFailed = (
-  state: SchedulerState,
-  event: RelevantEvent,
-): { state: SchedulerState; violation: Violation | null } => {
+const applyRunFailed = (state: SchedulerState, event: RelevantEvent): Result => {
   if (state.runState !== 'running') {
-    return {
-      state,
-      violation: violation(event, `FinishRunFailed requires runState="running" but was "${state.runState}"`),
-    }
+    return fail(state, event, `FinishRunFailed requires runState="running" but was "${state.runState}"`)
   }
   if (!anyStepFailed(state)) {
-    return { state, violation: violation(event, 'FinishRunFailed requires at least one failed step') }
+    return fail(state, event, 'FinishRunFailed requires at least one failed step')
   }
-  return { state: setRun(state, 'failed'), violation: null }
+  return ok(setRun(state, 'failed'))
 }
 
 // ─── trace driver ────────────────────────────────────────────────────────────
@@ -227,10 +184,10 @@ export const checkTrace = (workflow: Workflow, events: readonly RelevantEvent[])
         result = applyStepStarted(workflow, state, event)
         break
       case EventKind.WorkflowStepCompleted:
-        result = applyStepCompleted(state, event)
+        result = applyStepTerminal(state, event, 'completed')
         break
       case EventKind.WorkflowStepFailed:
-        result = applyStepFailed(state, event)
+        result = applyStepTerminal(state, event, 'failed')
         break
       case EventKind.WorkflowRunCompleted:
         result = applyRunCompleted(state, event)
