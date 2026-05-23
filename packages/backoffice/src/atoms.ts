@@ -15,13 +15,7 @@ import {
   triggerIdleCycle,
   triggerWorkflow,
 } from './api/admin.ts'
-export type {
-  AlfredReportDetail,
-  AlfredReportSummary,
-  TodoItemDetail,
-  WorkflowSummary,
-  WorkflowRunResult,
-} from './api/admin.ts'
+export type { AlfredReportSummary, WorkflowSummary, WorkflowRunResult } from './api/admin.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
 
@@ -106,12 +100,12 @@ export const triggerAlfredView = Atom.map(triggerAlfredAtom, toView)
 export const alfredReportsAtom = Atom.withReactivity(['alfred-reports'])(Atom.make(listAlfredReports))
 export const alfredReportsView = Atom.map(alfredReportsAtom, toView)
 
-export const alfredReportDetailAtom = Atom.family((name: string) => Atom.make(getAlfredReport(name)))
+const alfredReportDetailAtom = Atom.family((name: string) => Atom.make(getAlfredReport(name)))
 export const alfredReportDetailView = Atom.family((name: string) => Atom.map(alfredReportDetailAtom(name), toView))
 
 // ── TODO detail (17.9) ───────────────────────────────────────────────────────
 
-export const todoItemDetailAtom = Atom.family((id: string) => Atom.make(getTodoItemDetail(id)))
+const todoItemDetailAtom = Atom.family((id: string) => Atom.make(getTodoItemDetail(id)))
 export const todoItemDetailView = Atom.family((id: string) => Atom.map(todoItemDetailAtom(id), toView))
 
 // ── Workflows (S17) ──────────────────────────────────────────────────────────

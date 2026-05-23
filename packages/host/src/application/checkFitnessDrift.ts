@@ -30,7 +30,7 @@ export interface CheckFitnessDriftInput {
   readonly threshold?: number // default 0.5 (R9)
 }
 
-export interface CheckFitnessDriftResult {
+interface CheckFitnessDriftResult {
   readonly correlation: number | null
   readonly drifted: boolean
   readonly sampleSize: number

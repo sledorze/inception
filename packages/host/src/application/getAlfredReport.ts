@@ -8,7 +8,7 @@ export class AlfredReportNotFound extends Schema.TaggedErrorClass<AlfredReportNo
   ref: Schema.String,
 }) {}
 
-export interface AlfredReportDetail {
+interface AlfredReportDetail {
   readonly content: string
   readonly name: string
 }
