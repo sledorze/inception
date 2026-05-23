@@ -1,5 +1,5 @@
 /**
- * Integration test for application/inferConversationTitle.ts (S6).
+ * Integration test for application/helpers/inferConversationTitle.ts (S6).
  *
  * Verifies the event chain: inferConversationTitle calls the LLM once and appends
  * ConversationTitled with actor:'host' and the stub title.
@@ -12,7 +12,7 @@
 import { Effect, Layer } from 'effect'
 import { expect, layer } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
-import { inferConversationTitle } from '../../src/application/inferConversationTitle.ts'
+import { inferConversationTitle } from '../../src/application/helpers/inferConversationTitle.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { makeLlmStubLayer } from '../helpers/fakeOpenAiStub.ts'

@@ -4,7 +4,7 @@ import * as HttpServerResponse from 'effect/unstable/http/HttpServerResponse'
 import { jsonOk, parseBody, textErr, withPrincipal, withRole, withTenant } from '../adapters/driving/http/guards.ts'
 import { createTenant } from '../application/createTenant.ts'
 import { grantTenant, TenantNotFoundTag } from '../application/grantTenant.ts'
-import { listTenants } from '../application/listTenants.ts'
+import { listTenants } from '../application/helpers/listTenants.ts'
 import { renameTenant } from '../application/renameTenant.ts'
 import { EventStoreErrorTag } from '../ports/driven/EventStore.ts'
 

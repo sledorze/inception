@@ -4,9 +4,9 @@
  * `sessionId='__tenants__'` in the `__system__` tenant (L1.9 §13).
  */
 import { Effect, Schema } from 'effect'
-import { TenantCreatedPayload, TenantRenamedPayload, EventKind } from '../domain/events.ts'
-import { SYSTEM_TENANT_ID, TENANTS_SESSION_ID } from '../domain/tenantRegistry.ts'
-import { EventStore } from '../ports/driven/EventStore.ts'
+import { TenantCreatedPayload, TenantRenamedPayload, EventKind } from '../../domain/events.ts'
+import { SYSTEM_TENANT_ID, TENANTS_SESSION_ID } from '../../domain/tenantRegistry.ts'
+import { EventStore } from '../../ports/driven/EventStore.ts'
 
 export interface Tenant {
   readonly id: string

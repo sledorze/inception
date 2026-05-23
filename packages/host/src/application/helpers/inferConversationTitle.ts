@@ -9,10 +9,10 @@
  */
 import { DateTime, Duration, Effect } from 'effect'
 import { LanguageModel } from 'effect/unstable/ai'
-import { EventKind } from '../domain/events.ts'
-import type { CorrelationId, SessionId } from '../domain/ids.ts'
-import { CurrentTenantId } from '../domain/tracing.ts'
-import { EventStore } from '../ports/driven/EventStore.ts'
+import { EventKind } from '../../domain/events.ts'
+import type { CorrelationId, SessionId } from '../../domain/ids.ts'
+import { CurrentTenantId } from '../../domain/tracing.ts'
+import { EventStore } from '../../ports/driven/EventStore.ts'
 
 export const inferConversationTitle = Effect.fn('application.inferConversationTitle')(function* (input: {
   readonly sessionId: SessionId

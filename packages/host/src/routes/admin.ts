@@ -1,13 +1,15 @@
 import { DateTime, Effect, Option, Schema, Stream } from 'effect'
 import * as HttpRouter from 'effect/unstable/http/HttpRouter'
+import { FetchHttpClient } from 'effect/unstable/http'
 import { jsonErr, jsonOk, parseBody, withRole } from '../adapters/driving/http/guards.ts'
+import { listLmStudioModels } from '../application/listLmStudioModels.ts'
 import { makeRunAlfredAnalysis } from '../application/runAlfredAnalysis.ts'
 import { triggerIdleCycle } from '../application/triggerIdleCycle.ts'
 import { AlfredAnalyzeBody, EventKind } from '../domain/events.ts'
 import { makeSessionId, nextCorrelationId } from '../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../domain/tracing.ts'
-import type { AdminQueryError } from '../ports/driving/AdminQuery.ts'
-import { AdminQuery } from '../ports/driving/AdminQuery.ts'
+import type { AdminQueryError, TodoItemNotFound } from '../ports/driving/AdminQuery.ts'
+import { AdminQuery, TodoItemNotFoundTag } from '../ports/driving/AdminQuery.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { WorkflowRunner } from '../ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../ports/driven/WorkflowStore.ts'
@@ -140,6 +142,39 @@ export const adminPainRoute = adminGet(
 export const adminWorkRoute = adminGet(
   '/api/admin/work',
   Effect.flatMap(AdminQuery, q => q.work()),
+)
+
+// 17.8: Browse the LMStudio model pool — graceful empty list on unreachable.
+// FetchHttpClient.layer is provided locally here (not in appLayer) to avoid
+// interfering with the LLM provider's own HTTP client wiring.
+export const adminListLmStudioModelsRoute = HttpRouter.add(
+  'GET',
+  '/api/admin/lmstudio/models',
+  withRole('admin')(
+    listLmStudioModels().pipe(
+      // @effect-diagnostics-next-line strictEffectProvide:off
+      Effect.provide(FetchHttpClient.layer),
+      Effect.map(jsonOk),
+    ),
+  ),
+)
+
+// 17.9: Single TODO detail with markdown body resolved from ContentStore.
+export const adminWorkItemRoute = HttpRouter.add(
+  'GET',
+  '/api/admin/work/:id',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const { id } = yield* HttpRouter.schemaPathParams(Schema.Struct({ id: Schema.String }))
+      const q = yield* AdminQuery
+      return yield* q.workItem(id).pipe(
+        Effect.map(jsonOk),
+        Effect.catchTag(TodoItemNotFoundTag, (e: TodoItemNotFound) =>
+          Effect.succeed(jsonErr(`TODO not found: ${e.todoId}`, 404)),
+        ),
+      )
+    }),
+  ),
 )
 export const adminTraceRoute = adminGet(
   '/api/admin/trace',

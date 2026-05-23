@@ -26,6 +26,8 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.AlfredAnalysisFailed,
     EventKind.AlfredAnalysisRequested,
     EventKind.AlfredAnalysisStarted,
+    EventKind.AlfredReportPublished,
+    EventKind.WorkflowEditProposed, // 17.3: Alfred authors workflows
     EventKind.WorkingMethodEditProposed, // alfred shares this with georges
   ]),
   claude: new Set([
@@ -38,6 +40,8 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.TodoItemCompleted,
     EventKind.TodoItemOpened,
     EventKind.TodoItemStarted,
+    EventKind.WorkflowEditApproved, // 17.3: Claude is the single promoter (L2.6)
+    EventKind.WorkflowEditRejected,
     EventKind.WorkingMethodEditRejected,
   ]),
   georges: new Set([
@@ -62,6 +66,7 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.TenantRenamed,
     EventKind.ToolResultObserved,
     EventKind.UnknownShapeObserved,
+    EventKind.FitnessDrift, // 17.3 slice C: R9 drift signal emitted by the Host
     EventKind.WorkflowClueSurfaced,
     EventKind.WorkflowJudgementRendered,
     EventKind.WorkflowRunCompleted,

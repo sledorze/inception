@@ -12,14 +12,14 @@
 import { Cause, Clock, DateTime, Effect, Option } from 'effect'
 import type { Tool } from 'effect/unstable/ai'
 import type { LanguageModel as LanguageModelNS } from 'effect/unstable/ai'
-import type { AgentBrief } from './runAgentLoop.ts'
+import type { AgentBrief } from './helpers/runAgentLoop.ts'
 import { EventKind } from '../domain/events.ts'
 import { makeSessionId, nextCorrelationId } from '../domain/ids.ts'
 import { CurrentTenantId } from '../domain/tracing.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { ToolRegistry } from '../ports/driven/ToolRegistry.ts'
-import { ALFRED_MD_PATH, readAlfredMd } from './session.ts'
-import { runAgentLoop } from './runAgentLoop.ts'
+import { ALFRED_MD_PATH, readAlfredMd } from './helpers/session.ts'
+import { runAgentLoop } from './helpers/runAgentLoop.ts'
 
 export interface AlfredAnalysisInput {
   readonly analysisId: string

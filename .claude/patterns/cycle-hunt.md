@@ -155,6 +155,41 @@ If a finding fits two channels, pick the one that **closes the loop the fastest*
 
 ---
 
+## Commit convention — `hunt-log:` frontmatter (P78 / 17.7b)
+
+Every commit that ran the hunt MUST include a single line of the form:
+
+```
+hunt-log: {"outputs": ["hook", "pattern"]}
+```
+
+inside the commit body (not the subject). The `outputs` JSON array names the
+categories the hunt **landed in this commit** — not what it considered.
+
+| Category      | Meaning                                                 |
+| ------------- | ------------------------------------------------------- |
+| `hook`        | New / modified `lefthook.yml` step or `.claude/hooks/*` |
+| `pattern`     | New / modified `.claude/patterns/*.md`                  |
+| `oxlint-rule` | New / modified custom oxlint plugin rule                |
+| `dep-rule`    | New / modified `packages/arch-dsl/src/model.ts` rule    |
+| `PAIN-only`   | Only opened a PAIN item (no fix landed this cycle)      |
+| `none`        | Informational hunt — surfaced no actionable candidate   |
+
+`scripts/loop-health.sh` reads the latest "hunt" commit, parses this line, and
+fails L2 with a warning if:
+
+- the frontmatter line is missing,
+- `outputs` is empty or unparseable, or
+- every entry is `PAIN-only` / `none` (no high-quality output landed).
+
+Why this exists: the prior L2 check matched any commit subject containing
+`"hunt"`, which is trivially gameable (`git commit -m "hunt of nothing"` passes).
+The frontmatter forces the hunter to declare what shipped — and `loop-health.sh`
+reads it back, so a recent hunt that produced nothing actionable surfaces as a
+red signal rather than silently passing.
+
+---
+
 ## Stop conditions — when to end the hunt
 
 - **3 candidates surfaced.** Write them up before scanning further; saturation.

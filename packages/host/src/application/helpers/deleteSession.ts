@@ -6,10 +6,10 @@
  * so a second append is a no-op (EventStore deduplicates on contentHash).
  */
 import { DateTime, Effect, Schema } from 'effect'
-import { EventKind } from '../domain/events.ts'
-import { makeCorrelationId, SessionId } from '../domain/ids.ts'
-import { CurrentTenantId } from '../domain/tracing.ts'
-import { EventStore } from '../ports/driven/EventStore.ts'
+import { EventKind } from '../../domain/events.ts'
+import { makeCorrelationId, SessionId } from '../../domain/ids.ts'
+import { CurrentTenantId } from '../../domain/tracing.ts'
+import { EventStore } from '../../ports/driven/EventStore.ts'
 
 export class SessionDeletedError extends Schema.TaggedErrorClass<SessionDeletedError>()(
   '@app/host/SessionDeletedError',

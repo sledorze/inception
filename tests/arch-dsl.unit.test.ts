@@ -158,6 +158,70 @@ describe('arch-dsl eDSL — routes sibling isolation (P86 sub-case a)', () => {
   })
 })
 
+describe('arch-dsl eDSL — tools sibling isolation (P86 sub-case c — GeorgesToolkit mini-hex)', () => {
+  const rule = architecture.forbidden.find((r: { name: string }) => r.name === 'host-no-cross-tools')
+
+  it('generates host-no-cross-tools rule for flat .ts siblings under adapters/driving/tools/', () => {
+    expect(rule).toBeDefined()
+  })
+
+  it('from-path matches a flat .ts file inside adapters/driving/tools/ with a backref group', () => {
+    if (!rule) {
+      return
+    }
+    const fromPath = (rule.from as { path: string }).path
+    expect(fromPath).toContain('adapters/driving/tools/')
+    expect(fromPath).toContain('([^/]+)')
+    expect(fromPath).toMatch(/\\\.ts\$$/u)
+  })
+
+  it('pathNot uses $1 backref to exclude self-import (cross-sibling only)', () => {
+    if (!rule) {
+      return
+    }
+    const to = rule.to as { path: string; pathNot: string[] }
+    expect(to.path).toContain('adapters/driving/tools/')
+    expect(to.pathNot.some(p => p.includes('$1'))).toBe(true)
+  })
+
+  it('helpers/ sub-directory is not a flat sibling — shared code lives there', () => {
+    if (!rule) {
+      return
+    }
+    const fromPath = (rule.from as { path: string }).path
+    // The pattern '([^/]+)\\.ts$' only matches files directly under tools/,
+    // not files nested inside tools/<subdir>/, so helpers/<file>.ts won't match.
+    expect(fromPath.endsWith(String.raw`([^/]+)\.ts$`)).toBe(true)
+  })
+})
+
+describe('arch-dsl eDSL — application siblings isolation (P86 sub-case d — sagas)', () => {
+  const rule = architecture.forbidden.find((r: { name: string }) => r.name === 'host-no-cross-application')
+
+  it('generates host-no-cross-application rule for flat .ts siblings under application/', () => {
+    expect(rule).toBeDefined()
+  })
+
+  it('from-path matches a flat .ts file inside application/ with a backref group', () => {
+    if (!rule) {
+      return
+    }
+    const fromPath = (rule.from as { path: string }).path
+    expect(fromPath).toContain('application/')
+    expect(fromPath).toContain('([^/]+)')
+    expect(fromPath.endsWith(String.raw`([^/]+)\.ts$`)).toBe(true)
+  })
+
+  it('pathNot uses $1 backref to exclude self-import (cross-sibling only)', () => {
+    if (!rule) {
+      return
+    }
+    const to = rule.to as { path: string; pathNot: string[] }
+    expect(to.path).toContain('application/')
+    expect(to.pathNot.some(p => p.includes('$1'))).toBe(true)
+  })
+})
+
 describe('arch-dsl eDSL — skip-the-application route ban (P77/P86)', () => {
   const rule = architecture.forbidden.find((r: { name: string }) => r.name === 'host-routes-no-driven-ports')
 

@@ -8,7 +8,7 @@
   "mutate": ["packages/host/src/application/**/*.ts"],
   "packageManager": "pnpm",
   "plugins": ["@stryker-mutator/vitest-runner"],
-  "reporters": ["html", "clear-text", "progress"],
+  "reporters": ["html", "clear-text", "progress", "json"],
   "testRunner": "vitest",
   "thresholds": {
     "break": 60,

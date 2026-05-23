@@ -43,6 +43,12 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          # tests/unit/loopHealthScript.unit.test.ts (P78 / 17.7a) runs the
+          # scripts/loop-health.sh script which does `git log --grep="hunt"`.
+          # Shallow checkout finds no hunt commits and the test branch is
+          # never reached. Full history makes the test deterministic in CI.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

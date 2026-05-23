@@ -16,7 +16,8 @@
         "**/*.spec.ts",
         "**/*.config.ts",
         "**/*.config.mts",
-        "scripts/**/*.ts"
+        "scripts/**/*.ts",
+        "scripts/**/*.mjs"
       ],
       "rules": {
         "import/no-nodejs-modules": "off"

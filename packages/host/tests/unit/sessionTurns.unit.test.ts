@@ -5,7 +5,7 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { StoredEvent } from '../../src/ports/driven/EventStore.ts'
-import { projectSessionTurns } from '../../src/application/sessionTurns.ts'
+import { projectSessionTurns } from '../../src/application/helpers/sessionTurns.ts'
 import { EventKind } from '../../src/domain/events.ts'
 
 const NOW = '2024-01-01T00:00:00.000Z'

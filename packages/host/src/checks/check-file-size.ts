@@ -8,11 +8,8 @@ import { checkFileSizes, findStaleExemptions, type FileSize, type FileSizeConfig
 const THRESHOLD = 400
 
 // Legacy outliers tracked under PAIN P84 (MCP find-pain-archive) — remediation removes the entry.
-const EXEMPTIONS: Readonly<Record<string, string>> = {
-  'packages/arch-dsl/src/hexagon.ts': 'P84 — DSL grammar; split once stable',
-  'packages/host/src/adapters/driving/GeorgesToolkit.ts': 'P84 — split tool surface by concern',
-  'packages/host/tests/unit/oxlint-rules.unit.test.ts': 'P84 — split fixture cases by rule',
-}
+// P84 fully closed 2026-05-22: zero exemptions remain at the 400-line threshold.
+const EXEMPTIONS: Readonly<Record<string, string>> = {}
 
 const EXCLUDED_DIRS = new Set(['node_modules', 'dist', '.stryker-tmp', 'coverage', '.turbo', '.git', 'vendor'])
 

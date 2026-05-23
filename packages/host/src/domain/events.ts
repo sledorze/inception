@@ -45,6 +45,16 @@ export const EventKind = {
   AlfredAnalysisStarted: 'AlfredAnalysisStarted',
   AlfredAnalysisCompleted: 'AlfredAnalysisCompleted',
   AlfredAnalysisFailed: 'AlfredAnalysisFailed',
+  // 17.2b: Alfred publishes a named report to the back-office via generate-report
+  AlfredReportPublished: 'AlfredReportPublished',
+  // 17.3 slice B: Alfred proposes an edit to a workflow definition; same review queue
+  //               pattern as WorkingMethodEditProposed for agent.md (S4 / Phase-15.3).
+  WorkflowEditProposed: 'WorkflowEditProposed',
+  WorkflowEditApproved: 'WorkflowEditApproved',
+  WorkflowEditRejected: 'WorkflowEditRejected',
+  // 17.3 slice C: R9 fitness-proxy drift detection. Emitted when Pearson correlation
+  //               between proxy and Georges' acceptance rate drops below threshold.
+  FitnessDrift: 'FitnessDrift',
   // S6: Conversation title events
   ConversationTitled: 'ConversationTitled',
   ConversationRenamed: 'ConversationRenamed',
@@ -162,33 +172,7 @@ export const TenantRenamedPayload = Schema.Struct({
 })
 
 // ─── HTTP request body schemas ─────────────────────────────────────────────────
-
-export const SubmitGoalBody = Schema.Struct({
-  goal: Schema.String,
-  handleId: HandleId,
-  sessionId: Schema.optional(SessionId),
-})
-
-export const RejectGoalBody = Schema.Struct({
-  reason: Schema.optional(Schema.String),
-  sessionId: Schema.optional(SessionId),
-})
-
-export const RespondBody = Schema.Struct({
-  answer: Schema.String,
-  correlationId: CorrelationId,
-})
-
-export const FlagExchangeBody = Schema.Struct({
-  note: Schema.String,
-  severity: Schema.Literals(['observation', 'issue', 'blocker']),
-})
-
-export const AmendAgentMdBody = Schema.Struct({
-  content: Schema.String,
-  patternIds: Schema.optional(Schema.Array(Schema.String)),
-  rationale: Schema.String,
-})
+// Extracted to ./eventBodies.ts (P85 modularity ratchet); re-exported below for back-compat.
 
 // S4: Georges-proposed working-method document edit (distinct from capability proposals).
 export const WorkingMethodEditProposedPayload = Schema.Struct({
@@ -237,10 +221,15 @@ export const AlfredAnalysisFailedPayload = Schema.Struct({
   sessionId: Schema.String,
 })
 
-// S5: Request body for POST /api/admin/alfred/analyze.
-export const AlfredAnalyzeBody = Schema.Struct({
-  hint: Schema.optional(Schema.String),
+// 17.2b: Emitted by the generate-report tool when Alfred publishes a named report.
+// The full content lives in ContentStore under ref `alfred-reports/<reportName>`;
+// the event carries only the hash (L1.3 — event log holds metadata, not blob bytes).
+export const AlfredReportPublishedPayload = Schema.Struct({
+  contentHash: Schema.String,
+  reportName: Schema.String,
 })
+
+// Workflow-evolution payloads (17.3) live in ./workflowEvolutionPayloads.ts; re-exported below.
 
 // S6: Conversation title payloads.
 export const ConversationTitledPayload = Schema.Struct({
@@ -253,11 +242,6 @@ export const ConversationRenamedPayload = Schema.Struct({
   prevTitle: Schema.String,
   sessionId: SessionId,
   title: Schema.String,
-})
-
-// S6: Request body for POST /api/sessions/:id/rename.
-export const RenameConversationBody = Schema.Struct({
-  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
 })
 
 // S17: Workflow execution event payloads.
@@ -367,7 +351,21 @@ export const TodoItemStartedPayload = Schema.Struct({
   todoId: Schema.String,
 })
 
-// Request body for POST /api/admin/workflows/:id/run.
-export const WorkflowRunBody = Schema.Struct({
-  correlationId: Schema.optional(Schema.String),
-})
+// ─── re-export schemas extracted to sibling files (P85) ───────────────────────
+
+export {
+  AlfredAnalyzeBody,
+  AmendAgentMdBody,
+  FlagExchangeBody,
+  RejectGoalBody,
+  RenameConversationBody,
+  RespondBody,
+  SubmitGoalBody,
+  WorkflowRunBody,
+} from './eventBodies.ts'
+export {
+  FitnessDriftPayload,
+  WorkflowEditApprovedPayload,
+  WorkflowEditProposedPayload,
+  WorkflowEditRejectedPayload,
+} from './workflowEvolutionPayloads.ts'

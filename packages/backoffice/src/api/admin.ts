@@ -135,6 +135,7 @@ export const replayExchange = (correlationId: string): Effect.Effect<ReplayResul
 // ─── Settings ─────────────────────────────────────────────────────────────────
 
 export interface AppSettings {
+  llmApiKey: string
   llmBaseUrl: string
   llmModel: string
   sessionMaxTurns: number
@@ -235,3 +236,45 @@ export const triggerWorkflow = (workflowId: string): Effect.Effect<WorkflowRunRe
       .then(handleErr)
       .then(r => r.json()),
   )
+
+// ── Alfred reports (17.2b) ───────────────────────────────────────────────────
+
+export interface AlfredReportSummary {
+  name: string
+  ref: string
+}
+
+export interface AlfredReportDetail {
+  content: string
+  name: string
+}
+
+export const listAlfredReports: Effect.Effect<readonly AlfredReportSummary[], string> = apiEffect(() =>
+  getJson<readonly AlfredReportSummary[]>('/api/admin/alfred/reports'),
+)
+
+export const getAlfredReport = (name: string): Effect.Effect<AlfredReportDetail, string> =>
+  apiEffect(() => getJson<AlfredReportDetail>(`/api/admin/alfred/reports/${encodeURIComponent(name)}`))
+
+// ── TODO detail (17.9) ───────────────────────────────────────────────────────
+
+export interface TodoItemDetail {
+  id: string
+  phase: string
+  title: string
+  status: string
+  body: string | null
+}
+
+export const getTodoItemDetail = (id: string): Effect.Effect<TodoItemDetail, string> =>
+  apiEffect(() => getJson<TodoItemDetail>(`/api/admin/work/${encodeURIComponent(id)}`))
+
+// ── LMStudio model browser (17.8) ────────────────────────────────────────────
+
+export interface LmStudioModelsResult {
+  models: readonly string[]
+}
+
+export const getLmStudioModels: Effect.Effect<LmStudioModelsResult, string> = apiEffect(() =>
+  getJson<LmStudioModelsResult>('/api/admin/lmstudio/models'),
+)

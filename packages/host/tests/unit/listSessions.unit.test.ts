@@ -14,7 +14,7 @@ import { describe, expect, it } from '@effect/vitest'
 import { DateTime, Effect } from 'effect'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { listSessions } from '../../src/application/listSessions.ts'
-import { deleteSession } from '../../src/application/deleteSession.ts'
+import { deleteSession } from '../../src/application/helpers/deleteSession.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 

@@ -46,6 +46,18 @@ export const architecture = defineWorkspace({
   hexagons: {
     host: {
       entrypoint: { file: 'main.ts', only: 'adapters/driving/http', routes: 'routes' },
+      // P86 fractal-hex sub-case c: GeorgesToolkit handlers are split into one
+      // file per tool under `adapters/driving/tools/`. Siblings must not
+      // cross-import — shared code lives in `tools/helpers/`.
+      flatSiblings: [
+        { name: 'tools', path: 'adapters/driving/tools' },
+        // P86 sub-case d (sagas): application services are flat-file siblings
+        // that must not cross-import. The example from the body is
+        // `submitGoal` calling `respondToGoal` directly — composition belongs
+        // in the route layer or in `application/helpers/` (sub-directory,
+        // exempt by construction from the flat-sibling pattern).
+        { name: 'application', path: 'application' },
+      ],
       layers: {
         adapters: {
           driven: siblingsIsolated(dependsOn('ports')),

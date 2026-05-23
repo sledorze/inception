@@ -18,16 +18,19 @@ import { seedDefaultTenant } from './application/seedDefaultTenant.ts'
 import { makeSubmitGoal } from './application/submitGoal.ts'
 import { UserGateway } from './ports/driving/UserGateway.ts'
 import {
+  adminListLmStudioModelsRoute,
   adminListWorkflowsRoute,
   adminMetricsRoute,
   adminPainRoute,
   adminTraceRoute,
   adminTriggerWorkflowRoute,
+  adminWorkItemRoute,
   adminWorkRoute,
   alfredAnalyzeRoute,
   idleRoute,
   toolRoute,
 } from './routes/admin.ts'
+import { adminGetAlfredReportRoute, adminListAlfredReportsRoute } from './routes/alfredReports.ts'
 import { loginRoute } from './routes/auth.ts'
 import { adminContentRefsRoute, adminHandlesRoute, adminWorkspaceRoute } from './routes/data.ts'
 import { rejectGoalRoute, submitGoalRoute } from './routes/goals.ts'
@@ -80,11 +83,15 @@ const allRoutes = Layer.mergeAll(
   rejectDocumentEditRoute,
   idleRoute,
   alfredAnalyzeRoute,
+  adminListAlfredReportsRoute,
+  adminGetAlfredReportRoute,
+  adminListLmStudioModelsRoute,
   adminListWorkflowsRoute,
   adminTriggerWorkflowRoute,
   adminMetricsRoute,
   adminPainRoute,
   adminWorkRoute,
+  adminWorkItemRoute,
   adminTraceRoute,
   adminHandlesRoute,
   adminContentRefsRoute,

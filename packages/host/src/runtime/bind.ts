@@ -3,7 +3,7 @@ import { ClusterWorkflowEngine, SingleRunner } from 'effect/unstable/cluster'
 import { layerMemory as workflowEngineLayerMemory } from 'effect/unstable/workflow/WorkflowEngine'
 import * as SqliteClientLib from '@effect/sql-sqlite-node/SqliteClient'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { SessionError } from '../application/session.ts'
+import { SessionError } from '../application/helpers/session.ts'
 import { CapabilityAwareToolRegistry } from '../adapters/driven/CapabilityAwareToolRegistry.ts'
 import { EffectWorkflowRunner } from '../adapters/driven/EffectWorkflowRunner.ts'
 import { FileBackedCapabilityRegistry } from '../adapters/driven/FileBackedCapabilityRegistry.ts'
@@ -11,6 +11,7 @@ import { FileBackedHandle } from '../adapters/driven/FileBackedHandle.ts'
 import { FileBackedSettings } from '../adapters/driven/FileBackedSettings.ts'
 import { InMemoryCapabilityRegistry } from '../adapters/driven/InMemoryCapabilityRegistry.ts'
 import { InMemoryDataHandleRegistry } from '../adapters/driven/InMemoryDataHandleRegistry.ts'
+import { InMemoryFitnessLedger } from '../adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemoryPolicyGate } from '../adapters/driven/InMemoryPolicyGate.ts'
 import { InMemoryWorkflowStore } from '../adapters/driven/InMemoryWorkflowStore.ts'
 import { InMemoryWorkspaceMount } from '../adapters/driven/InMemoryWorkspaceMount.ts'
@@ -126,6 +127,9 @@ const toolRegistryLayer = CapabilityAwareToolRegistry.layerFromYamlFile(TOOLS_YA
   Layer.provide(capabilityRegistryLayer),
 )
 
+const WORKSPACE_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
+const contentStoreLayer = GitContentStore.layer(WORKSPACE_ROOT)
+
 const toolkitLayer = GeorgesToolkitLive.pipe(
   Layer.provide(eventStoreLayer),
   Layer.provide(toolRegistryLayer),
@@ -133,13 +137,11 @@ const toolkitLayer = GeorgesToolkitLive.pipe(
   Layer.provide(dataHandlesLayer),
   Layer.provide(InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS)),
   Layer.provide(capabilityRegistryLayer),
+  Layer.provide(contentStoreLayer),
 )
 
 // InMemoryCapabilityRegistry for tests that don't touch the capability flow.
 export const InMemoryCapabilityRegistryLayer = InMemoryCapabilityRegistry.layer
-
-const WORKSPACE_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
-const contentStoreLayer = GitContentStore.layer(WORKSPACE_ROOT)
 
 const adminQueryLayer = EventStoreAdminQuery.layer.pipe(
   Layer.provide(eventStoreLayer),
@@ -159,6 +161,10 @@ const sandboxLayer = OsProcessSandboxExecutor.layer
 
 const BOOT_WORKFLOWS = [makeL1FrictionFixWorkflow()]
 const workflowStoreLayer = InMemoryWorkflowStore.layerWithSeed(BOOT_WORKFLOWS)
+
+// 17.3 slice A: append-only fitness datapoints keyed by workflowId.
+// Memory-backed for now; promote to SQLite when rolling-window queries dominate.
+const fitnessLedgerLayer = InMemoryFitnessLedger.layer
 
 // ClusterWorkflowEngine + SingleRunner + SQLite: durable cross-restart workflow replay (17.exec.6b).
 // SingleRunner wires Sharding + MessageStorage for single-node; SqlMessageStorage persists to workflows.db.
@@ -203,6 +209,7 @@ export const appLayer = Layer.mergeAll(
   sandboxLayer,
   workflowStoreLayer,
   workflowRunnerLayer,
+  fitnessLedgerLayer,
 ).pipe(Layer.provide(NodeServices.layer))
 
 // Same as appLayer but WorkflowRunner uses WorkflowEngine.layerMemory instead of
@@ -219,6 +226,7 @@ export const testAppLayer = Layer.mergeAll(
   sandboxLayer,
   workflowStoreLayer,
   workflowRunnerTestLayer,
+  fitnessLedgerLayer,
 ).pipe(Layer.provide(NodeServices.layer))
 
 // LLM_MODE=record|replay|fake → RecordReplayLlmProvider; otherwise → OpenAiCompatLlmProvider (default).

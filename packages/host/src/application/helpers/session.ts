@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Schema } from 'effect'
 
-export const AGENT_MD_PATH = `${import.meta.dirname}/../bootstrap/agent.md`
-export const ALFRED_MD_PATH = `${import.meta.dirname}/../bootstrap/alfred.md`
+export const AGENT_MD_PATH = `${import.meta.dirname}/../../bootstrap/agent.md`
+export const ALFRED_MD_PATH = `${import.meta.dirname}/../../bootstrap/alfred.md`
 
 export class SessionError extends Schema.TaggedErrorClass<SessionError>()('@app/host/SessionError', {
   cause: Schema.Defect,

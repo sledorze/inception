@@ -18,7 +18,7 @@ import {
   checkSessionDeleted,
   deleteSession,
   isSessionDeleted,
-} from '../../src/application/deleteSession.ts'
+} from '../../src/application/helpers/deleteSession.ts'
 import { EventKind, SessionDeletedPayload } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 

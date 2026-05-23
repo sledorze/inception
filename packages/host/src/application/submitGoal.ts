@@ -8,17 +8,12 @@ import { DataHandleRegistry } from '../ports/driven/DataHandle.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { ToolRegistry } from '../ports/driven/ToolRegistry.ts'
 import type { GoalSubmission } from '../ports/driving/UserGateway.ts'
-import { checkQuarantine } from './quarantine.ts'
-import { checkSessionDeleted } from './deleteSession.ts'
-import { inferConversationTitle } from './inferConversationTitle.ts'
-import { AGENT_MD_PATH, readAgentMd } from './session.ts'
-import { projectSessionTurns } from './sessionTurns.ts'
-export { type AgentBrief, buildInitialMessages } from './runAgentLoop.ts'
-import type { AgentBrief } from './runAgentLoop.ts'
-import { runAgentLoop } from './runAgentLoop.ts'
-
-// §12 Bootstrap inventory: S6 session recall window. bootstrap=true; L3.5/S6. SPEC:459-463.
-export const RECALL_WINDOW = 3
+import { checkQuarantine } from './helpers/quarantine.ts'
+import { checkSessionDeleted } from './helpers/deleteSession.ts'
+import { inferConversationTitle } from './helpers/inferConversationTitle.ts'
+import { AGENT_MD_PATH, readAgentMd } from './helpers/session.ts'
+import { projectSessionTurns } from './helpers/sessionTurns.ts'
+import { RECALL_WINDOW, runAgentLoop, type AgentBrief } from './helpers/runAgentLoop.ts'
 
 // The toolkit is injected by the caller (main.ts or tests) to keep this service
 // free of adapter imports (L2.14 application-layer-purity rule).
