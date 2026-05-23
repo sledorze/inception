@@ -18,6 +18,7 @@ import { computeBindings } from './bindings.ts'
 import { computeSignals } from './signals.ts'
 
 const RANDOM_SUBSET_FRACTION = 0.5
+const GLOBAL_BINDING_SESSION = 'global'
 
 function selectRandomSubset<T>(items: readonly T[], fraction: number): T[] {
   return items.filter(() => Math.random() < fraction)
@@ -29,12 +30,6 @@ export const runOneCycle = Effect.gen(function* () {
   const projection = yield* ToolBindingProjection
 
   const allEvents = yield* gateway.query({})
-
-  // Binding cross-check (PAIN tool-binding-no-monitor-recomputation, L3.7).
-  // Run once per cycle, session-agnostic — bindings are global.
-  const hostBindings = yield* projection.read
-  const monitorBindings = computeBindings(allEvents)
-  yield* checkBindingDivergence('global', hostBindings, monitorBindings)
 
   // Group events by sessionId.
   const sessionMap = new Map<string, typeof allEvents>()
@@ -89,6 +84,13 @@ export const runOneCycle = Effect.gen(function* () {
       })
     }
   }
+
+  // Binding cross-check (PAIN tool-binding-no-monitor-recomputation, L3.7).
+  // Runs AFTER the supervisor loop so a failure in checkBindingDivergence
+  // cannot abort risk-signal evaluation (review finding #7).
+  const hostBindings = yield* projection.read
+  const monitorBindings = computeBindings(allEvents)
+  yield* checkBindingDivergence(GLOBAL_BINDING_SESSION, hostBindings, monitorBindings)
 
   return divergences
 })

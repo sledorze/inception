@@ -165,6 +165,35 @@ layer(testLayer)('L3.7 — Continuous Risk Supervision', it => {
       }),
   )
 
+  it.effect('BindingDivergence reason=monitor-only when Host projection drops a tool the Monitor still sees', () =>
+    Effect.gen(function* () {
+      const sessionId = randomUUID()
+      const store = yield* EventStore
+      const toolA: ToolEntry = { description: 'A', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+      yield* checkBindingDivergence(sessionId, [], [toolA])
+      const events = yield* store.query({ sessionId })
+      const div = events.find(e => e.kind === EventKind.BindingDivergence)
+      expect(div).toBeTruthy()
+      expect((div?.payload as { reason: string }).reason).toBe('monitor-only')
+    }),
+  )
+
+  it.effect('BindingDivergence reason=descriptor-mismatch when both have the tool but descriptors differ', () =>
+    Effect.gen(function* () {
+      const sessionId = randomUUID()
+      const store = yield* EventStore
+      const hostA: ToolEntry = { description: 'host-desc', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+      const monitorA: ToolEntry = { description: 'monitor-desc', inputSchema: {}, name: 'toolA', roles: ['georges'] }
+      const divergences = yield* checkBindingDivergence(sessionId, [hostA], [monitorA])
+      expect(divergences).toContain('toolA')
+      const events = yield* store.query({ sessionId })
+      const div = events.find(e => e.kind === EventKind.BindingDivergence)
+      const payload = div?.payload as { reason: string; hostFingerprint: string; monitorFingerprint: string }
+      expect(payload.reason).toBe('descriptor-mismatch')
+      expect(payload.hostFingerprint).not.toBe(payload.monitorFingerprint)
+    }),
+  )
+
   it.effect('checkBindingDivergence emits NO event when Host and Monitor agree', () =>
     Effect.gen(function* () {
       const sessionId = randomUUID()

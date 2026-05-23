@@ -344,10 +344,13 @@ export const BindingRejectedPayload = Schema.Struct({
 
 // L3.7 — emitted when the Monitor's independently-recomputed binding set
 // disagrees with the Host's ToolBindingProjection. Escalates to External
-// Witness review (§6, L3.10).
+// Witness review (§6, L3.10). `reason` discriminates the three divergence
+// modes so consumers (and the Witness ceremony) can act without re-deriving
+// from the boolean arrays.
 export const BindingDivergencePayload = Schema.Struct({
-  hostOnly: Schema.Array(Schema.String),
-  monitorOnly: Schema.Array(Schema.String),
+  hostFingerprint: Schema.NullOr(Schema.String),
+  monitorFingerprint: Schema.NullOr(Schema.String),
+  reason: Schema.Literals(['host-only', 'monitor-only', 'descriptor-mismatch']),
   toolId: Schema.String,
 })
 
