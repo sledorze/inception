@@ -41,5 +41,3 @@ export const l5PromotionAutoStep: Effect.Effect<void, HostStepError, PromotionMe
     })
   }
 })
-
-// SYNTHETIC VIOLATION: deep import into promotion internals.
