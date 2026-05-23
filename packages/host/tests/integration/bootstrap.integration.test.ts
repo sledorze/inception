@@ -74,6 +74,14 @@ layer(testAppLayer)('bootstrap — appLayer composition root (bind.ts)', it => {
     }),
   )
 
+  it.effect('resolves WorkflowStore with seed workflow l2-cycle-hunt (17.5 spike)', () =>
+    Effect.gen(function* () {
+      const store = yield* WorkflowStore
+      const all = yield* store.listAll()
+      expect(all.some(w => w.id === 'l2-cycle-hunt')).toBe(true)
+    }),
+  )
+
   it.effect('resolves WorkflowRunner — EffectWorkflowRunner wired', () =>
     Effect.gen(function* () {
       const runner = yield* WorkflowRunner
