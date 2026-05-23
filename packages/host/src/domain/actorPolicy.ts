@@ -64,6 +64,10 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.TenantCreated,
     EventKind.TenantGranted,
     EventKind.TenantRenamed,
+    // Phase 18 live-tier seed. NOTE: when signed-binding admission lands (PAIN
+    // `unsigned-binding-admission` / TODO 18.x), promotion authority shifts to
+    // `claude` (L2.6 single promoter) and `host` should no longer self-emit.
+    EventKind.ToolRegistered,
     EventKind.ToolResultObserved,
     EventKind.UnknownShapeObserved,
     EventKind.FitnessDrift, // 17.3 slice C: R9 drift signal emitted by the Host

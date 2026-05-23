@@ -204,3 +204,16 @@ commit-msg:
         grep -qE "^Merge " {1} && exit 0;
         grep -qE "^(feat|fix|docs|style|refactor|test|chore|build|ci|perf|revert)(\(.+\))?: .+" {1}
         || { echo "Commit message must follow Conventional Commits: <type>(<scope>): <desc>"; exit 1; }
+
+    # Review discipline trigger #7 — feat/refactor commits must declare deferred
+    # scope. Acceptable markers: "Scope:", "Deferred:", "What's left:",
+    # "Out of scope", "Not …yet", "follow-up". Use "Scope: complete" or
+    # "Deferred: none" if the commit truly leaves nothing — but be honest;
+    # non-trivial work almost always leaves something. Pattern reference:
+    # .claude/patterns/review-discipline.md
+    review-discipline-deferred-scope:
+      run: >
+        grep -qE "^Merge " {1} && exit 0;
+        grep -qE "^(feat|refactor)(\(.+\))?: " {1} || exit 0;
+        grep -qiE "(scope|deferred|what's left|out of scope|not .* yet|follow-up|deferral)" {1}
+        || { echo "✗ Review discipline (trigger #7): feat/refactor commits must name the deferred scope."; echo "  Add a 'Scope:' / 'Deferred:' / 'What's left:' line, or 'Deferred: none' if truly complete."; echo "  Pattern → .claude/patterns/review-discipline.md"; exit 1; }

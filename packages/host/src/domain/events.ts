@@ -33,6 +33,7 @@ export const EventKind = {
   TenantCreated: 'TenantCreated',
   TenantGranted: 'TenantGranted',
   TenantRenamed: 'TenantRenamed',
+  ToolRegistered: 'ToolRegistered',
   ToolResultObserved: 'ToolResultObserved',
   UnknownShapeObserved: 'UnknownShapeObserved',
   UserRejected: 'UserRejected',
@@ -311,6 +312,16 @@ export const WorkflowJudgementRenderedPayload = Schema.Struct({
   stepId: Schema.String,
   verdict: Schema.String,
   workflowId: Schema.String,
+})
+
+// Phase 18 — Living substrate. Binding fact: as of this event, the tool with
+// id `toolId` is registered with the given descriptor. EventStore is truth;
+// the bound ToolRegistry is derived via projection (see EventSourcedToolRegistry).
+export const ToolRegisteredPayload = Schema.Struct({
+  description: Schema.String,
+  inputSchema: Schema.Unknown,
+  roles: Schema.Array(Schema.String),
+  toolId: Schema.String,
 })
 
 export const PainItemOpenedPayload = Schema.Struct({
