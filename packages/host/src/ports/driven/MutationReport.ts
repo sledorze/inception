@@ -19,7 +19,11 @@ import { Context, Schema } from 'effect'
 export type MutationReportSnapshot = {
   /** Aggregate mutation score 0..100, or -1 when the report has no testable mutants. */
   readonly score: number
-  /** Whole days since the report file's mtime (0 = same day). */
+  /**
+   * Whole days since the report file's mtime, or `Number.POSITIVE_INFINITY`
+   * when mtime is unreported (forces `hybrid-stale` rather than silently
+   * passing as `ageDays = 0`).
+   */
   readonly ageDays: number
 }
 

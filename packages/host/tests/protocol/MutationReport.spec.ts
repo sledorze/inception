@@ -8,11 +8,11 @@
  * yields `{ score, ageDays }`.
  */
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
-import { Effect, FileSystem, Layer } from 'effect'
+import { Cause, Effect, FileSystem, Layer, Option } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 import { FileMutationReport } from '../../src/adapters/driven/FileMutationReport.ts'
 import { InMemoryMutationReport } from '../../src/adapters/driven/InMemoryMutationReport.ts'
-import { MutationReport } from '../../src/ports/driven/MutationReport.ts'
+import { MutationReport, MutationReportErrorTag } from '../../src/ports/driven/MutationReport.ts'
 
 const sampleSnapshot = { ageDays: 1, score: 87 }
 
@@ -98,7 +98,13 @@ describe('MutationReport protocol contract', () => {
         const port = yield* MutationReport
         const result = yield* Effect.exit(port.read())
         expect(result._tag).toBe('Failure')
-        expect(String(result)).toMatch(/MutationReportError|parse/u)
+        // Inspect the Cause directly — `String(Exit)` formatting is not a
+        // stable contract; reach for the typed _tag through Cause/Option.
+        const failureTag =
+          result._tag === 'Failure' ?
+            Cause.findErrorOption(result.cause).pipe(Option.map(e => (e as { _tag: string })._tag))
+          : Option.none()
+        expect(failureTag).toEqual(Option.some(MutationReportErrorTag))
       }).pipe(Effect.provide(malformedFileLayer), Effect.scoped),
     )
   })
