@@ -14,6 +14,7 @@
 import { Effect } from 'effect'
 import { expect, layer } from '@effect/vitest'
 import { GeorgesToolkit } from '../../src/adapters/driving/GeorgesToolkit.ts'
+import { makeL2CycleHuntWorkflow } from '../../src/domain/l2CycleHuntWorkflow.ts'
 import { AdminQuery } from '../../src/ports/driving/AdminQuery.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { SandboxExecutor } from '../../src/ports/driven/SandboxExecutor.ts'
@@ -78,7 +79,12 @@ layer(testAppLayer)('bootstrap — appLayer composition root (bind.ts)', it => {
     Effect.gen(function* () {
       const store = yield* WorkflowStore
       const all = yield* store.listAll()
-      expect(all.some(w => w.id === 'l2-cycle-hunt')).toBe(true)
+      const l2 = all.find(w => w.id === 'l2-cycle-hunt')
+      expect(l2).toBeDefined()
+      // Spec the L2 step shape: AUTO recency → HYBRID quality → JUDGEMENT impact.
+      const expected = makeL2CycleHuntWorkflow()
+      expect(l2?.steps.map(s => s.id)).toEqual(expected.steps.map(s => s.id))
+      expect(l2?.steps.map(s => s.type)).toEqual(['AUTO', 'HYBRID', 'JUDGEMENT'])
     }),
   )
 
