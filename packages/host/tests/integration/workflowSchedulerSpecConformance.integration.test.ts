@@ -24,7 +24,12 @@ import { EventKind } from '../../src/domain/events.ts'
 import { makeCorrelationId } from '../../src/domain/ids.ts'
 import { CurrentCorrelationId } from '../../src/domain/tracing.ts'
 import type { Workflow } from '../../src/domain/workflow.ts'
-import { checkTrace, isWorkflowSchedulerEvent } from '../../src/domain/workflowSchedulerSpec/index.ts'
+import {
+  checkTrace,
+  isWorkflowSchedulerEvent,
+  type RelevantEvent,
+  type RelevantPayload,
+} from '../../src/domain/workflowSchedulerSpec/index.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../../src/ports/driven/WorkflowStore.ts'
@@ -65,7 +70,7 @@ const harvestSchedulerEvents = (runId: string) =>
     return events
       .filter(e => isWorkflowSchedulerEvent(e.kind))
       .filter(e => (e.payload as { runId?: string }).runId === runId)
-      .map(e => ({ kind: e.kind, payload: e.payload as { runId: string; stepId?: string; workflowId: string } }))
+      .map((e): RelevantEvent => ({ kind: e.kind, payload: e.payload as RelevantPayload }))
   })
 
 describe('workflow-scheduler spec ↔ runtime conformance', () => {

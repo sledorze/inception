@@ -5,13 +5,7 @@
  * Each function takes the current state + the incoming event and returns either
  * the next state (`ok`) or a violation (`fail`). Pure leaf.
  *
- * Mapping (canonical):
- *   .startRun         ↔ WorkflowRunStarted       ↔ applyRunStarted
- *   .startStep        ↔ WorkflowStepStarted      ↔ applyStepStarted
- *   .completeStep     ↔ WorkflowStepCompleted    ↔ applyStepTerminal('completed')
- *   .failStep         ↔ WorkflowStepFailed       ↔ applyStepTerminal('failed')
- *   .finishCompleted  ↔ WorkflowRunCompleted     ↔ applyRunCompleted
- *   .finishFailed     ↔ WorkflowRunFailed        ↔ applyRunFailed
+ * See `index.ts` for the canonical Lean ↔ TS constructor mapping.
  */
 import type { Workflow } from '../workflow.ts'
 import {
