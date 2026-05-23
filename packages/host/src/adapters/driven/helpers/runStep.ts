@@ -18,6 +18,7 @@ import { makeSessionId } from '../../../domain/ids.ts'
 import { CurrentTenantId } from '../../../domain/tracing.ts'
 import { WorkflowJudge } from '../../../domain/workflowJudge.ts'
 import { EventStore } from '../../../ports/driven/EventStore.ts'
+import { HostStepKeyPrefix, HostStepRegistry, type HostStepError } from '../../../ports/driven/HostStepRegistry.ts'
 import type { SandboxError } from '../../../ports/driven/SandboxExecutor.ts'
 import { SandboxExecutor } from '../../../ports/driven/SandboxExecutor.ts'
 
@@ -45,7 +46,11 @@ const STORY_REF = 'S17'
 export const runStep = (
   step: WorkflowStep,
   ctx: RunStepCtx,
-): Effect.Effect<void, RunStepError | SandboxError, SandboxExecutor | EventStore> => {
+): Effect.Effect<
+  void,
+  RunStepError | SandboxError | HostStepError,
+  SandboxExecutor | EventStore | HostStepRegistry
+> => {
   switch (step.type) {
     case 'AUTO':
       return runAutoStep(step, ctx)
@@ -61,10 +66,26 @@ export const runStep = (
 const runAutoStep = (
   step: WorkflowStep,
   _ctx: RunStepCtx,
-): Effect.Effect<void, RunStepError | SandboxError, SandboxExecutor> =>
+): Effect.Effect<void, RunStepError | SandboxError | HostStepError, SandboxExecutor | HostStepRegistry> =>
   Effect.gen(function* () {
     if (step.command === undefined) {
       return
+    }
+    // Host-trusted dispatch: meta-loop AUTO checks (L2, L5, …) carry a
+    // `host:<key>` command that the registry resolves to a typed Effect.
+    // Bypasses the sandbox; capability granted only for keys explicitly
+    // registered in `bind.ts`.
+    if (step.command.startsWith(HostStepKeyPrefix)) {
+      const registry = yield* HostStepRegistry
+      const effect = registry.resolve(step.command)
+      if (effect === undefined) {
+        return yield* new RunStepError({
+          detail: `unknown host-step key '${step.command}'`,
+          stepId: step.id,
+          stepType: step.type,
+        })
+      }
+      return yield* effect
     }
     const exec = yield* SandboxExecutor
     const result = yield* exec.run(step.command, { cpuMs: 30_000, memoryMb: 512, wallMs: 60_000 })

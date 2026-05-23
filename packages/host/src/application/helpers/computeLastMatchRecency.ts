@@ -6,7 +6,7 @@
  * compose this function with their own constants. Knows policy; not I/O.
  */
 import { Clock, Effect } from 'effect'
-import { GitLog, type GitLogError } from '../ports/driven/GitLog.ts'
+import { GitLog, type GitLogError } from '../../ports/driven/GitLog.ts'
 
 export type LastMatchRecencyResult = {
   readonly daysSince: number | null
