@@ -1,5 +1,6 @@
 import { Config, ConfigProvider, Effect, FileSystem, Layer, Logger, Schema } from 'effect'
 import { ClusterWorkflowEngine, SingleRunner } from 'effect/unstable/cluster'
+import { FetchHttpClient } from 'effect/unstable/http'
 import { layerMemory as workflowEngineLayerMemory } from 'effect/unstable/workflow/WorkflowEngine'
 import * as SqliteClientLib from '@effect/sql-sqlite-node/SqliteClient'
 import * as NodeServices from '@effect/platform-node/NodeServices'
@@ -210,6 +211,7 @@ export const appLayer = Layer.mergeAll(
   workflowStoreLayer,
   workflowRunnerLayer,
   fitnessLedgerLayer,
+  FetchHttpClient.layer, // 17.8: HttpClient.HttpClient — used by listLmStudioModels and any other in-Effect HTTP caller.
 ).pipe(Layer.provide(NodeServices.layer))
 
 // Same as appLayer but WorkflowRunner uses WorkflowEngine.layerMemory instead of
@@ -227,6 +229,7 @@ export const testAppLayer = Layer.mergeAll(
   workflowStoreLayer,
   workflowRunnerTestLayer,
   fitnessLedgerLayer,
+  FetchHttpClient.layer,
 ).pipe(Layer.provide(NodeServices.layer))
 
 // LLM_MODE=record|replay|fake → RecordReplayLlmProvider; otherwise → OpenAiCompatLlmProvider (default).

@@ -14,8 +14,7 @@ import { DateTime, Effect, Schema } from 'effect'
 import { EventKind, WorkflowEditProposedPayload, WorkflowEditRejectedPayload } from '../domain/events.ts'
 import { bootstrapSessionId } from '../domain/ids.ts'
 import { CurrentCorrelationId, CurrentSessionActor, CurrentTenantId } from '../domain/tracing.ts'
-import type { Workflow } from '../domain/workflow.ts'
-import { validateWorkflow } from '../domain/workflow.ts'
+import { Workflow, validateWorkflow } from '../domain/workflow.ts'
 import { WORKING_METHOD_COOLDOWN_MS } from '../domain/workingMethodPolicy.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { WorkflowStore } from '../ports/driven/WorkflowStore.ts'
@@ -91,13 +90,16 @@ export const proposeWorkflowEdit = Effect.fn('Application.proposeWorkflowEdit')(
   // 5 — emit the proposal. contentHash is the proposalId used downstream.
   const correlationId = yield* CurrentCorrelationId
   const tenantId = yield* CurrentTenantId
+  // Encode the Workflow to its JSON-string representation via the Schema codec —
+  // catches schema drift here (rather than at approve time) and keeps JSON.stringify
+  // out of Effect code per the preferSchemaOverJson rule.
+  const definition = yield* Schema.encodeEffect(Schema.fromJsonString(Workflow))(input.workflow).pipe(Effect.orDie)
   const payload = {
-    definition: JSON.stringify(input.workflow),
+    definition,
     evidenceCorrelationIds: input.evidenceCorrelationIds,
     rationale: input.rationale,
     workflowId: input.workflow.id,
   }
-  // Decode-encode round-trip so the payload conforms to the schema before persisting.
   yield* Schema.decodeUnknownEffect(WorkflowEditProposedPayload)(payload).pipe(Effect.orDie)
 
   const stored = yield* store

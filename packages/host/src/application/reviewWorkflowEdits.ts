@@ -59,10 +59,12 @@ export const approveWorkflowEdit = Effect.fn('ReviewWorkflowEdits.approve')(func
     Effect.orDie,
   )
 
-  // The embedded `definition` is a JSON-stringified Workflow; round-trip through the schema
-  // to catch any drift between proposal time and approve time.
-  const rawDefinition: unknown = JSON.parse(proposalPayload.definition)
-  const decoded = yield* Schema.decodeUnknownEffect(Workflow)(rawDefinition).pipe(Effect.orDie)
+  // The embedded `definition` is a JSON-stringified Workflow. Schema.fromJsonString
+  // decodes JSON + schema in one step — keeps JSON.parse out of Effect code per
+  // the preferSchemaOverJson rule, and catches schema drift between propose and approve.
+  const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(Workflow))(proposalPayload.definition).pipe(
+    Effect.orDie,
+  )
 
   // Bump version off the current (not the proposal — handles the case where another edit
   // landed between propose and approve). updatedAt is set to now.
