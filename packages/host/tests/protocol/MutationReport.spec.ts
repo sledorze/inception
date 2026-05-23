@@ -42,6 +42,16 @@ const absentFileLayer: Layer.Layer<MutationReport> = Layer.unwrap(
   }),
 ).pipe(Layer.provide(NodeFileSystem.layer))
 
+const malformedFileLayer: Layer.Layer<MutationReport> = Layer.unwrap(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const tmp = yield* fs.makeTempDirectoryScoped()
+    const reportPath = `${tmp}/mutation.json`
+    yield* fs.writeFileString(reportPath, '{not valid json')
+    return FileMutationReport.layer(reportPath)
+  }),
+).pipe(Layer.provide(NodeFileSystem.layer))
+
 describe('MutationReport protocol contract', () => {
   describe('InMemoryMutationReport', () => {
     it.effect('read() returns the seeded snapshot', () =>
@@ -78,6 +88,18 @@ describe('MutationReport protocol contract', () => {
         const r = yield* port.read()
         expect(r).toBeUndefined()
       }).pipe(Effect.provide(absentFileLayer), Effect.scoped),
+    )
+
+    // Malformed JSON must surface as a typed `MutationReportError`, not a
+    // Defect. Guard against the JSDoc claim regressing into a synchronous
+    // throw inside `Effect.gen` (which turns into Die, bypassing mapError).
+    it.effect('read() fails with MutationReportError on malformed JSON', () =>
+      Effect.gen(function* () {
+        const port = yield* MutationReport
+        const result = yield* Effect.exit(port.read())
+        expect(result._tag).toBe('Failure')
+        expect(String(result)).toMatch(/MutationReportError|parse/u)
+      }).pipe(Effect.provide(malformedFileLayer), Effect.scoped),
     )
   })
 })

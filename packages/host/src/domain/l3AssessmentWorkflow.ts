@@ -56,9 +56,9 @@ export const makeL3AssessmentWorkflow = (): Workflow => ({
         'Review the mutation score, artifact age, and dep-boundary snapshot. ' +
         'Are the AUTO + HYBRID signals consistent with a healthy L3 loop ' +
         '(score ≥ 80 %, artifact ≤ 7 days, 0 dep violations)? If the score ' +
-        'is in the 60–80 % band or the artifact is stale, name the next ' +
-        'concrete test to add. PAIN-only verdicts mean the loop is not ' +
-        'closing — flag a follow-up.',
+        'is in the 60–80 % band, name the next concrete test to add (which ' +
+        'mutant survived, and what assertion would kill it). If the artifact ' +
+        'is stale, flag a follow-up to refresh `reports/mutation/mutation.json`.',
       type: 'JUDGEMENT',
     },
   ],

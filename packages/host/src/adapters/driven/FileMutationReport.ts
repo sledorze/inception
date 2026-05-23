@@ -34,23 +34,34 @@ export const FileMutationReport = {
         return MutationReport.of({
           read: () =>
             Effect.gen(function* () {
-              const exists = yield* fs.exists(reportPath).pipe(Effect.orDie)
+              const exists = yield* fs
+                .exists(reportPath)
+                .pipe(Effect.mapError(cause => new MutationReportError({ detail: `exists: ${String(cause)}` })))
               if (!exists) {
                 return undefined
               }
-              const raw = yield* fs.readFileString(reportPath)
-              const stat = yield* fs.stat(reportPath)
+              const raw = yield* fs
+                .readFileString(reportPath)
+                .pipe(Effect.mapError(cause => new MutationReportError({ detail: `read: ${String(cause)}` })))
+              const stat = yield* fs
+                .stat(reportPath)
+                .pipe(Effect.mapError(cause => new MutationReportError({ detail: `stat: ${String(cause)}` })))
               const nowMs = yield* Clock.currentTimeMillis
-              const report = parseReport(raw)
-              const score = computeMutationScore(report)
-              const mtimeMs = Option.match(stat.mtime, {
-                onNone: () => nowMs,
-                onSome: d => d.getTime(),
+              const report = yield* Effect.try({
+                catch: cause => new MutationReportError({ detail: `parse: ${String(cause)}` }),
+                try: () => parseReport(raw),
               })
-              const ageDays = Math.max(0, Math.floor((nowMs - mtimeMs) / MS_PER_DAY))
+              const score = computeMutationScore(report)
+              // Treat missing mtime as maximally stale — forces a `hybrid-stale`
+              // grade rather than silently passing as `ageDays = 0`. Platforms /
+              // mounts without mtime support would otherwise mask staleness.
+              const ageDays = Option.match(stat.mtime, {
+                onNone: () => Number.POSITIVE_INFINITY,
+                onSome: d => Math.max(0, Math.floor((nowMs - d.getTime()) / MS_PER_DAY)),
+              })
               const snapshot: MutationReportSnapshot = { ageDays, score }
               return snapshot
-            }).pipe(Effect.mapError(cause => new MutationReportError({ detail: String(cause) }))),
+            }),
         })
       }),
     ),

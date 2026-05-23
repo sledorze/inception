@@ -63,7 +63,7 @@ describe('L3 Assessment-Frame workflow — end-to-end via host-step registry', (
       const kinds = events.map(e => e.kind)
       expect(kinds).toContain(EventKind.WorkflowRunStarted)
       expect(kinds).toContain(EventKind.WorkflowStepCompleted)
-    }).pipe(Effect.provide(makeLayer({ ageDays: 1, score: 90 })), Effect.scoped),
+    }).pipe(Effect.provide(makeLayer({ ageDays: 1, score: 90 }))),
   )
 
   it.effect('failing report (score 30 %) → AUTO step fails (guard fires)', () =>
@@ -75,7 +75,7 @@ describe('L3 Assessment-Frame workflow — end-to-end via host-step registry', (
       expect(result._tag).toBe('Failure')
       const detail = String(result)
       expect(detail).toMatch(/30%|below 60|HostStepError|host-step/u)
-    }).pipe(Effect.provide(makeLayer({ ageDays: 0, score: 30 })), Effect.scoped),
+    }).pipe(Effect.provide(makeLayer({ ageDays: 0, score: 30 }))),
   )
 
   it.effect('absent report → AUTO no-ops, workflow proceeds', () =>
@@ -88,6 +88,32 @@ describe('L3 Assessment-Frame workflow — end-to-end via host-step registry', (
       const events = yield* store.query({}).pipe(Effect.orDie)
       const kinds = events.map(e => e.kind)
       expect(kinds).toContain(EventKind.WorkflowStepCompleted)
-    }).pipe(Effect.provide(makeLayer(undefined)), Effect.scoped),
+    }).pipe(Effect.provide(makeLayer(undefined))),
+  )
+
+  it.effect('hybrid-low report (score 65 %) → AUTO completes without HostStepError', () =>
+    Effect.gen(function* () {
+      const runner = yield* WorkflowRunner
+      yield* runner
+        .run(makeL3AssessmentWorkflow(), 'l3-run-hybrid-low')
+        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')))
+      const store = yield* EventStore
+      const events = yield* store.query({}).pipe(Effect.orDie)
+      const kinds = events.map(e => e.kind)
+      expect(kinds).toContain(EventKind.WorkflowStepCompleted)
+    }).pipe(Effect.provide(makeLayer({ ageDays: 0, score: 65 }))),
+  )
+
+  it.effect('hybrid-stale report (score 90 %, age 30 d) → AUTO completes without HostStepError', () =>
+    Effect.gen(function* () {
+      const runner = yield* WorkflowRunner
+      yield* runner
+        .run(makeL3AssessmentWorkflow(), 'l3-run-hybrid-stale')
+        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')))
+      const store = yield* EventStore
+      const events = yield* store.query({}).pipe(Effect.orDie)
+      const kinds = events.map(e => e.kind)
+      expect(kinds).toContain(EventKind.WorkflowStepCompleted)
+    }).pipe(Effect.provide(makeLayer({ ageDays: 30, score: 90 }))),
   )
 })

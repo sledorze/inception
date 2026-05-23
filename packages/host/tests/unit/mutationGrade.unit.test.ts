@@ -1,5 +1,5 @@
 /**
- * Unit tests for the pure L3 helpers in `application/helpers/mutationGrade.ts`.
+ * Unit tests for the pure L3 helpers in `domain/mutationGrade.ts`.
  * Mirrors `scripts/stryker-mutation-score.mjs` + `grade-mutation-score.mjs`
  * so the migration to a typed Workflow step preserves the shell script's
  * verdict on every fixture.

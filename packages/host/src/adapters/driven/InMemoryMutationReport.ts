@@ -7,7 +7,7 @@
  * the filesystem.
  */
 import { Effect, Layer } from 'effect'
-import { MutationReport, MutationReportError, type MutationReportSnapshot } from '../../ports/driven/MutationReport.ts'
+import { MutationReport, type MutationReportSnapshot } from '../../ports/driven/MutationReport.ts'
 
 export const InMemoryMutationReport = {
   layer: (snapshot: MutationReportSnapshot | undefined) =>
@@ -16,15 +16,6 @@ export const InMemoryMutationReport = {
       Effect.succeed(
         MutationReport.of({
           read: () => Effect.succeed(snapshot),
-        }),
-      ),
-    ),
-  layerFailing: (detail: string) =>
-    Layer.effect(
-      MutationReport,
-      Effect.succeed(
-        MutationReport.of({
-          read: () => Effect.fail(new MutationReportError({ detail })),
         }),
       ),
     ),
