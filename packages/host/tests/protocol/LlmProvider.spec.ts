@@ -28,7 +28,7 @@ const STUB_COMPLETION_TOKENS = 5
 
 const makeStubCompletion = (model: string) => ({
   choices: [{ finish_reason: 'stop', index: 0, message: { content: STUB_CONTENT, role: 'assistant' } }],
-  created: Math.floor(Date.now() / 1000),
+  created: 1_700_000_000,
   id: 'chatcmpl-stub',
   model,
   object: 'chat.completion',
