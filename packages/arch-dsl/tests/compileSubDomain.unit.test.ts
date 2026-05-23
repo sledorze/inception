@@ -10,6 +10,11 @@
 import { describe, expect, it } from 'vitest'
 import { compileSubDomain } from '../src/internal/compileSubDomain.ts'
 
+// `describe(compileSubDomain, ...)` (function-reference form, not a string
+// literal) is enforced by `vitest/prefer-describe-function-title` in
+// `.oxlintrc.json` at repo root. The autofix silently rewrites the
+// string form whenever the title matches an in-scope identifier — so
+// `describe('compileSubDomain', …)` will not survive `lefthook` pre-commit.
 describe(compileSubDomain, () => {
   it('emits an `internals-private` rule scoped to the named files', () => {
     const rules = compileSubDomain({
