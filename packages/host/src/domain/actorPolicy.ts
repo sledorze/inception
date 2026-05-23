@@ -66,6 +66,7 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.TenantRenamed,
     EventKind.ToolResultObserved,
     EventKind.UnknownShapeObserved,
+    EventKind.FitnessDrift, // 17.3 slice C: R9 drift signal emitted by the Host
     EventKind.WorkflowClueSurfaced,
     EventKind.WorkflowJudgementRendered,
     EventKind.WorkflowRunCompleted,

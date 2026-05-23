@@ -52,6 +52,9 @@ export const EventKind = {
   WorkflowEditProposed: 'WorkflowEditProposed',
   WorkflowEditApproved: 'WorkflowEditApproved',
   WorkflowEditRejected: 'WorkflowEditRejected',
+  // 17.3 slice C: R9 fitness-proxy drift detection. Emitted when Pearson correlation
+  //               between proxy and Georges' acceptance rate drops below threshold.
+  FitnessDrift: 'FitnessDrift',
   // S6: Conversation title events
   ConversationTitled: 'ConversationTitled',
   ConversationRenamed: 'ConversationRenamed',
@@ -226,29 +229,7 @@ export const AlfredReportPublishedPayload = Schema.Struct({
   reportName: Schema.String,
 })
 
-// 17.3 slice B: workflow-edit lifecycle (mirror of WorkingMethodEdit* for agent.md).
-// `definition` is embedded as JSON-stringified Workflow to keep the event-log
-// payload schema-stable across Workflow domain refactors (compatible with the
-// JSON-as-blob convention already used by other large structured payloads).
-export const WorkflowEditProposedPayload = Schema.Struct({
-  definition: Schema.String, // JSON.stringify(Workflow); decoded via Schema.parseJson(Workflow) at consumption
-  evidenceCorrelationIds: Schema.Array(Schema.String),
-  rationale: Schema.String,
-  // The workflow being edited (must already exist in WorkflowStore).
-  workflowId: Schema.String,
-})
-
-export const WorkflowEditApprovedPayload = Schema.Struct({
-  // The newly-saved WorkflowVersion number after applying the edit.
-  newVersion: Schema.Number,
-  proposalId: Schema.String,
-  workflowId: Schema.String,
-})
-
-export const WorkflowEditRejectedPayload = Schema.Struct({
-  proposalId: Schema.String,
-  reason: Schema.String,
-})
+// Workflow-evolution payloads (17.3) live in ./workflowEvolutionPayloads.ts; re-exported below.
 
 // S6: Conversation title payloads.
 export const ConversationTitledPayload = Schema.Struct({
@@ -370,7 +351,7 @@ export const TodoItemStartedPayload = Schema.Struct({
   todoId: Schema.String,
 })
 
-// ─── re-export HTTP body schemas extracted to ./eventBodies.ts (P85) ──────────
+// ─── re-export schemas extracted to sibling files (P85) ───────────────────────
 
 export {
   AlfredAnalyzeBody,
@@ -382,3 +363,9 @@ export {
   SubmitGoalBody,
   WorkflowRunBody,
 } from './eventBodies.ts'
+export {
+  FitnessDriftPayload,
+  WorkflowEditApprovedPayload,
+  WorkflowEditProposedPayload,
+  WorkflowEditRejectedPayload,
+} from './workflowEvolutionPayloads.ts'
