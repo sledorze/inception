@@ -81,20 +81,21 @@ export const architecture = defineWorkspace({
       String.raw`^packages/host/src/(application|adapters|ports|runtime)/`,
       { name: 'workflow-scheduler-spec-pure-leaf' },
     ),
-    // 2. Encapsulation: outside callers (any path NOT inside the spec's own
-    //    directory) may only import `workflowSchedulerSpec/index.ts`; the
-    //    internal modules (`state.ts`, `transitions.ts`, `checkTrace.ts`) are
-    //    private. Information-Hiding (Parnas).
+    // 2. Encapsulation: outside callers (any `src/` path NOT inside the
+    //    spec's own directory) may only import `workflowSchedulerSpec/
+    //    index.ts`; internals (`state.ts`, `transitions.ts`, `checkTrace.ts`)
+    //    are private. Information-Hiding (Parnas).
+    //
+    //    Scope limitation: dep-cruise only scans `packages/host/src/` (see
+    //    package.json `deps:check`), so this rule enforces the boundary
+    //    against other `src/` modules. The black-box-testing convention
+    //    (tests reach only `index.ts`, never internals) is audited at
+    //    review time, not by dep-cruise.
     ban(
       String.raw`^(?!packages/host/src/domain/workflowSchedulerSpec/).+`,
       String.raw`^packages/host/src/domain/workflowSchedulerSpec/(state|transitions|checkTrace)\.ts$`,
       { name: 'workflow-scheduler-spec-internals-private' },
     ),
-    // 3. Black-box testing: conformance tests assert behaviour against the
-    //    public API only — they do not reach into internals. Keeps protocol-
-    //    contract tests valid as Liskov substitutes when the spec evolves.
-    //    (Rule (2) above already covers tests since tests/ lives outside the
-    //    spec directory; this row is documentation of intent.)
   ],
 
   hexagons: {

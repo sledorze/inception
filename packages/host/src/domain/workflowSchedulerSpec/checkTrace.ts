@@ -13,6 +13,7 @@ import {
   applyRunStarted,
   applyStepStarted,
   applyStepTerminal,
+  type Result,
 } from './transitions.ts'
 
 const WORKFLOW_EVENT_KINDS: ReadonlySet<string> = new Set([
@@ -41,7 +42,7 @@ export const checkTrace = (workflow: Workflow, events: readonly RelevantEvent[])
     if (!isWorkflowSchedulerEvent(event.kind)) {
       continue
     }
-    let result
+    let result: Result
     switch (event.kind) {
       case EventKind.WorkflowRunStarted:
         result = applyRunStarted(state, event)

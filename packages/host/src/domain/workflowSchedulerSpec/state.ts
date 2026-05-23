@@ -2,8 +2,8 @@
  * Workflow-scheduler spec — state shape + pure algebra.
  *
  * Mirror of the Lean `SchedulerState` structure in
- * `formal/lean/WorkflowScheduler.lean`. Pure leaf: depends only on sibling
- * domain modules; no application / adapter / port imports.
+ * `formal/lean/WorkflowScheduler.lean`. Pure leaf: depends only on the
+ * parent `domain/` tree; no application / adapter / port / runtime imports.
  */
 import type { Workflow } from '../workflow.ts'
 
