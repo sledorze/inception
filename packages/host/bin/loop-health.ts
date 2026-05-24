@@ -47,16 +47,19 @@ const program = Effect.gen(function* () {
     const runId = randomUUID()
     yield* Effect.logInfo(`[loop-health] running ${id} (run ${runId})`)
 
+    // runner.run() returns a WorkflowRun (possibly status:'failed') for step failures.
+    // It only throws WorkflowRunnerError for infrastructure errors (store failures).
+    // Use null sentinel to distinguish the two failure modes without faking a WorkflowRun.
     const run = yield* runner.run(workflow, runId).pipe(
-      Effect.catch(err => {
-        return Effect.gen(function* () {
+      Effect.catch(err =>
+        Effect.gen(function* () {
           yield* Effect.logError(`[loop-health] ${id} runner error: ${String(err)}`)
-          return { id: runId, status: 'failed' as const, workflowId: id }
-        })
-      }),
+          return null
+        }),
+      ),
     )
 
-    if (run.status === 'failed') {
+    if (run === null || run.status === 'failed') {
       process.stdout.write(`❌ ${id}\n`)
       anyFailed = true
     } else {

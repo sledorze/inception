@@ -191,30 +191,35 @@ export const EffectWorkflowRunner = {
           return completedRun
         }).pipe(
           Effect.tapCause(cause =>
-            Effect.gen(function* () {
-              const tenantId = yield* CurrentTenantId
-              const sessionId = makeSessionId(payload.runId)
-              const correlationId = makeCorrelationId(payload.correlationId)
-              const failMs = yield* Clock.currentTimeMillis
-              yield* eventStore
-                .append({
-                  actor: 'host',
-                  correlationId,
-                  kind: EventKind.WorkflowRunFailed,
-                  occurredAt: DateTime.formatIso(yield* DateTime.now),
-                  payload: {
-                    durationMs: failMs - handlerStartMs,
-                    error: Cause.pretty(cause),
-                    runId: payload.runId,
-                    workflowId: def.id,
-                  },
-                  schemaV: 1,
-                  sessionId,
-                  storyRef: STORY_REF,
-                  tenantId,
-                })
-                .pipe(Effect.orDie)
-            }),
+            // Only emit WorkflowRunFailed for actual failures/defects.
+            // Interrupts (engine cancellation, shutdown) must not produce a
+            // failed-run event — the run was cancelled, not broken.
+            Cause.hasInterruptsOnly(cause) ?
+              Effect.void
+            : Effect.gen(function* () {
+                const tenantId = yield* CurrentTenantId
+                const sessionId = makeSessionId(payload.runId)
+                const correlationId = makeCorrelationId(payload.correlationId)
+                const failMs = yield* Clock.currentTimeMillis
+                yield* eventStore
+                  .append({
+                    actor: 'host',
+                    correlationId,
+                    kind: EventKind.WorkflowRunFailed,
+                    occurredAt: DateTime.formatIso(yield* DateTime.now),
+                    payload: {
+                      durationMs: failMs - handlerStartMs,
+                      error: Cause.pretty(cause),
+                      runId: payload.runId,
+                      workflowId: def.id,
+                    },
+                    schemaV: 1,
+                    sessionId,
+                    storyRef: STORY_REF,
+                    tenantId,
+                  })
+                  .pipe(Effect.orDie)
+              }),
           ),
           Effect.provideService(WorkflowEngine, engine),
         )
@@ -248,9 +253,30 @@ export const EffectWorkflowRunner = {
           Effect.gen(function* () {
             const correlationId = yield* CurrentCorrelationId
             const wf = yield* ensureRegistered(workflow)
-            return yield* wf
-              .execute({ correlationId: correlationId as string, runId })
-              .pipe(Effect.provideService(WorkflowEngine, engine))
+            const startNow = DateTime.formatIso(yield* DateTime.now)
+            return yield* wf.execute({ correlationId: correlationId as string, runId }).pipe(
+              Effect.provideService(WorkflowEngine, engine),
+              // Step failures propagate as defects (Effect.orDie in the handler).
+              // Catch them here so run() satisfies the WorkflowRunner contract:
+              // return WorkflowRun{status:'failed'} rather than failing as Effect.
+              // Interruption (engine cancellation, shutdown) re-propagates unchanged.
+              Effect.catchCause(cause =>
+                Cause.hasInterruptsOnly(cause) ?
+                  Effect.failCause(cause)
+                : Effect.gen(function* () {
+                    const failedRun: WorkflowRun = {
+                      completedAt: DateTime.formatIso(yield* DateTime.now),
+                      id: runId,
+                      startedAt: startNow,
+                      status: 'failed' as const,
+                      version: workflow.version,
+                      workflowId: workflow.id,
+                    }
+                    yield* workflowStore.saveRun(failedRun).pipe(Effect.orDie)
+                    return failedRun
+                  }),
+              ),
+            )
           }),
       })
     }),

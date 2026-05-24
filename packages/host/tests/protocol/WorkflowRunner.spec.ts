@@ -14,6 +14,7 @@ import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflo
 import { EventKind, WorkflowStepStartedPayload } from '../../src/domain/events.ts'
 import type { Workflow } from '../../src/domain/workflow.ts'
 import { WorkflowJudge } from '../../src/domain/workflowJudge.ts'
+import { HostStepError } from '../../src/ports/driven/HostStepRegistry.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../../src/ports/driven/WorkflowStore.ts'
@@ -166,6 +167,66 @@ function runContract(name: string, makeLayer: () => Layer.Layer<RunnerContext>) 
   })
 }
 
+// ─── failure-path contract ────────────────────────────────────────────────────
+
+const INJECTED_FAIL_KEY = 'host:injected-fail' as const
+
+const failureWorkflow = (): Workflow => ({
+  authoredBy: 'claude',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  id: 'wf-fail-contract',
+  name: 'Failure Contract Workflow',
+  steps: [{ command: INJECTED_FAIL_KEY, dependsOn: [], id: 'fail-step', name: 'Fail Step', type: 'AUTO' }],
+  trigger: { kind: 'manual' },
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  version: 1,
+})
+
+function runFailureContract(name: string, makeLayer: () => Layer.Layer<RunnerContext>) {
+  describe(`${name} — failure path`, () => {
+    let rt: ManagedRuntime.ManagedRuntime<RunnerContext, never>
+
+    beforeEach(() => {
+      rt = ManagedRuntime.make(makeLayer())
+    })
+
+    afterEach(() => rt.dispose())
+
+    const run = <A>(effect: Effect.Effect<A, unknown, RunnerContext>) => rt.runPromise(effect)
+
+    it('AUTO step failure returns WorkflowRun with status failed', async () => {
+      const wf = failureWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          yield* store.save(wf)
+          const result = yield* runner.run(wf, 'run-fail-001')
+          expect(result.status).toBe('failed')
+          expect(result.id).toBe('run-fail-001')
+        }),
+      )
+    })
+
+    it('AUTO step failure emits WorkflowStepFailed and WorkflowRunFailed events', async () => {
+      const wf = failureWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const eventStore = yield* EventStore
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-fail-002')
+          const events = yield* eventStore.query({})
+          const kinds = events.map(e => e.kind)
+          expect(kinds).toContain(EventKind.WorkflowStepFailed)
+          expect(kinds).toContain(EventKind.WorkflowRunFailed)
+        }),
+      )
+    })
+  })
+}
+
 // ─── adapter registrations ────────────────────────────────────────────────────
 
 const makeInMemoryLayer = (): Layer.Layer<RunnerContext> => {
@@ -195,8 +256,40 @@ const makeEffectLayer = (): Layer.Layer<RunnerContext> => {
   return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
 }
 
+const makeInMemoryFailureLayer = (): Layer.Layer<RunnerContext> => {
+  const failingStep = Effect.fail(new HostStepError({ detail: 'injected', key: INJECTED_FAIL_KEY }))
+  const eventStoreLayer = InMemoryEventStore.layer
+  const workflowStoreLayer = InMemoryWorkflowStore.layer
+  const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
+  const runnerLayer = InMemoryWorkflowRunner.layer.pipe(
+    Layer.provide(eventStoreLayer),
+    Layer.provide(workflowStoreLayer),
+    Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({ [INJECTED_FAIL_KEY]: failingStep })),
+  )
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
+}
+
+const makeEffectFailureLayer = (): Layer.Layer<RunnerContext> => {
+  const failingStep = Effect.fail(new HostStepError({ detail: 'injected', key: INJECTED_FAIL_KEY }))
+  const eventStoreLayer = InMemoryEventStore.layer
+  const workflowStoreLayer = InMemoryWorkflowStore.layer
+  const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
+  const runnerLayer = EffectWorkflowRunner.layer.pipe(
+    Layer.provide(eventStoreLayer),
+    Layer.provide(workflowStoreLayer),
+    Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({ [INJECTED_FAIL_KEY]: failingStep })),
+    Layer.provide(WorkflowEngine.layerMemory),
+  )
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
+}
+
 runContract('InMemoryWorkflowRunner', makeInMemoryLayer)
 runContract('EffectWorkflowRunner', makeEffectLayer)
+
+runFailureContract('InMemoryWorkflowRunner', makeInMemoryFailureLayer)
+runFailureContract('EffectWorkflowRunner', makeEffectFailureLayer)
 
 // ─── WorkflowJudge default ────────────────────────────────────────────────────
 

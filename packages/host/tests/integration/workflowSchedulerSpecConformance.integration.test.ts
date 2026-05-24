@@ -105,9 +105,11 @@ const runDagWorkflow = (runId: string) =>
     const runner = yield* WorkflowRunner
     const workflow = dagWorkflow()
     yield* wfStore.save(workflow)
-    yield* runner
+    const run = yield* runner
       .run(workflow, runId)
-      .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')), Effect.ignore())
+      .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')))
+    // Positive conformance: the run must complete, not merely emit the right events.
+    expect(run.status).toBe('completed')
     return workflow
   })
 
@@ -151,7 +153,16 @@ describe('InMemoryWorkflowRunner — step-failure path', () => {
   it('emits WorkflowStepFailed + WorkflowRunFailed and the trace is spec-conformant', async () => {
     await rt.runPromise(
       Effect.gen(function* () {
-        const workflow = yield* runDagWorkflow('run-fail-1')
+        // runDagWorkflow asserts status=completed; inline here to accept status=failed.
+        const wfStore = yield* WorkflowStore
+        const runner = yield* WorkflowRunner
+        const workflow = dagWorkflow()
+        yield* wfStore.save(workflow)
+        const run = yield* runner
+          .run(workflow, 'run-fail-1')
+          .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')))
+        expect(run.status).toBe('failed')
+
         const trace = yield* harvestSchedulerEvents('run-fail-1')
         // RunStarted + StepStarted + StepFailed + RunFailed = 4 events (first step fails)
         expect(trace.length).toBe(4)
