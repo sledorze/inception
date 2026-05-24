@@ -7,27 +7,23 @@ EffectWorkflowRunner.ts`). A workflow is a DAG of steps with `dependsOn`
 edges; the scheduler executes steps in topological order, emitting trace
 events at each transition.
 
-This module proves two theorems about the transition relation, with no
+This module proves four theorems about the transition relation, with no
 `sorry`:
 
   • `stepState_monotone`     — step state never regresses, so per-step work is
                                 bounded to `pending → running → terminal`.
   • `runTerminal_stable`     — a run in a terminal state stays terminal.
-
-Two further theorems are deferred (tracked by PAIN
-`workflow-scheduler-progress-and-dependency-theorems-deferred`):
-
   • `dependency_respected`   — non-pending step ⇒ all `dependsOn` completed.
-                                Proof shape: invariant preservation by
-                                induction on `ReachableFrom initialState`.
-  • `progress_well_founded`  — every started run terminates in finite steps.
-                                Proof shape: well-founded measure on
+                                Invariant preservation by induction on
+                                `ReachableFrom initialState`.
+  • `progress_well_founded`  — every scheduler-driven run terminates in finite
+                                steps. Well-founded measure on
                                 (runState, Σ stepState weights) strictly
-                                decreasing on scheduler-driven transitions.
+                                decreasing per `SchedulerTrans` constructor.
 
 The Lean theorems prove the relation is *internally* consistent. The
 coupling to the TypeScript runtime is in
-`packages/host/src/domain/workflowSchedulerSpec.ts` +
+`packages/host/src/domain/workflowSchedulerSpec/` +
 `tests/integration/workflowSchedulerSpecConformance.integration.test.ts` —
 without that coupling, the formal layer is paper safety (AL.5).
 -/
@@ -276,7 +272,15 @@ Defines the scheduler-only sub-relation (excluding `cancel`) and a
 well-founded measure.  Every scheduler-driven transition strictly decreases
 the measure, so any run guided purely by the scheduler terminates. -/
 
-/-- Scheduler-driven transitions — same as `Trans` but without `cancel`. -/
+/-- Scheduler-driven transitions — same as `Trans` but with two intentional
+differences:
+  1. No `cancel` constructor: operator-driven cancellation is excluded so the
+     well-founded measure proof only needs to handle autonomous transitions.
+  2. `hmem : s ∈ wf.steps` added to `startStep`/`completeStep`/`failStep`:
+     without this guard, updating a step outside `wf.steps` leaves the foldl
+     measure unchanged, making `progress_well_founded` unprovable.
+NOTE: if a new constructor is added to `Trans`, mirror it here (or document
+why it is excluded). -/
 inductive SchedulerTrans (wf : Workflow Step) :
     SchedulerState Step → SchedulerState Step → Prop
   | startRun {st} (h : st.runState = .idle) :
@@ -325,7 +329,8 @@ private theorem foldl_add_assoc (l : List Step) (f : Step → Nat) (n : Nat) :
     omega
 
 -- Helper: monotone version — replacing one entry never increases the foldl sum.
--- Extracted as a top-level lemma to avoid nested-induction scope issues.
+-- Top-level (not a `have`) because Lean 4 loses the outer theorem parameter `s`
+-- after `subst heq` when a nested `induction tl` runs inside a `have` block.
 private theorem foldl_update_le
     (l : List Step) (f : Step → Nat) (s : Step) (v : Nat) (hle : v ≤ f s) :
     l.foldl (fun acc a => acc + if a = s then v else f a) 0 ≤

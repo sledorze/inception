@@ -28,7 +28,7 @@ const STUB_COMPLETION_TOKENS = 5
 
 const makeStubCompletion = (model: string) => ({
   choices: [{ finish_reason: 'stop', index: 0, message: { content: STUB_CONTENT, role: 'assistant' } }],
-  created: 1_700_000_000,
+  created: 1_700_000_000, // fixed epoch — avoids Date.now() in a stub (non-deterministic; not asserted by this test but must be a valid number for the OpenAI schema)
   id: 'chatcmpl-stub',
   model,
   object: 'chat.completion',
