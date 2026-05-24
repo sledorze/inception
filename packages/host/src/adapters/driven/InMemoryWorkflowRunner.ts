@@ -1,4 +1,4 @@
-import { Clock, DateTime, Effect, Layer } from 'effect'
+import { Cause, Clock, DateTime, Effect, Layer } from 'effect'
 import { EventKind } from '../../domain/events.ts'
 import { topologicalSort } from '../../domain/workflow.ts'
 import type { Workflow, WorkflowRun } from '../../domain/workflow.ts'
@@ -65,14 +65,69 @@ export const InMemoryWorkflowRunner = {
                 })
                 .pipe(Effect.orDie)
 
-              yield* runStep(step, { correlationId, runId, workflowId: workflow.id }).pipe(
+              const stepError = yield* runStep(step, { correlationId, runId, workflowId: workflow.id }).pipe(
                 Effect.provideService(SandboxExecutor, sandboxExec),
                 Effect.provideService(EventStore, eventStore),
                 Effect.provideService(HostStepRegistry, hostStepRegistry),
-                Effect.orDie,
+                Effect.matchCause({
+                  onFailure: cause => Cause.pretty(cause),
+                  onSuccess: () => null as string | null,
+                }),
               )
-
               const stepEndMs = yield* Clock.currentTimeMillis
+
+              if (stepError !== null) {
+                yield* eventStore
+                  .append({
+                    actor: 'host',
+                    correlationId,
+                    kind: EventKind.WorkflowStepFailed,
+                    occurredAt: DateTime.formatIso(yield* DateTime.now),
+                    payload: {
+                      durationMs: stepEndMs - stepStartMs,
+                      error: stepError,
+                      runId,
+                      stepId: step.id,
+                      workflowId: workflow.id,
+                    },
+                    schemaV: 1,
+                    sessionId,
+                    storyRef: STORY_REF,
+                    tenantId,
+                  })
+                  .pipe(Effect.orDie)
+                const runEndMs = yield* Clock.currentTimeMillis
+                const failedRun: WorkflowRun = {
+                  completedAt: DateTime.formatIso(yield* DateTime.now),
+                  id: runId,
+                  startedAt: startNow,
+                  status: 'failed' as const,
+                  version: workflow.version,
+                  workflowId: workflow.id,
+                }
+                yield* workflowStore.saveRun(failedRun).pipe(Effect.orDie)
+                yield* eventStore
+                  .append({
+                    actor: 'host',
+                    correlationId,
+                    kind: EventKind.WorkflowRunFailed,
+                    occurredAt: DateTime.formatIso(yield* DateTime.now),
+                    payload: {
+                      durationMs: runEndMs - startMs,
+                      error: stepError,
+                      failedStepId: step.id,
+                      runId,
+                      workflowId: workflow.id,
+                    },
+                    schemaV: 1,
+                    sessionId,
+                    storyRef: STORY_REF,
+                    tenantId,
+                  })
+                  .pipe(Effect.orDie)
+                return failedRun
+              }
+
               yield* eventStore
                 .append({
                   actor: 'host',

@@ -12,6 +12,7 @@ import {
   allDepsCompleted,
   allStepsCompleted,
   anyStepFailed,
+  noStepRunning,
   setRun,
   setStep,
   type RelevantEvent,
@@ -90,8 +91,16 @@ export const applyRunFailed = (state: SchedulerState, event: RelevantEvent): Res
   if (state.runState !== 'running') {
     return fail(state, event, `FinishRunFailed requires runState="running" but was "${state.runState}"`)
   }
+  if (!noStepRunning(state)) {
+    return fail(state, event, 'FinishRunFailed requires no step still running')
+  }
   if (!anyStepFailed(state)) {
     return fail(state, event, 'FinishRunFailed requires at least one failed step')
   }
   return ok(setRun(state, 'failed'))
 }
+
+export const applyRunCancelled = (state: SchedulerState, event: RelevantEvent): Result =>
+  state.runState !== 'running' ?
+    fail(state, event, `CancelRun requires runState="running" but was "${state.runState}"`)
+  : ok(setRun(state, 'cancelled'))

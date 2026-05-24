@@ -84,12 +84,16 @@ describe('L5 Promotion workflow — end-to-end via host-step registry', () => {
   it.effect('stale backlog (45 d) → AUTO fails (guard fires)', () =>
     Effect.gen(function* () {
       const runner = yield* WorkflowRunner
-      const result = yield* runner
+      const run = yield* runner
         .run(makeL5PromotionWorkflow(), 'l5-run-stale')
-        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')), Effect.exit)
-      expect(result._tag).toBe('Failure')
-      const detail = String(result)
-      expect(detail).toMatch(/45d|stagnated|threshold 30d|HostStepError/u)
+        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')))
+      // Runner now returns a failed WorkflowRun instead of dying.
+      expect(run.status).toBe('failed')
+      const store = yield* EventStore
+      const events = yield* store.query({}).pipe(Effect.orDie)
+      const kinds = events.map(e => e.kind)
+      expect(kinds).toContain(EventKind.WorkflowStepFailed)
+      expect(kinds).toContain(EventKind.WorkflowRunFailed)
     }).pipe(
       Effect.provide(
         makeLayer({

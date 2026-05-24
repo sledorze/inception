@@ -7,8 +7,8 @@
  *
  *  - Fresh hunt (5 days ago, threshold 14) → AUTO passes; the runner emits
  *    `WorkflowStepStarted` + `WorkflowStepCompleted` for the AUTO step.
- *  - Stale hunt (20 days ago) → AUTO fails with `HostStepError`; the
- *    runner dies on the AUTO step (guard fires).
+ *  - Stale hunt (20 days ago) → AUTO step fails with `HostStepError`;
+ *    WorkflowStepFailed + WorkflowRunFailed are emitted (guard fires).
  */
 import { DateTime, Duration, Effect, Layer } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -82,13 +82,16 @@ describe('L2 Cycle-Hunt workflow — end-to-end via host-step registry', () => {
     Effect.gen(function* () {
       yield* TestClock.setTime(DateTime.toEpochMillis(NOW))
       const runner = yield* WorkflowRunner
-      const result = yield* runner
+      const run = yield* runner
         .run(makeL2CycleHuntWorkflow(), 'l2-run-stale')
-        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')), Effect.exit)
-      // Effect.exit captures the failure cause; expect a non-success.
-      expect(result._tag).toBe('Failure')
-      const detail = String(result)
-      expect(detail).toMatch(/20 days|threshold 14|host-step|HostStepError/u)
+        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')))
+      // Runner now returns a failed WorkflowRun instead of dying.
+      expect(run.status).toBe('failed')
+      const store = yield* EventStore
+      const events = yield* store.query({}).pipe(Effect.orDie)
+      const kinds = events.map(e => e.kind)
+      expect(kinds).toContain(EventKind.WorkflowStepFailed)
+      expect(kinds).toContain(EventKind.WorkflowRunFailed)
     }).pipe(Effect.provide(makeLayer([huntCommit(20)]))),
   )
 })

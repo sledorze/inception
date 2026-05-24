@@ -11,7 +11,7 @@
  * entity lifecycle). For production, seed the WorkflowStore before building this
  * layer to trigger pre-registration via workflowStore.listAll() at boot.
  */
-import { Clock, DateTime, Effect, Layer, Schema, Scope } from 'effect'
+import { Cause, Clock, DateTime, Effect, Layer, Schema, Scope } from 'effect'
 import { Activity, Workflow as EffWf } from 'effect/unstable/workflow'
 import { WorkflowEngine } from 'effect/unstable/workflow/WorkflowEngine'
 import { runStep } from './helpers/runStep.ts'
@@ -53,13 +53,18 @@ export const EffectWorkflowRunner = {
         return wf
       }
 
-      const makeHandler = (def: DomainWorkflow) => (payload: { runId: string; correlationId: string }) =>
-        Effect.gen(function* () {
+      const makeHandler = (def: DomainWorkflow) => (payload: { runId: string; correlationId: string }) => {
+        // Closure-captured so catchAllCause can compute durationMs on failure.
+        // Safe: Effect.gen runs on a single fiber; catchAllCause runs after gen fails.
+        let handlerStartMs = 0
+
+        return Effect.gen(function* () {
           const correlationId = makeCorrelationId(payload.correlationId)
           const tenantId = yield* CurrentTenantId
           const sessionId = makeSessionId(payload.runId)
           const startNow = DateTime.formatIso(yield* DateTime.now)
           const startMs = yield* Clock.currentTimeMillis
+          handlerStartMs = startMs
 
           yield* eventStore
             .append({
@@ -184,7 +189,36 @@ export const EffectWorkflowRunner = {
             .pipe(Effect.orDie)
 
           return completedRun
-        }).pipe(Effect.provideService(WorkflowEngine, engine))
+        }).pipe(
+          Effect.tapCause(cause =>
+            Effect.gen(function* () {
+              const tenantId = yield* CurrentTenantId
+              const sessionId = makeSessionId(payload.runId)
+              const correlationId = makeCorrelationId(payload.correlationId)
+              const failMs = yield* Clock.currentTimeMillis
+              yield* eventStore
+                .append({
+                  actor: 'host',
+                  correlationId,
+                  kind: EventKind.WorkflowRunFailed,
+                  occurredAt: DateTime.formatIso(yield* DateTime.now),
+                  payload: {
+                    durationMs: failMs - handlerStartMs,
+                    error: Cause.pretty(cause),
+                    runId: payload.runId,
+                    workflowId: def.id,
+                  },
+                  schemaV: 1,
+                  sessionId,
+                  storyRef: STORY_REF,
+                  tenantId,
+                })
+                .pipe(Effect.orDie)
+            }),
+          ),
+          Effect.provideService(WorkflowEngine, engine),
+        )
+      }
 
       // Capture the layer's long-lived scope so registered workflow fibers outlive
       // individual execute() calls. layerMemory does Effect.forkIn(entry.scope) —

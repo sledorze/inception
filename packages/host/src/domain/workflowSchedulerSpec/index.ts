@@ -15,6 +15,7 @@
  *   .failStep         ↔ WorkflowStepFailed       ↔ applyStepTerminal('failed')
  *   .finishCompleted  ↔ WorkflowRunCompleted     ↔ applyRunCompleted
  *   .finishFailed     ↔ WorkflowRunFailed        ↔ applyRunFailed
+ *   .cancel           ↔ WorkflowRunCancelled     ↔ applyRunCancelled
  *
  * Internal modules (`state.ts`, `transitions.ts`, `checkTrace.ts`) are
  * private to this directory by dep-cruiser rule

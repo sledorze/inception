@@ -7,8 +7,8 @@
  *
  *  - Healthy report (score 90 %, age 1 d) → AUTO passes; `WorkflowRunStarted`
  *    and `WorkflowStepCompleted` for the AUTO step are emitted.
- *  - Failing report (score 30 %)         → AUTO dies with `HostStepError`
- *    (guard fires).
+ *  - Failing report (score 30 %)         → AUTO step fails with `HostStepError`;
+ *    WorkflowStepFailed + WorkflowRunFailed are emitted (guard fires).
  *  - Missing report                      → AUTO no-ops (HYBRID semantics
  *    inherited from `loop-health.sh`); workflow proceeds without failing.
  */
@@ -69,12 +69,16 @@ describe('L3 Assessment-Frame workflow — end-to-end via host-step registry', (
   it.effect('failing report (score 30 %) → AUTO step fails (guard fires)', () =>
     Effect.gen(function* () {
       const runner = yield* WorkflowRunner
-      const result = yield* runner
+      const run = yield* runner
         .run(makeL3AssessmentWorkflow(), 'l3-run-failing')
-        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')), Effect.exit)
-      expect(result._tag).toBe('Failure')
-      const detail = String(result)
-      expect(detail).toMatch(/30%|below 60|HostStepError|host-step/u)
+        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')))
+      // Runner now returns a failed WorkflowRun instead of dying.
+      expect(run.status).toBe('failed')
+      const store = yield* EventStore
+      const events = yield* store.query({}).pipe(Effect.orDie)
+      const kinds = events.map(e => e.kind)
+      expect(kinds).toContain(EventKind.WorkflowStepFailed)
+      expect(kinds).toContain(EventKind.WorkflowRunFailed)
     }).pipe(Effect.provide(makeLayer({ ageDays: 0, score: 30 }))),
   )
 
