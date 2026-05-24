@@ -33,13 +33,18 @@ import { EventStorePromotionMetrics } from '../adapters/driven/EventStorePromoti
 import { FileMutationReport } from '../adapters/driven/FileMutationReport.ts'
 import { InMemoryHostStepRegistry } from '../adapters/driven/InMemoryHostStepRegistry.ts'
 import { NodeGitLog } from '../adapters/driven/NodeGitLog.ts'
+import { L1_OPEN_COUNT_KEY, l1OpenCountAutoStep } from '../application/l1OpenCountAutoStep.ts'
 import { L2_RECENCY_KEY, l2RecencyAutoStep } from '../application/l2RecencyAutoStep.ts'
 import { L3_MUTATION_KEY, l3MutationAutoStep } from '../application/l3MutationAutoStep.ts'
 import { L5_PROMOTION_KEY, l5PromotionAutoStep } from '../application/l5PromotionAutoStep.ts'
 import { makeL1FrictionFixWorkflow } from '../domain/l1FrictionFixWorkflow.ts'
 import { makeL2CycleHuntWorkflow } from '../domain/l2CycleHuntWorkflow.ts'
 import { makeL3AssessmentWorkflow } from '../domain/l3AssessmentWorkflow.ts'
+import { makeL4SupervisorMonitorWorkflow } from '../domain/l4SupervisorMonitorWorkflow.ts'
 import { makeL5PromotionWorkflow } from '../domain/l5PromotionWorkflow.ts'
+import { makeL6SessionContextWorkflow } from '../domain/l6SessionContextWorkflow.ts'
+import { makeL7BreakdownStrategyWorkflow } from '../domain/l7BreakdownStrategyWorkflow.ts'
+import { AdminQuery } from '../ports/driving/AdminQuery.ts'
 import { GitLog } from '../ports/driven/GitLog.ts'
 import { MutationReport } from '../ports/driven/MutationReport.ts'
 import { PromotionMetrics } from '../ports/driven/PromotionMetrics.ts'
@@ -176,7 +181,10 @@ const BOOT_WORKFLOWS = [
   makeL1FrictionFixWorkflow(),
   makeL2CycleHuntWorkflow(),
   makeL3AssessmentWorkflow(),
+  makeL4SupervisorMonitorWorkflow(),
   makeL5PromotionWorkflow(),
+  makeL6SessionContextWorkflow(),
+  makeL7BreakdownStrategyWorkflow(),
 ]
 const workflowStoreLayer = InMemoryWorkflowStore.layerWithSeed(BOOT_WORKFLOWS)
 
@@ -219,16 +227,23 @@ const promotionMetricsLayer = EventStorePromotionMetrics.layer.pipe(Layer.provid
 // (`Effect<void, HostStepError>`).
 const hostStepRegistryLayer = Layer.unwrap(
   Effect.gen(function* () {
+    const adminQuery = yield* AdminQuery
     const gitLog = yield* GitLog
     const mutationReport = yield* MutationReport
     const promotionMetrics = yield* PromotionMetrics
     return InMemoryHostStepRegistry.layer({
+      [L1_OPEN_COUNT_KEY]: l1OpenCountAutoStep.pipe(Effect.provideService(AdminQuery, adminQuery)),
       [L2_RECENCY_KEY]: l2RecencyAutoStep.pipe(Effect.provideService(GitLog, gitLog)),
       [L3_MUTATION_KEY]: l3MutationAutoStep.pipe(Effect.provideService(MutationReport, mutationReport)),
       [L5_PROMOTION_KEY]: l5PromotionAutoStep.pipe(Effect.provideService(PromotionMetrics, promotionMetrics)),
     })
   }),
-).pipe(Layer.provide(gitLogLayer), Layer.provide(mutationReportLayer), Layer.provide(promotionMetricsLayer))
+).pipe(
+  Layer.provide(adminQueryLayer),
+  Layer.provide(gitLogLayer),
+  Layer.provide(mutationReportLayer),
+  Layer.provide(promotionMetricsLayer),
+)
 
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
   Layer.provide(workflowStoreLayer),

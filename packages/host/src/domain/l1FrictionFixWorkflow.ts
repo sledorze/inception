@@ -26,7 +26,7 @@ export const makeL1FrictionFixWorkflow = (): Workflow => ({
   name: 'L1 — Friction → Fix',
   steps: [
     {
-      command: 'scripts/loop-health.sh --l1-open-count',
+      command: 'host:l1-open-count',
       dependsOn: [],
       id: 'count-open-pain',
       name: 'Count open PAIN items — fail if > 4 (C1/C6)',

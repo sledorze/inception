@@ -17,13 +17,22 @@ import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore
 import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
+import { L1_OPEN_COUNT_KEY } from '../../src/application/l1OpenCountAutoStep.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { makeL1FrictionFixWorkflow } from '../../src/domain/l1FrictionFixWorkflow.ts'
+import { makeL4SupervisorMonitorWorkflow } from '../../src/domain/l4SupervisorMonitorWorkflow.ts'
+import { makeL6SessionContextWorkflow } from '../../src/domain/l6SessionContextWorkflow.ts'
+import { makeL7BreakdownStrategyWorkflow } from '../../src/domain/l7BreakdownStrategyWorkflow.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../../src/ports/driven/WorkflowStore.ts'
 
-const SEED = [makeL1FrictionFixWorkflow()]
+const SEED = [
+  makeL1FrictionFixWorkflow(),
+  makeL4SupervisorMonitorWorkflow(),
+  makeL6SessionContextWorkflow(),
+  makeL7BreakdownStrategyWorkflow(),
+]
 
 const testLayer = (() => {
   const eventStoreLayer = InMemoryEventStore.layer
@@ -33,7 +42,7 @@ const testLayer = (() => {
     Layer.provide(workflowStoreLayer),
     Layer.provide(eventStoreLayer),
     Layer.provide(sandboxLayer),
-    Layer.provide(InMemoryHostStepRegistry.layer({})),
+    Layer.provide(InMemoryHostStepRegistry.layer({ [L1_OPEN_COUNT_KEY]: Effect.void })),
     Layer.provide(WorkflowEngine.layerMemory),
   )
   return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)

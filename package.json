@@ -25,7 +25,7 @@
     "lint": "oxlint packages/ e2e/ && node --import tsx packages/host/src/checks/check-test-conventions.ts && node --import tsx packages/host/src/checks/check-file-structure.ts && node --import tsx packages/host/src/checks/check-file-size.ts && node --import tsx packages/host/src/checks/check-test-pyramid.ts",
     "lint:ci": "oxlint packages/ e2e/ --quiet && node --import tsx packages/host/src/checks/check-test-conventions.ts && node --import tsx packages/host/src/checks/check-file-structure.ts && node --import tsx packages/host/src/checks/check-file-size.ts && node --import tsx packages/host/src/checks/check-test-pyramid.ts",
     "lint:fix": "oxlint --fix packages/ e2e/",
-    "loop:health": "bash scripts/loop-health.sh",
+    "loop:health": "node --import tsx packages/host/bin/loop-health.ts",
     "prepare": "test -d .git && lefthook install || echo Skipping lefthook in CI",
     "start": "node --import tsx packages/host/src/main.ts",
     "stryker": "stryker run",
