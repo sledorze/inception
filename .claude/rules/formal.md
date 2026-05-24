@@ -30,6 +30,13 @@ New load-bearing specs use **Lean 4** under `formal/lean/`. TLA+ + `tlc` is reta
 
 Add new specs to `.github/workflows/formal-check.yml` when you create them.
 
+## Human-readable primer
+
+`docs/formal-methods-primer.md` — explains the three-layer chain (Lean proof →
+TS projection → conformance test) in plain language for engineers unfamiliar with
+formal methods. Read it before writing a new spec; share it when explaining to
+stakeholders why a protocol has a `formal/` file.
+
 ## When to add a new spec
 
 When you find yourself writing in `docs/SPEC.md` "the protocol is: X happens, then Y, …" and that protocol has more than two states or more than two actors — write it here too. Lamport's discipline: _if you can't write it down precisely, you don't understand it_. The TLA+ / Lean effort catches race / deadlock / liveness bugs that prod will surface in months.

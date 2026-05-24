@@ -101,6 +101,23 @@ Expert clusters worth invoking (per `docs/EXPERTS.md` + plans):
 - **Cockburn / Martin** — hex + SOLID.
 - **Hardy / Bengio** — inviolable kernel, capabilities.
 - **Ostrom** — polycentric oversight.
+- **Lamport / Hoare / Liskov** — formal protocols; see note below.
+
+**Formal verification standard for critical protocols.** Any protocol touching a
+load-bearing Law (L0.2, L1.3, L1.8, L2.6) with >2 states or >2 actors must have
+a three-layer guarantee — not just tests:
+
+1. **Lean or TLA+ spec** in `formal/` proving the safety/liveness invariants over
+   all reachable states (not just tested paths).
+2. **TS projection** of the transition relation in
+   `packages/host/src/domain/<spec>Spec.ts`.
+3. **Conformance test** in `packages/host/tests/integration/<spec>Conformance.integration.test.ts`
+   that drives the real adapter and asserts the emitted trace satisfies the spec —
+   plus a synthetic bad-trace case that must fire.
+
+This is how `dependency_respected` and `progress_well_founded` are guaranteed for the
+workflow scheduler. See `docs/formal-methods-primer.md` for a plain-language
+explanation of the technique and its limits.
 
 ### 7. What did this round NOT advance?
 
