@@ -19,6 +19,7 @@ import { checkQuarantine, SessionQuarantinedError } from '../../src/application/
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 const withStore = <A>(eff: Effect.Effect<A, unknown, EventStore>) => Effect.provide(eff, InMemoryEventStore.layer)
 
@@ -29,7 +30,7 @@ const quarantineEvent = (
   actor: 'supervisor',
   correlationId: `test-${kind}-${sessionId}`,
   kind,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: {},
   schemaV: 1,
   sessionId,

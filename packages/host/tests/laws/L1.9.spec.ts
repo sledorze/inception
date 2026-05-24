@@ -27,12 +27,13 @@ import { CurrentTenantId } from '../../src/domain/tracing.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
 import { EventKind } from '../../src/domain/events.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 const makeEvent = (tenantId: string): NewEvent => ({
   actor: 'user',
   correlationId: randomUUID(),
   kind: EventKind.GoalSubmitted,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: { goal: 'test' },
   schemaV: 1,
   sessionId: randomUUID(),

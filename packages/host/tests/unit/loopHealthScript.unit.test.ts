@@ -16,6 +16,7 @@
  * with its sibling helpers (so `node packages/host/bin/session-summary.mjs`
  * still resolves via the unchanged repo paths the script references).
  */
+import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,7 +28,7 @@ const SCRIPT_PATH = join(REPO_ROOT, 'scripts', 'loop-health.sh')
 
 let TMP: string
 beforeAll(() => {
-  TMP = join(tmpdir(), `loop-health-${Date.now()}`)
+  TMP = join(tmpdir(), `loop-health-${randomUUID()}`)
   mkdirSync(TMP, { recursive: true })
 })
 afterAll(() => {
@@ -41,7 +42,7 @@ const CLEAN_ENV: NodeJS.ProcessEnv = { ...process.env, TEST_PAIN_OPEN: '0' }
 const runMutated = (mutate: (src: string) => string): { exitCode: number; stdout: string } => {
   const original = readFileSync(SCRIPT_PATH, 'utf8')
   const mutated = mutate(original)
-  const mutatedPath = join(TMP, `loop-health-${Date.now()}-${Math.random().toString(36).slice(2)}.sh`)
+  const mutatedPath = join(TMP, `loop-health-${randomUUID()}.sh`)
   writeFileSync(mutatedPath, mutated)
   const result = spawnSync('bash', [mutatedPath], { cwd: REPO_ROOT, encoding: 'utf8', env: CLEAN_ENV })
   return { exitCode: result.status ?? -1, stdout: (result.stdout ?? '') + (result.stderr ?? '') }

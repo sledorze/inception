@@ -16,6 +16,7 @@ import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore
 import { findUncorroboratedClaims } from '../../src/application/corroboration.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 const makeEvent = (
   sessionId: string,
@@ -26,7 +27,7 @@ const makeEvent = (
   actor,
   correlationId,
   kind,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: { result: 'ok' },
   schemaV: 1,
   sessionId,

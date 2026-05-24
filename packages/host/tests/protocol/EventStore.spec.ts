@@ -15,12 +15,13 @@ import { ActorKindViolation } from '../../src/domain/actorPolicy.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { computeContentHash, EventStore, EventStoreError } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
+import { FIXED_ISO, NOW_TS } from '../helpers/testTime.ts'
 
 const baseEvent = (): NewEvent => ({
   actor: 'user',
   correlationId: randomUUID(),
   kind: EventKind.GoalSubmitted,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: { goal: 'test goal' },
   schemaV: 1,
   sessionId: randomUUID(),
@@ -215,8 +216,8 @@ function runContract(name: string, makeLayer: () => Layer.Layer<EventStore>) {
 
     it('query filters by since — events before the cutoff are excluded', async () => {
       const session = randomUUID()
-      const past = new Date(Date.now() - 60_000).toISOString()
-      const future = new Date(Date.now() + 60_000).toISOString()
+      const past = new Date(NOW_TS - 60_000).toISOString()
+      const future = new Date(NOW_TS + 60_000).toISOString()
       await run(append({ ...baseEvent(), sessionId: session }))
       const results = await run(query({ sessionId: session, since: future }))
       expect(results).toHaveLength(0)
@@ -226,7 +227,7 @@ function runContract(name: string, makeLayer: () => Layer.Layer<EventStore>) {
 
     it('query filters by until — events after the cutoff are excluded', async () => {
       const session = randomUUID()
-      const past = new Date(Date.now() - 60_000).toISOString()
+      const past = new Date(NOW_TS - 60_000).toISOString()
       await run(append({ ...baseEvent(), sessionId: session }))
       const results = await run(query({ sessionId: session, until: past }))
       expect(results).toHaveLength(0)

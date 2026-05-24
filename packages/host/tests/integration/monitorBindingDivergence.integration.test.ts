@@ -16,6 +16,7 @@ import { EventStoreObservabilityGateway } from '../../src/adapters/driving/Event
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { runOneCycle } from '../../../monitor/src/daemon.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 // Per-test fresh layer (no `layer(...)` wrapper) so each test gets its own
 // in-memory EventStore — otherwise the daemon's `latestSnapshot` would
@@ -32,7 +33,7 @@ describe('Monitor binding-divergence integration (PAIN binding-divergence-monito
         actor: 'host',
         correlationId: yield* Random.nextUUIDv4,
         kind: EventKind.ToolSnapshotPublished,
-        occurredAt: new Date().toISOString(),
+        occurredAt: FIXED_ISO,
         payload: {
           tools: [{ description: 'A', inputSchema: {}, name: 'toolHostOnly', roles: ['georges'] }],
         },

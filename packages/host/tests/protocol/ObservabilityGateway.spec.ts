@@ -16,12 +16,13 @@ import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
 import { ObservabilityGateway } from '../../src/ports/driving/ObservabilityGateway.ts'
 import type { ObservedEvent, TraceQuery } from '../../src/ports/driving/ObservabilityGateway.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 const baseEvent = (): NewEvent => ({
   actor: 'user',
   correlationId: randomUUID(),
   kind: EventKind.GoalSubmitted,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: { goal: 'test goal' },
   schemaV: 1,
   sessionId: randomUUID(),

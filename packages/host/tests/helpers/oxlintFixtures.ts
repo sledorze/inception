@@ -7,6 +7,7 @@
  * The fixture root is per-suite (timestamp-suffixed), so the 5 split
  * suites can run in parallel without colliding on temp paths.
  */
+import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,7 +31,7 @@ export interface OxlintFixtures {
 }
 
 export const setupOxlintFixtures = (suiteName: string): OxlintFixtures => {
-  const fixtureDir = join(tmpdir(), `oxlint-rules-${suiteName}-${Date.now()}`)
+  const fixtureDir = join(tmpdir(), `oxlint-rules-${suiteName}-${randomUUID()}`)
   mkdirSync(join(fixtureDir, 'packages', 'host', 'src', 'adapters', 'driven'), { recursive: true })
   mkdirSync(join(fixtureDir, 'packages', 'host', 'src', 'application'), { recursive: true })
   mkdirSync(join(fixtureDir, 'packages', 'host', 'tests', 'unit'), { recursive: true })

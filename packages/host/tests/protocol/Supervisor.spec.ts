@@ -11,6 +11,7 @@ import { InProcessSupervisor } from '../../src/adapters/driven/InProcessSupervis
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import type { NewEvent } from '../../src/ports/driven/EventStore.ts'
 import { Supervisor } from '../../src/ports/driven/Supervisor.ts'
+import { FIXED_ISO } from '../helpers/testTime.ts'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -25,7 +26,7 @@ const makeEvent = (
   actor,
   correlationId,
   kind,
-  occurredAt: new Date().toISOString(),
+  occurredAt: FIXED_ISO,
   payload: {},
   schemaV: 1,
   sessionId,
