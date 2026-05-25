@@ -12,7 +12,7 @@ import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandb
 import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
-import { EventKind, WorkflowStepStartedPayload } from '../../src/domain/events.ts'
+import { EventKind, WorkflowStepFailedPayload, WorkflowStepStartedPayload } from '../../src/domain/events.ts'
 import type { Workflow } from '../../src/domain/workflow.ts'
 import { WorkflowJudge } from '../../src/domain/workflowJudge.ts'
 import { HostStepError } from '../../src/ports/driven/HostStepRegistry.ts'
@@ -201,7 +201,12 @@ const failureWorkflow = (): Workflow => ({
   version: 1,
 })
 
-function runFailureContract(name: string, makeLayer: () => Layer.Layer<RunnerContext>) {
+function runFailureContract(
+  name: string,
+  makeLayer: () => Layer.Layer<RunnerContext>,
+  opts: { expectFailedStepId?: boolean } = {},
+) {
+  const { expectFailedStepId = true } = opts
   describe(`${name} — failure path`, () => {
     let rt: ManagedRuntime.ManagedRuntime<RunnerContext, never>
 
@@ -261,21 +266,48 @@ function runFailureContract(name: string, makeLayer: () => Layer.Layer<RunnerCon
       )
     })
 
-    it('WorkflowRunFailed event carries failedStepId matching the failing step', async () => {
-      const wf = failureWorkflow()
-      await run(
-        Effect.gen(function* () {
-          const store = yield* WorkflowStore
-          const runner = yield* WorkflowRunner
-          const eventStore = yield* EventStore
-          yield* store.save(wf)
-          yield* runner.run(wf, 'run-fail-004')
-          const events = yield* eventStore.query({ kind: [EventKind.WorkflowRunFailed] })
-          const payload = events[0]?.payload as { failedStepId?: string } | undefined
-          expect(payload?.failedStepId).toBe('fail-step')
-        }),
-      )
-    })
+    // P1 Option B: InMemoryWorkflowRunner carries failedStepId directly in the
+    // WorkflowRunFailed payload; EffectWorkflowRunner does not (step ID is
+    // already in the preceding WorkflowStepFailed event — querying the store
+    // from catchCause is fragile).  Both paths are tested explicitly below.
+    if (expectFailedStepId) {
+      it('WorkflowRunFailed event carries failedStepId matching the failing step', async () => {
+        const wf = failureWorkflow()
+        await run(
+          Effect.gen(function* () {
+            const store = yield* WorkflowStore
+            const runner = yield* WorkflowRunner
+            const eventStore = yield* EventStore
+            yield* store.save(wf)
+            yield* runner.run(wf, 'run-fail-004')
+            const events = yield* eventStore.query({ kind: [EventKind.WorkflowRunFailed] })
+            const payload = events[0]?.payload as { failedStepId?: string } | undefined
+            expect(payload?.failedStepId).toBe('fail-step')
+          }),
+        )
+      })
+    } else {
+      it('WorkflowRunFailed event does not carry failedStepId; step ID is in WorkflowStepFailed', async () => {
+        const wf = failureWorkflow()
+        await run(
+          Effect.gen(function* () {
+            const store = yield* WorkflowStore
+            const runner = yield* WorkflowRunner
+            const eventStore = yield* EventStore
+            yield* store.save(wf)
+            yield* runner.run(wf, 'run-fail-004')
+            const runFailedEvents = yield* eventStore.query({ kind: [EventKind.WorkflowRunFailed] })
+            const runFailedPayload = runFailedEvents[0]?.payload as { failedStepId?: string } | undefined
+            expect(runFailedPayload?.failedStepId).toBeUndefined()
+            const stepFailedEvents = yield* eventStore.query({ kind: [EventKind.WorkflowStepFailed] })
+            const stepPayload = yield* Schema.decodeUnknownEffect(WorkflowStepFailedPayload)(
+              stepFailedEvents[0]?.payload,
+            ).pipe(Effect.orDie)
+            expect(stepPayload.stepId).toBe('fail-step')
+          }),
+        )
+      })
+    }
   })
 }
 
@@ -349,7 +381,7 @@ runContract('InMemoryWorkflowRunner', makeInMemoryLayer)
 runContract('EffectWorkflowRunner', makeEffectLayer)
 
 runFailureContract('InMemoryWorkflowRunner', makeInMemoryFailureLayer)
-runFailureContract('EffectWorkflowRunner', makeEffectFailureLayer)
+runFailureContract('EffectWorkflowRunner', makeEffectFailureLayer, { expectFailedStepId: false })
 
 // ─── WorkflowJudge default ────────────────────────────────────────────────────
 

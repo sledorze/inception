@@ -20,7 +20,7 @@ export const InMemoryTriggerBus = {
             const runIds: string[] = []
             for (const workflow of matching) {
               const runId = yield* Random.nextUUIDv4
-              const run = yield* runner.run(workflow, runId).pipe(Effect.orDie)
+              const run = yield* runner.run(workflow, runId)
               runIds.push(run.id)
             }
 

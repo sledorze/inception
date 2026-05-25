@@ -250,14 +250,10 @@ export const EffectWorkflowRunner = {
                       workflowId: workflow.id,
                     }
                     yield* workflowStore.saveRun(failedRun).pipe(Effect.orDie)
-                    const stepFailEvents = yield* eventStore
-                      .query({ kind: [EventKind.WorkflowStepFailed] })
-                      .pipe(Effect.orDie)
-                    const failedStepId = (
-                      stepFailEvents.filter(e => (e.payload as { runId?: string }).runId === runId).at(-1)?.payload as
-                        | { stepId?: string }
-                        | undefined
-                    )?.stepId
+                    // failedStepId is intentionally absent here — the step ID is
+                    // already in the preceding WorkflowStepFailed event. Querying
+                    // the store from catchCause is fragile; consumers should read
+                    // WorkflowStepFailed instead (P1 Option B).
                     yield* eventStore
                       .append({
                         actor: 'host',
@@ -267,7 +263,6 @@ export const EffectWorkflowRunner = {
                         payload: {
                           durationMs: failMs - startMs,
                           error: Cause.pretty(cause),
-                          failedStepId,
                           runId,
                           workflowId: workflow.id,
                         },
