@@ -177,7 +177,6 @@ const makeTelemetryLayer = (
     Effect.gen(function* () {
       const inner = yield* LanguageModel.LanguageModel
 
-      // @effect-diagnostics-next-line anyUnknownInErrorContext:off
       const wrapEffect = (callEffect: Effect.Effect<any, any, any>) =>
         Effect.gen(function* () {
           const startMs = yield* Clock.currentTimeMillis
