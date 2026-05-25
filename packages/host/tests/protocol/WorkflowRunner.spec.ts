@@ -260,6 +260,22 @@ function runFailureContract(name: string, makeLayer: () => Layer.Layer<RunnerCon
         }),
       )
     })
+
+    it('WorkflowRunFailed event carries failedStepId matching the failing step', async () => {
+      const wf = failureWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const eventStore = yield* EventStore
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-fail-004')
+          const events = yield* eventStore.query({ kind: [EventKind.WorkflowRunFailed] })
+          const payload = events[0]?.payload as { failedStepId?: string } | undefined
+          expect(payload?.failedStepId).toBe('fail-step')
+        }),
+      )
+    })
   })
 }
 

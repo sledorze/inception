@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * loop-health CLI — run all L1–L7 meta-loop health workflows and report exit
+ * loop-health CLI — run all L1–L8 meta-loop health workflows and report exit
  * code (TODO 17.5).
  *
  * Replaces `scripts/loop-health.sh`. Bootstraps `testAppLayer` (uses
@@ -28,6 +28,7 @@ const LOOP_HEALTH_WORKFLOW_IDS = [
   'l5-capability-promotion',
   'l6-session-context',
   'l7-breakdown-strategy',
+  'l8-coach-improve-coach-workflows',
 ] as const
 
 const program = Effect.gen(function* () {

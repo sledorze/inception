@@ -114,7 +114,7 @@ export const EffectWorkflowRunner = {
                         occurredAt: failedAt,
                         payload: {
                           durationMs: failedMs - stepStartMs,
-                          error: Cause.pretty(Cause.fail(err)),
+                          error: String(err),
                           runId: payload.runId,
                           stepId: step.id,
                           workflowId: def.id,
@@ -250,6 +250,14 @@ export const EffectWorkflowRunner = {
                       workflowId: workflow.id,
                     }
                     yield* workflowStore.saveRun(failedRun).pipe(Effect.orDie)
+                    const stepFailEvents = yield* eventStore
+                      .query({ kind: [EventKind.WorkflowStepFailed] })
+                      .pipe(Effect.orDie)
+                    const failedStepId = (
+                      stepFailEvents.filter(e => (e.payload as { runId?: string }).runId === runId).at(-1)?.payload as
+                        | { stepId?: string }
+                        | undefined
+                    )?.stepId
                     yield* eventStore
                       .append({
                         actor: 'host',
@@ -259,6 +267,7 @@ export const EffectWorkflowRunner = {
                         payload: {
                           durationMs: failMs - startMs,
                           error: Cause.pretty(cause),
+                          failedStepId,
                           runId,
                           workflowId: workflow.id,
                         },
@@ -281,7 +290,7 @@ export const EffectWorkflowRunner = {
                         version: workflow.version,
                         workflowId: workflow.id,
                       })
-                      .pipe(Effect.orDie)
+                      .pipe(Effect.ignore)
                     return failedRun
                   }),
               ),

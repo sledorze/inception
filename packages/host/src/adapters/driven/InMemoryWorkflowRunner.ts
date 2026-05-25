@@ -135,7 +135,7 @@ export const InMemoryWorkflowRunner = {
                     version: workflow.version,
                     workflowId: workflow.id,
                   })
-                  .pipe(Effect.orDie)
+                  .pipe(Effect.ignore)
                 return failedRun
               }
 
@@ -198,7 +198,7 @@ export const InMemoryWorkflowRunner = {
                 version: workflow.version,
                 workflowId: workflow.id,
               })
-              .pipe(Effect.orDie)
+              .pipe(Effect.ignore)
 
             return completedRun
           }),
