@@ -8,7 +8,7 @@
  * Emits vacuously (empty models array) when no LlmCallCompleted events exist.
  * Wired in bind.ts under L8_MODEL_ROI_KEY.
  */
-import { Clock, DateTime, Effect, Option, Schema } from 'effect'
+import { DateTime, Effect, Option, Schema } from 'effect'
 import { EventKind, LlmCallCompletedPayload } from '../domain/events.ts'
 import { bootstrapCorrelationId, bootstrapSessionId } from '../domain/ids.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
@@ -21,8 +21,7 @@ const ROI_WINDOW_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
 
 export const l8ModelRoiAutoStep: Effect.Effect<void, HostStepError, EventStore> = Effect.gen(function* () {
   const store = yield* EventStore
-  const nowMs = yield* Clock.currentTimeMillis
-  const since = new Date(nowMs - ROI_WINDOW_MS).toISOString()
+  const since = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { days: 7 }))
 
   const events = yield* store
     .query({ kind: [EventKind.LlmCallCompleted], since })

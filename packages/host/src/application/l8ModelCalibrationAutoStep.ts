@@ -16,7 +16,7 @@
  * Wired in bind.ts under L8_MODEL_CALIBRATION_KEY, before L8_MODEL_ROI_KEY
  * in BOOT_WORKFLOWS ordering so the first ROI cycle has data.
  */
-import { Clock, Config, DateTime, Effect, Option, Schema } from 'effect'
+import { Config, DateTime, Effect, Option, Schema } from 'effect'
 import { LanguageModel } from 'effect/unstable/ai'
 import type { L8ModelCalibrationRanPayload } from '../domain/events.ts'
 import { EventKind, LlmCallCompletedPayload } from '../domain/events.ts'
@@ -31,8 +31,6 @@ const MIN_SAMPLES = 3
 // Empty default → no-op when LLM_MODEL is unconfigured (avoids miscounting against 'local-model').
 const LLM_MODEL = Config.string('LLM_MODEL').pipe(Config.withDefault(''))
 
-const CALIBRATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000 // matches ROI window
-
 export const l8ModelCalibrationAutoStep: Effect.Effect<void, HostStepError, EventStore | LanguageModel.LanguageModel> =
   Effect.gen(function* () {
     // Config.withDefault handles missing-data errors; catch covers any validation path.
@@ -42,8 +40,7 @@ export const l8ModelCalibrationAutoStep: Effect.Effect<void, HostStepError, Even
     } // unconfigured — calibration is a no-op
 
     const store = yield* EventStore
-    const nowMs = yield* Clock.currentTimeMillis
-    const since = new Date(nowMs - CALIBRATION_WINDOW_MS).toISOString()
+    const since = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { days: 7 }))
 
     const events = yield* store
       .query({ kind: [EventKind.LlmCallCompleted], since })

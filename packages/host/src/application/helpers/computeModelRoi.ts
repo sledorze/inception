@@ -20,7 +20,7 @@ export function computeModelRoi(payloads: readonly Payload[]): readonly ModelRoi
   const byModel = new Map<string, { durations: number[]; tokens: number[]; successes: number }>()
   for (const p of payloads) {
     let entry = byModel.get(p.model)
-    if (!entry) {
+    if (entry === undefined) {
       entry = { durations: [], successes: 0, tokens: [] }
       byModel.set(p.model, entry)
     }
