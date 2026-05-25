@@ -71,6 +71,9 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.ToolResultObserved,
     EventKind.ToolSnapshotPublished,
     EventKind.UnknownShapeObserved,
+    EventKind.LlmCallCompleted, // 17.7 telemetry
+    EventKind.L8ModelCalibrationRan, // 17.7 calibration probe
+    EventKind.L8ModelRoiComputed, // 17.7 ROI aggregation
     EventKind.FitnessDrift, // 17.3 slice C: R9 drift signal emitted by the Host
     EventKind.WorkflowClueSurfaced,
     EventKind.WorkflowJudgementRendered,

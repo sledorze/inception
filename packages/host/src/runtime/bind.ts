@@ -17,6 +17,7 @@ import { InMemoryWorkflowStore } from '../adapters/driven/InMemoryWorkflowStore.
 import { InMemoryWorkspaceMount } from '../adapters/driven/InMemoryWorkspaceMount.ts'
 import { OpenAiCompatLlmProvider } from '../adapters/driven/OpenAiCompatLlmProvider.ts'
 import { OsProcessSandboxExecutor } from '../adapters/driven/OsProcessSandboxExecutor.ts'
+import { FileSystemCassetteStore } from '../adapters/driven/FileSystemCassetteStore.ts'
 import { RecordReplayLlmProvider } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import type { RecordReplayMode } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import { AgentWorkflowJudge } from '../adapters/driven/AgentWorkflowJudge.ts'
@@ -38,6 +39,8 @@ import { L2_RECENCY_KEY, l2RecencyAutoStep } from '../application/l2RecencyAutoS
 import { L3_MUTATION_KEY, l3MutationAutoStep } from '../application/l3MutationAutoStep.ts'
 import { L5_PROMOTION_KEY, l5PromotionAutoStep } from '../application/l5PromotionAutoStep.ts'
 import { L8_FITNESS_DRIFT_KEY, l8FitnessDriftAutoStep } from '../application/l8FitnessDriftAutoStep.ts'
+import { L8_MODEL_CALIBRATION_KEY, l8ModelCalibrationAutoStep } from '../application/l8ModelCalibrationAutoStep.ts'
+import { L8_MODEL_ROI_KEY, l8ModelRoiAutoStep } from '../application/l8ModelRoiAutoStep.ts'
 import { makeL1FrictionFixWorkflow } from '../domain/l1FrictionFixWorkflow.ts'
 import { makeL2CycleHuntWorkflow } from '../domain/l2CycleHuntWorkflow.ts'
 import { makeL3AssessmentWorkflow } from '../domain/l3AssessmentWorkflow.ts'
@@ -46,6 +49,9 @@ import { makeL5PromotionWorkflow } from '../domain/l5PromotionWorkflow.ts'
 import { makeL6SessionContextWorkflow } from '../domain/l6SessionContextWorkflow.ts'
 import { makeL7BreakdownStrategyWorkflow } from '../domain/l7BreakdownStrategyWorkflow.ts'
 import { makeL8CoachImproveCoachWorkflows } from '../domain/l8CoachImproveCoachWorkflows.ts'
+import { makeL8ModelCalibrationWorkflow } from '../domain/l8ModelCalibrationWorkflow.ts'
+import { makeL8ModelRoiWorkflow } from '../domain/l8ModelRoiWorkflow.ts'
+import { LanguageModel } from 'effect/unstable/ai'
 import { AdminQuery } from '../ports/driving/AdminQuery.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { FitnessLedger } from '../ports/driven/FitnessLedger.ts'
@@ -190,6 +196,8 @@ const BOOT_WORKFLOWS = [
   makeL6SessionContextWorkflow(),
   makeL7BreakdownStrategyWorkflow(),
   makeL8CoachImproveCoachWorkflows(),
+  makeL8ModelCalibrationWorkflow(),
+  makeL8ModelRoiWorkflow(),
 ]
 const workflowStoreLayer = InMemoryWorkflowStore.layerWithSeed(BOOT_WORKFLOWS)
 
@@ -225,6 +233,28 @@ const mutationReportLayer = FileMutationReport.layer(MUTATION_REPORT_PATH)
 // PromotionMetrics: L5 snapshot computed by querying the event store.
 const promotionMetricsLayer = EventStorePromotionMetrics.layer.pipe(Layer.provide(eventStoreLayer))
 
+// CassetteStore for record/replay/fake LLM modes — backed by filesystem at CASSETTE_DIR.
+const cassetteStoreLayer = FileSystemCassetteStore.layer(CASSETTE_DIR)
+
+// LLM_MODE=record|replay|fake → RecordReplayLlmProvider; otherwise → OpenAiCompatLlmProvider (default).
+// RecordReplayLlmProvider needs CassetteStore; OpenAiCompatLlmProvider needs EventStore + Settings.
+// Defined here (before hostStepRegistryLayer) so the calibration step can be wired with LanguageModel.
+const llmLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const mode = yield* Config.string('LLM_MODE').pipe(Config.withDefault(''))
+    if (mode === 'record' || mode === 'replay' || mode === 'fake') {
+      yield* Effect.logInfo(`LLM mode: ${mode} (cassette dir: ${CASSETTE_DIR})`)
+      return RecordReplayLlmProvider.layer({ mode: mode as RecordReplayMode }).pipe(
+        // cast: if-branch already narrowed mode to the three RecordReplayMode values
+        Layer.provide(cassetteStoreLayer),
+        Layer.provide(NodeServices.layer),
+      )
+    }
+    yield* Effect.logInfo('LLM mode: live (base URL resolved from Settings per request)')
+    return OpenAiCompatLlmProvider.layer().pipe(Layer.provide(eventStoreLayer), Layer.provide(settingsLayer))
+  }),
+)
+
 // HostStepRegistry: meta-loop AUTO steps dispatch here instead of the
 // sandbox when their `command` starts with `host:`. Each bound effect
 // has its dependencies (GitLog, MutationReport, PromotionMetrics, …)
@@ -238,6 +268,7 @@ const hostStepRegistryLayer = Layer.unwrap(
     const promotionMetrics = yield* PromotionMetrics
     const fitnessLedger = yield* FitnessLedger
     const eventStore = yield* EventStore
+    const languageModel = yield* LanguageModel.LanguageModel
     return InMemoryHostStepRegistry.layer({
       [L1_OPEN_COUNT_KEY]: l1OpenCountAutoStep.pipe(Effect.provideService(AdminQuery, adminQuery)),
       [L2_RECENCY_KEY]: l2RecencyAutoStep.pipe(Effect.provideService(GitLog, gitLog)),
@@ -247,6 +278,11 @@ const hostStepRegistryLayer = Layer.unwrap(
         Effect.provideService(FitnessLedger, fitnessLedger),
         Effect.provideService(EventStore, eventStore),
       ),
+      [L8_MODEL_CALIBRATION_KEY]: l8ModelCalibrationAutoStep.pipe(
+        Effect.provideService(LanguageModel.LanguageModel, languageModel),
+        Effect.provideService(EventStore, eventStore),
+      ),
+      [L8_MODEL_ROI_KEY]: l8ModelRoiAutoStep.pipe(Effect.provideService(EventStore, eventStore)),
     })
   }),
 ).pipe(
@@ -256,6 +292,7 @@ const hostStepRegistryLayer = Layer.unwrap(
   Layer.provide(promotionMetricsLayer),
   Layer.provide(fitnessLedgerLayer),
   Layer.provide(eventStoreLayer),
+  Layer.provide(llmLayer),
 )
 
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
@@ -309,20 +346,6 @@ export const testAppLayer = Layer.mergeAll(
   workflowRunnerTestLayer,
   fitnessLedgerLayer,
 ).pipe(Layer.provide(NodeServices.layer))
-
-// LLM_MODE=record|replay|fake → RecordReplayLlmProvider; otherwise → OpenAiCompatLlmProvider (default).
-// RecordReplayLlmProvider needs no EventStore; OpenAiCompatLlmProvider needs it for P10 shape alerts.
-const llmLayer = Layer.unwrap(
-  Effect.gen(function* () {
-    const mode = yield* Config.string('LLM_MODE').pipe(Config.withDefault(''))
-    if (mode === 'record' || mode === 'replay' || mode === 'fake') {
-      yield* Effect.logInfo(`LLM mode: ${mode} (cassette dir: ${CASSETTE_DIR})`)
-      return RecordReplayLlmProvider.layer({ cassetteDir: CASSETTE_DIR, mode: mode as RecordReplayMode }) // cast: if-branch already narrowed mode to the three RecordReplayMode values
-    }
-    yield* Effect.logInfo('LLM mode: live (base URL resolved from Settings per request)')
-    return OpenAiCompatLlmProvider.layer().pipe(Layer.provide(eventStoreLayer), Layer.provide(settingsLayer))
-  }),
-)
 
 // AgentWorkflowJudge overrides the noop WorkflowJudge default for JUDGEMENT steps.
 // Requires LanguageModel + EventStore; LanguageModel is provided by llmLayer (same instance,

@@ -1,14 +1,13 @@
-// promise-bridge: intentional — satisfies typeof globalThis.fetch (Promise-based API)
 /**
  * LLM adapter: record/replay/fake cassette provider for deterministic testing.
  *
  * Record mode: delegates to the underlying OpenAI-compat endpoint with
- * temperature=0 + seed=42, writes each response to a cassette file keyed by
+ * temperature=0 + seed=42, writes each response to CassetteStore keyed by
  * a stable request hash (model + messages[].{role,content} + tools sorted by name).
  *
- * Replay mode: serves responses from cassette files; fails loudly on a miss.
+ * Replay mode: serves responses from CassetteStore; fails loudly on a miss.
  *
- * Fake mode: returns canned responses without any file I/O or network calls.
+ * Fake mode: returns canned responses without any I/O or network calls.
  *   - If the last user message is "help me" and there are no tool-result messages
  *     in the history, returns a request-clarification tool call.
  *   - Otherwise returns a plain text reply.
@@ -17,13 +16,21 @@
  * Volatile fields excluded from the hash: message IDs, tool_call_id,
  * timestamps, reasoning_content, correlationId.
  *
- * Used by: runtime/bind.ts (LLM_MODE=record|replay|fake env); LlmProvider.spec.ts.
- * FileSystem is used for cassette I/O (no node:fs import — Effect-clean).
+ * Cassette storage is abstracted behind CassetteStore (FileSystemCassetteStore in prod,
+ * InMemoryCassetteStore in tests). No FileSystem dependency here.
+ *
+ * Effect-native: uses HttpClient.transform middleware — no Promise chains, no bridge zone.
  */
-import { Config, Effect, FileSystem, Layer, Option, Schema } from 'effect'
+import type { Context } from 'effect'
+import { Config, Effect, Layer, Option, Schema } from 'effect'
 import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai-compat'
+import * as HttpClient from 'effect/unstable/http/HttpClient'
+import * as HttpBody from 'effect/unstable/http/HttpBody'
+import * as HttpClientRequest from 'effect/unstable/http/HttpClientRequest'
+import * as HttpClientResponse from 'effect/unstable/http/HttpClientResponse'
 import { FetchHttpClient } from 'effect/unstable/http'
 import { createHash } from 'node:crypto'
+import { CassetteStore } from '../../ports/driven/CassetteStore.ts'
 
 const LLM_BASE_URL = Config.string('LLM_BASE_URL').pipe(Config.withDefault('http://host.docker.internal:1235/v1'))
 const LLM_MODEL = Config.string('LLM_MODEL').pipe(Config.withDefault('local-model'))
@@ -51,7 +58,7 @@ type LlmRequestBody = typeof LlmRequestBody.Type
 const decodeLlmRequestBody = Schema.decodeUnknownOption(LlmRequestBody)
 const emptyBody: LlmRequestBody = {}
 
-function makeFakeResponse(body: LlmRequestBody): Response {
+function makeFakeWebResponse(body: LlmRequestBody): Response {
   const messages = body.messages ?? []
   const hasToolResult = messages.some(m => m.role === 'tool')
   const userMsgs = messages.filter(m => m.role === 'user')
@@ -116,91 +123,96 @@ function computeRequestHash(body: LlmRequestBody): string {
   return createHash('sha256').update(JSON.stringify({ messages, model, tools })).digest('hex')
 }
 
-// @effect/platform FetchHttpClient sends the body as Uint8Array, not a plain string.
-// This helper decodes it correctly so the hash (and fake-mode detection) work.
-function decodeBody(init: RequestInit | undefined): string {
-  const body = init?.body
-  if (typeof body === 'string') {
-    return body
-  }
-  if (body instanceof Uint8Array) {
-    return new TextDecoder().decode(body)
+// Decode request body bytes synchronously — @effect/platform sends bodies as Uint8Array.
+function extractBodyText(request: HttpClientRequest.HttpClientRequest): string {
+  const body = request.body
+  if (body._tag === 'Uint8Array') {
+    return new TextDecoder().decode(body.body)
   }
   return '{}'
 }
 
-// Promise chaining is intentional — FetchHttpClient.Fetch must satisfy typeof globalThis.fetch.
-// `fs` is the concrete FileSystem instance yielded from the layer build; its methods return
-// Effect<A, E, never> (no context requirement) so Effect.runPromise runs them without a full runtime.
-function makeRecordReplayFetch(
-  baseFetch: typeof globalThis.fetch,
+// Effect-native HttpClient middleware: intercepts LLM requests for cassette record/replay/fake.
+// CassetteStore is captured from the outer Layer.unwrap closure — no context requirement added to callers.
+const makeRecordReplayClientLayer = (
   mode: RecordReplayMode,
-  cassetteDir: string,
-  fs: FileSystem.FileSystem,
-): typeof globalThis.fetch {
-  return (input, init) => {
-    const rawBody = decodeBody(init)
-    const rawParsed: unknown = JSON.parse(rawBody)
-    const body = Option.getOrElse(decodeLlmRequestBody(rawParsed), () => emptyBody)
-    const hash = computeRequestHash(body)
-    const cassettePath = `${cassetteDir}/${hash}.json`
+  cassetteStore: Context.Service.Shape<typeof CassetteStore>,
+): Layer.Layer<HttpClient.HttpClient, never, HttpClient.HttpClient> =>
+  Layer.effect(
+    HttpClient.HttpClient,
+    Effect.gen(function* () {
+      const baseClient = yield* HttpClient.HttpClient
+      return HttpClient.transform(baseClient, (effect, request) =>
+        Effect.gen(function* () {
+          const bodyText = extractBodyText(request)
+          const rawParsed: unknown = yield* Effect.try({
+            catch: (): unknown => ({}),
+            try: () => JSON.parse(bodyText) as unknown,
+          }).pipe(Effect.catch(fallback => Effect.succeed(fallback)))
+          const body = Option.getOrElse(decodeLlmRequestBody(rawParsed), () => emptyBody)
+          const hash = computeRequestHash(body)
 
-    if (mode === 'fake') {
-      return Promise.resolve(makeFakeResponse(body))
-    }
+          if (mode === 'fake') {
+            return HttpClientResponse.fromWeb(request, makeFakeWebResponse(body))
+          }
 
-    if (mode === 'replay') {
-      return Effect.runPromise(fs.readFileString(cassettePath).pipe(Effect.orDie)).then(
-        content => new Response(content, { headers: { 'Content-Type': 'application/json' }, status: 200 }),
-      )
-    }
+          if (mode === 'replay') {
+            const contentOpt = yield* cassetteStore.read(hash).pipe(Effect.orDie)
+            if (Option.isNone(contentOpt)) {
+              yield* Effect.die(new Error(`Cassette miss: no recorded response for hash ${hash}`))
+              return undefined as never
+            }
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response(contentOpt.value, { headers: { 'Content-Type': 'application/json' }, status: 200 }),
+            )
+          }
 
-    // record: serve existing cassette when present (allows hand-crafted seeds); otherwise call the
-    // real LLM with temperature=0 + seed=42 for determinism and write the response to a cassette.
-    // Effect.runPromise is safe here: `fs` was captured at layer-build time with no context
-    // requirements (Effect<A, E, never>), so it runs without a full Effect runtime.
-    return Effect.runPromise(fs.readFileString(cassettePath).pipe(Effect.option)).then(contentOpt => {
-      if (Option.isSome(contentOpt)) {
-        return new Response(contentOpt.value, { headers: { 'Content-Type': 'application/json' }, status: 200 })
-      }
-      const deterministicBody = { ...(rawParsed as Record<string, unknown>), seed: 42, temperature: 0 } // cast: JSON.parse returns any; spread requires object shape; validated by schema-decode above
-      const url =
-        typeof input === 'string' ? input
-        : input instanceof URL ? input.href
-        : (input as Request).url // cast: input is string|URL|Request; prior branches rule out string+URL; narrowing to Request is safe
-      return baseFetch(url, {
-        body: JSON.stringify(deterministicBody),
-        headers: { 'Content-Type': 'application/json' },
-        method: 'POST',
-      }).then(response =>
-        response.text().then(text =>
-          Effect.runPromise(
-            fs.makeDirectory(cassetteDir, { recursive: true }).pipe(
-              Effect.flatMap(() => fs.writeFileString(cassettePath, text)),
-              Effect.orDie,
-            ),
-          ).then(
-            () => new Response(text, { headers: { 'Content-Type': 'application/json' }, status: response.status }),
-          ),
-        ),
-      )
-    })
-  }
-}
+          // record: serve existing cassette when present; otherwise call live endpoint with
+          // deterministic settings (temperature=0, seed=42) and persist the response.
+          const existingOpt = yield* cassetteStore.read(hash).pipe(Effect.orDie)
+          if (Option.isSome(existingOpt)) {
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response(existingOpt.value, { headers: { 'Content-Type': 'application/json' }, status: 200 }),
+            )
+          }
+
+          const deterministicText = yield* Effect.try({
+            catch: () => bodyText,
+            try: () => JSON.stringify({ ...(rawParsed as Record<string, unknown>), seed: 42, temperature: 0 }), // cast: JSON.parse returns any; spread requires object; schema-decode confirmed object shape above
+          }).pipe(Effect.catch(fallback => Effect.succeed(fallback)))
+          const deterministicRequest = HttpClientRequest.setBody(
+            request,
+            HttpBody.text(deterministicText, 'application/json'),
+          )
+          const response = yield* baseClient.postprocess(Effect.succeed(deterministicRequest))
+          const text = yield* response.text
+          yield* cassetteStore.write(hash, text).pipe(Effect.orDie)
+          return HttpClientResponse.fromWeb(
+            request,
+            new Response(text, { headers: { 'Content-Type': 'application/json' }, status: response.status }),
+          )
+        }),
+      ) as unknown as HttpClient.HttpClient
+    }),
+  )
 
 export const RecordReplayLlmProvider = {
-  layer: (opts: { mode: RecordReplayMode; cassetteDir: string; baseUrl?: string; model?: string }) =>
+  layer: (opts: { mode: RecordReplayMode; model?: string; baseUrl?: string }) =>
     Layer.unwrap(
       Effect.gen(function* () {
         const baseUrl = opts.baseUrl ?? (yield* LLM_BASE_URL)
         const model = opts.model ?? (yield* LLM_MODEL)
-        const baseFetch = yield* FetchHttpClient.Fetch
-        const fs = yield* FileSystem.FileSystem
-        const fetch = makeRecordReplayFetch(baseFetch, opts.mode, opts.cassetteDir, fs)
+        const cassetteStore = yield* CassetteStore
+
+        const clientLayer = makeRecordReplayClientLayer(opts.mode, cassetteStore).pipe(
+          Layer.provide(FetchHttpClient.layer),
+        )
+
         return OpenAiLanguageModel.layer({ model }).pipe(
           Layer.provide(OpenAiClient.layer({ apiUrl: baseUrl })),
-          Layer.provide(FetchHttpClient.layer),
-          Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+          Layer.provide(clientLayer),
         )
       }),
     ),

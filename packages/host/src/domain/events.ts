@@ -87,6 +87,12 @@ export const EventKind = {
   TodoItemStarted: 'TodoItemStarted',
   // C3 — supervisor rejects an unsigned/invalid-sig `ToolRegistered` (PAIN unsigned-binding-admission).
   BindingRejected: 'BindingRejected',
+  // 17.7: per-LLM-call telemetry (model, latency, token counts, success flag).
+  LlmCallCompleted: 'LlmCallCompleted',
+  // 17.7: L8 model-calibration step emits coverage report (which models need probing).
+  L8ModelCalibrationRan: 'L8ModelCalibrationRan',
+  // 17.7: L8 model-ROI step emits per-model aggregate metrics.
+  L8ModelRoiComputed: 'L8ModelRoiComputed',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -365,6 +371,39 @@ export const TodoItemStartedPayload = Schema.Struct({
   phase: Schema.String,
   title: Schema.String,
   todoId: Schema.String,
+})
+
+// 17.7: per-LLM-call telemetry emitted by OpenAiCompatLlmProvider.
+// completionTokens/promptTokens are optional: absent on failure (response never arrived).
+export const LlmCallCompletedPayload = Schema.Struct({
+  completionTokens: Schema.optional(Schema.Number),
+  durationMs: Schema.Number,
+  errorClass: Schema.optional(Schema.String),
+  model: Schema.String,
+  promptTokens: Schema.optional(Schema.Number),
+  reasoningTokens: Schema.optional(Schema.Number),
+  success: Schema.Boolean,
+})
+
+// 17.7: emitted by the l8-model-calibration AUTO step.
+export const L8ModelCalibrationRanPayload = Schema.Struct({
+  models: Schema.Array(Schema.Struct({ callCount: Schema.Number, model: Schema.String })),
+  needsProbing: Schema.Array(Schema.String),
+})
+
+// 17.7: emitted by the l8-model-roi AUTO step.
+export const L8ModelRoiComputedPayload = Schema.Struct({
+  models: Schema.Array(
+    Schema.Struct({
+      avgLatencyMs: Schema.Number,
+      callCount: Schema.Number,
+      model: Schema.String,
+      p95LatencyMs: Schema.Number,
+      successRate: Schema.Number,
+      totalTokens: Schema.Number,
+    }),
+  ),
+  windowMs: Schema.Number,
 })
 
 // ─── re-export schemas extracted to sibling files (P85) ───────────────────────
