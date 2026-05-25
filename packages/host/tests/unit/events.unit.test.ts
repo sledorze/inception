@@ -10,6 +10,11 @@ import {
   WorkflowJudgementRenderedPayload,
   WorkflowRunRequestedPayload,
 } from '../../src/domain/events.ts'
+import {
+  LlmCallCompletedPayload,
+  L8ModelCalibrationRanPayload,
+  L8ModelRoiComputedPayload,
+} from '../../src/domain/eventLlmPayloads.ts'
 
 describe('EventKind constants — S17 additions', () => {
   it('WorkflowRunRequested is defined', () => {
@@ -85,5 +90,40 @@ describe('WorkflowJudgementRenderedPayload — decode round-trip', () => {
         workflowId: 'w',
       }),
     ).toThrow()
+  })
+})
+
+describe('LlmCallCompletedPayload — decode round-trip', () => {
+  it('accepts a valid success payload', () => {
+    const raw = { completionTokens: 100, durationMs: 250, model: 'test-model', promptTokens: 50, success: true }
+    const result = Schema.decodeUnknownSync(LlmCallCompletedPayload)(raw)
+    expect(result.model).toBe('test-model')
+    expect(result.success).toBe(true)
+  })
+  it('accepts a failure payload without token counts', () => {
+    const raw = { durationMs: 50, errorClass: 'TimeoutError', model: 'test-model', success: false }
+    const result = Schema.decodeUnknownSync(LlmCallCompletedPayload)(raw)
+    expect(result.success).toBe(false)
+    expect(result.errorClass).toBe('TimeoutError')
+  })
+})
+
+describe('L8ModelCalibrationRanPayload — decode round-trip', () => {
+  it('accepts a valid payload', () => {
+    const raw = { models: [{ callCount: 3, model: 'a' }], needsProbing: ['b'] }
+    const result = Schema.decodeUnknownSync(L8ModelCalibrationRanPayload)(raw)
+    expect(result.needsProbing).toContain('b')
+  })
+})
+
+describe('L8ModelRoiComputedPayload — decode round-trip', () => {
+  it('accepts a valid payload', () => {
+    const raw = {
+      models: [{ avgLatencyMs: 200, callCount: 10, model: 'a', p95LatencyMs: 400, successRate: 0.9, totalTokens: 500 }],
+      windowMs: 604800000,
+    }
+    const result = Schema.decodeUnknownSync(L8ModelRoiComputedPayload)(raw)
+    expect(result.models[0]?.model).toBe('a')
+    expect(result.windowMs).toBe(604800000)
   })
 })
