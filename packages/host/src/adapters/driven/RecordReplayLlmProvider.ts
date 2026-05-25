@@ -58,6 +58,8 @@ type LlmRequestBody = typeof LlmRequestBody.Type
 const decodeLlmRequestBody = Schema.decodeUnknownOption(LlmRequestBody)
 const emptyBody: LlmRequestBody = {}
 
+class LlmBodyParseError extends Schema.TaggedErrorClass<LlmBodyParseError>()('@app/host/LlmBodyParseError', {}) {}
+
 function makeFakeWebResponse(body: LlmRequestBody): Response {
   const messages = body.messages ?? []
   const hasToolResult = messages.some(m => m.role === 'tool')
@@ -145,10 +147,9 @@ const makeRecordReplayClientLayer = (
       return HttpClient.transform(baseClient, (effect, request) =>
         Effect.gen(function* () {
           const bodyText = extractBodyText(request)
-          // @effect-diagnostics-next-line preferSchemaOverJson:off
-          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
           const rawParsed: unknown = yield* Effect.try({
-            catch: (e): Error => (e instanceof Error ? e : new Error(String(e))),
+            catch: (): LlmBodyParseError => new LlmBodyParseError(),
+            // @effect-diagnostics-next-line preferSchemaOverJson:off
             try: () => JSON.parse(bodyText) as unknown,
           }).pipe(Effect.catch(() => Effect.succeed({} as unknown)))
           const body = Option.getOrElse(decodeLlmRequestBody(rawParsed), () => emptyBody)
@@ -179,10 +180,10 @@ const makeRecordReplayClientLayer = (
             )
           }
 
-          // @effect-diagnostics-next-line preferSchemaOverJson:off
           const deterministicText = yield* Effect.try({
-            catch: (e): Error => (e instanceof Error ? e : new Error(String(e))),
-            try: () => JSON.stringify({ ...(rawParsed as Record<string, unknown>), seed: 42, temperature: 0 }), // cast: JSON.parse returns any; spread requires object; schema-decode confirmed object shape above
+            catch: (): LlmBodyParseError => new LlmBodyParseError(),
+            // @effect-diagnostics-next-line preferSchemaOverJson:off
+            try: () => JSON.stringify({ ...(rawParsed as Record<string, unknown>), seed: 42, temperature: 0 }), // cast: schema-decode confirmed object shape above
           }).pipe(Effect.catch(() => Effect.succeed(bodyText)))
           const deterministicRequest = HttpClientRequest.setBody(
             request,

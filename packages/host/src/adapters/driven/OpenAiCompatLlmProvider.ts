@@ -238,14 +238,14 @@ const makeTelemetryLayer = (
 
       return LanguageModel.LanguageModel.of({
         generateObject: ((options: unknown) =>
-          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
           wrapEffect(
+            // @effect-diagnostics-next-line anyUnknownInErrorContext:off
             (inner.generateObject as (o: any) => Effect.Effect<any, any, any>)(options),
           )) as LanguageModel.Service['generateObject'],
 
         generateText: ((options: unknown) =>
-          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
           wrapEffect(
+            // @effect-diagnostics-next-line anyUnknownInErrorContext:off
             (inner.generateText as (o: any) => Effect.Effect<any, any, any>)(options),
           )) as LanguageModel.Service['generateText'],
 
