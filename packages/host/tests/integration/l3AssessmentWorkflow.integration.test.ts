@@ -19,6 +19,7 @@ import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHost
 import { InMemoryMutationReport } from '../../src/adapters/driven/InMemoryMutationReport.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
+import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { L3_MUTATION_KEY, l3MutationAutoStep } from '../../src/application/l3MutationAutoStep.ts'
 import { EventKind } from '../../src/domain/events.ts'
@@ -47,6 +48,7 @@ const makeLayer = (snapshot: MutationReportSnapshot | undefined) => {
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(registryLayer),
+    Layer.provide(InMemoryFitnessLedger.layer),
   )
   return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, sandboxLayer, mutationReportLayer)
 }

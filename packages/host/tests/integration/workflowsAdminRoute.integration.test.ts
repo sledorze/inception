@@ -16,6 +16,7 @@ import { EffectWorkflowRunner } from '../../src/adapters/driven/EffectWorkflowRu
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
+import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { L1_OPEN_COUNT_KEY } from '../../src/application/l1OpenCountAutoStep.ts'
 import { EventKind } from '../../src/domain/events.ts'
@@ -44,6 +45,7 @@ const testLayer = (() => {
     Layer.provide(sandboxLayer),
     Layer.provide(InMemoryHostStepRegistry.layer({ [L1_OPEN_COUNT_KEY]: Effect.void })),
     Layer.provide(WorkflowEngine.layerMemory),
+    Layer.provide(InMemoryFitnessLedger.layer),
   )
   return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
 })()

@@ -18,6 +18,7 @@ import { InMemoryGitLog } from '../../src/adapters/driven/InMemoryGitLog.ts'
 import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
+import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { L2_RECENCY_KEY, l2RecencyAutoStep } from '../../src/application/l2RecencyAutoStep.ts'
 import { EventKind } from '../../src/domain/events.ts'
@@ -58,6 +59,7 @@ const makeLayer = (commits: readonly GitCommitInfo[]) => {
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(registryLayer),
+    Layer.provide(InMemoryFitnessLedger.layer),
   )
   return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, sandboxLayer, gitLogLayer)
 }

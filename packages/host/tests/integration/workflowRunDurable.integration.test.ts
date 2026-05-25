@@ -13,6 +13,7 @@ import { describe, expect, it } from '@effect/vitest'
 import { EffectWorkflowRunner } from '../../src/adapters/driven/EffectWorkflowRunner.ts'
 import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
+import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { SqliteEventStore } from '../../src/adapters/driven/SqliteEventStore.ts'
 import { EventKind } from '../../src/domain/events.ts'
@@ -56,6 +57,7 @@ const makeLayer = () => {
     Layer.provide(sandboxLayer),
     Layer.provide(InMemoryHostStepRegistry.layer({})),
     Layer.provide(workflowEngineLayer),
+    Layer.provide(InMemoryFitnessLedger.layer),
   )
   return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer)
 }

@@ -37,6 +37,7 @@ import { L1_OPEN_COUNT_KEY, l1OpenCountAutoStep } from '../application/l1OpenCou
 import { L2_RECENCY_KEY, l2RecencyAutoStep } from '../application/l2RecencyAutoStep.ts'
 import { L3_MUTATION_KEY, l3MutationAutoStep } from '../application/l3MutationAutoStep.ts'
 import { L5_PROMOTION_KEY, l5PromotionAutoStep } from '../application/l5PromotionAutoStep.ts'
+import { L8_FITNESS_DRIFT_KEY, l8FitnessDriftAutoStep } from '../application/l8FitnessDriftAutoStep.ts'
 import { makeL1FrictionFixWorkflow } from '../domain/l1FrictionFixWorkflow.ts'
 import { makeL2CycleHuntWorkflow } from '../domain/l2CycleHuntWorkflow.ts'
 import { makeL3AssessmentWorkflow } from '../domain/l3AssessmentWorkflow.ts'
@@ -44,7 +45,10 @@ import { makeL4SupervisorMonitorWorkflow } from '../domain/l4SupervisorMonitorWo
 import { makeL5PromotionWorkflow } from '../domain/l5PromotionWorkflow.ts'
 import { makeL6SessionContextWorkflow } from '../domain/l6SessionContextWorkflow.ts'
 import { makeL7BreakdownStrategyWorkflow } from '../domain/l7BreakdownStrategyWorkflow.ts'
+import { makeL8CoachImproveCoachWorkflows } from '../domain/l8CoachImproveCoachWorkflows.ts'
 import { AdminQuery } from '../ports/driving/AdminQuery.ts'
+import { EventStore } from '../ports/driven/EventStore.ts'
+import { FitnessLedger } from '../ports/driven/FitnessLedger.ts'
 import { GitLog } from '../ports/driven/GitLog.ts'
 import { MutationReport } from '../ports/driven/MutationReport.ts'
 import { PromotionMetrics } from '../ports/driven/PromotionMetrics.ts'
@@ -185,6 +189,7 @@ const BOOT_WORKFLOWS = [
   makeL5PromotionWorkflow(),
   makeL6SessionContextWorkflow(),
   makeL7BreakdownStrategyWorkflow(),
+  makeL8CoachImproveCoachWorkflows(),
 ]
 const workflowStoreLayer = InMemoryWorkflowStore.layerWithSeed(BOOT_WORKFLOWS)
 
@@ -231,11 +236,17 @@ const hostStepRegistryLayer = Layer.unwrap(
     const gitLog = yield* GitLog
     const mutationReport = yield* MutationReport
     const promotionMetrics = yield* PromotionMetrics
+    const fitnessLedger = yield* FitnessLedger
+    const eventStore = yield* EventStore
     return InMemoryHostStepRegistry.layer({
       [L1_OPEN_COUNT_KEY]: l1OpenCountAutoStep.pipe(Effect.provideService(AdminQuery, adminQuery)),
       [L2_RECENCY_KEY]: l2RecencyAutoStep.pipe(Effect.provideService(GitLog, gitLog)),
       [L3_MUTATION_KEY]: l3MutationAutoStep.pipe(Effect.provideService(MutationReport, mutationReport)),
       [L5_PROMOTION_KEY]: l5PromotionAutoStep.pipe(Effect.provideService(PromotionMetrics, promotionMetrics)),
+      [L8_FITNESS_DRIFT_KEY]: l8FitnessDriftAutoStep.pipe(
+        Effect.provideService(FitnessLedger, fitnessLedger),
+        Effect.provideService(EventStore, eventStore),
+      ),
     })
   }),
 ).pipe(
@@ -243,6 +254,8 @@ const hostStepRegistryLayer = Layer.unwrap(
   Layer.provide(gitLogLayer),
   Layer.provide(mutationReportLayer),
   Layer.provide(promotionMetricsLayer),
+  Layer.provide(fitnessLedgerLayer),
+  Layer.provide(eventStoreLayer),
 )
 
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
@@ -251,6 +264,7 @@ const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
   Layer.provide(sandboxLayer),
   Layer.provide(hostStepRegistryLayer),
   Layer.provide(workflowEngineLayer),
+  Layer.provide(fitnessLedgerLayer),
 )
 
 // WorkflowEngine.layerMemory for integration tests: no sharding daemon fibers that resist
@@ -261,6 +275,7 @@ const workflowRunnerTestLayer = EffectWorkflowRunner.layer.pipe(
   Layer.provide(sandboxLayer),
   Layer.provide(hostStepRegistryLayer),
   Layer.provide(workflowEngineLayerMemory),
+  Layer.provide(fitnessLedgerLayer),
 )
 
 export const appLayer = Layer.mergeAll(

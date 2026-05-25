@@ -13,13 +13,13 @@
  * absolute value is the operator-facing intent.
  */
 import { DateTime, Effect, Schema } from 'effect'
-import { EventKind, FitnessDriftPayload } from '../domain/events.ts'
-import { bootstrapSessionId } from '../domain/ids.ts'
-import { pearsonCorrelation } from '../domain/pearsonCorrelation.ts'
-import { CurrentCorrelationId, CurrentTenantId } from '../domain/tracing.ts'
-import type { FitnessVector } from '../domain/workflow.ts'
-import { EventStore } from '../ports/driven/EventStore.ts'
-import { FitnessLedger } from '../ports/driven/FitnessLedger.ts'
+import { EventKind, FitnessDriftPayload } from '../../domain/events.ts'
+import { bootstrapSessionId } from '../../domain/ids.ts'
+import { pearsonCorrelation } from '../../domain/pearsonCorrelation.ts'
+import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
+import type { FitnessVector } from '../../domain/workflow.ts'
+import { EventStore } from '../../ports/driven/EventStore.ts'
+import { FitnessLedger } from '../../ports/driven/FitnessLedger.ts'
 
 export type FitnessProxyDimension = Exclude<keyof FitnessVector, 'georgesAcceptanceRate'>
 

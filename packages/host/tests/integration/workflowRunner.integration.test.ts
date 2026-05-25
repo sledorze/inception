@@ -11,6 +11,7 @@ import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandb
 import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemoryTriggerBus } from '../../src/adapters/driven/InMemoryTriggerBus.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
+import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { EventKind, WorkflowRunCompletedPayload } from '../../src/domain/events.ts'
 import { makeCorrelationId, makeSessionId } from '../../src/domain/ids.ts'
@@ -31,6 +32,7 @@ const makeLayer = (): Layer.Layer<TestContext> => {
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(InMemoryHostStepRegistry.layer({})),
+    Layer.provide(InMemoryFitnessLedger.layer),
   )
   const triggerBusLayer = InMemoryTriggerBus.layer.pipe(Layer.provide(workflowStoreLayer), Layer.provide(runnerLayer))
   return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, triggerBusLayer, sandboxLayer)

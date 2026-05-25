@@ -11,6 +11,8 @@ export class WorkflowRunner extends Context.Service<
   WorkflowRunner,
   {
     // Execute a workflow: emit per-step trace events, persist the run, return the completed record.
-    readonly run: (workflow: Workflow, runId: string) => Effect.Effect<WorkflowRun, WorkflowRunnerError>
+    // Infrastructure failures propagate as defects (Effect.orDie); step failures are encoded as
+    // WorkflowRun{status:'failed'}.  WorkflowRunnerError is reserved for future typed infra errors.
+    readonly run: (workflow: Workflow, runId: string) => Effect.Effect<WorkflowRun>
   }
 >()('@app/host/ports/driven/WorkflowRunner') {}

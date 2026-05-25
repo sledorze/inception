@@ -21,6 +21,7 @@ import { EventKind } from '../../domain/events.ts'
 import { makeCorrelationId, makeSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
+import { FitnessLedger } from '../../ports/driven/FitnessLedger.ts'
 import { HostStepRegistry } from '../../ports/driven/HostStepRegistry.ts'
 import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
 import { WorkflowRunner } from '../../ports/driven/WorkflowRunner.ts'
@@ -38,6 +39,7 @@ export const EffectWorkflowRunner = {
       const workflowStore = yield* WorkflowStore
       const sandboxExec = yield* SandboxExecutor
       const hostStepRegistry = yield* HostStepRegistry
+      const fitnessLedger = yield* FitnessLedger
       const engine = yield* WorkflowEngine
 
       type CompiledWf = ReturnType<typeof compileDefinition>
@@ -53,18 +55,13 @@ export const EffectWorkflowRunner = {
         return wf
       }
 
-      const makeHandler = (def: DomainWorkflow) => (payload: { runId: string; correlationId: string }) => {
-        // Closure-captured so catchAllCause can compute durationMs on failure.
-        // Safe: Effect.gen runs on a single fiber; catchAllCause runs after gen fails.
-        let handlerStartMs = 0
-
-        return Effect.gen(function* () {
+      const makeHandler = (def: DomainWorkflow) => (payload: { runId: string; correlationId: string }) =>
+        Effect.gen(function* () {
           const correlationId = makeCorrelationId(payload.correlationId)
           const tenantId = yield* CurrentTenantId
           const sessionId = makeSessionId(payload.runId)
           const startNow = DateTime.formatIso(yield* DateTime.now)
           const startMs = yield* Clock.currentTimeMillis
-          handlerStartMs = startMs
 
           yield* eventStore
             .append({
@@ -117,7 +114,7 @@ export const EffectWorkflowRunner = {
                         occurredAt: failedAt,
                         payload: {
                           durationMs: failedMs - stepStartMs,
-                          error: String(err),
+                          error: Cause.pretty(Cause.fail(err)),
                           runId: payload.runId,
                           stepId: step.id,
                           workflowId: def.id,
@@ -188,42 +185,18 @@ export const EffectWorkflowRunner = {
             })
             .pipe(Effect.orDie)
 
+          yield* fitnessLedger
+            .record({
+              fitness: { costPerRun: 0, georgesAcceptanceRate: 0, latencyMs: endMs - startMs, successRate: 1 },
+              occurredAt: DateTime.formatIso(yield* DateTime.now),
+              runId: payload.runId,
+              version: def.version,
+              workflowId: def.id,
+            })
+            .pipe(Effect.ignore)
+
           return completedRun
-        }).pipe(
-          Effect.tapCause(cause =>
-            // Only emit WorkflowRunFailed for actual failures/defects.
-            // Interrupts (engine cancellation, shutdown) must not produce a
-            // failed-run event — the run was cancelled, not broken.
-            Cause.hasInterruptsOnly(cause) ?
-              Effect.void
-            : Effect.gen(function* () {
-                const tenantId = yield* CurrentTenantId
-                const sessionId = makeSessionId(payload.runId)
-                const correlationId = makeCorrelationId(payload.correlationId)
-                const failMs = yield* Clock.currentTimeMillis
-                yield* eventStore
-                  .append({
-                    actor: 'host',
-                    correlationId,
-                    kind: EventKind.WorkflowRunFailed,
-                    occurredAt: DateTime.formatIso(yield* DateTime.now),
-                    payload: {
-                      durationMs: failMs - handlerStartMs,
-                      error: Cause.pretty(cause),
-                      runId: payload.runId,
-                      workflowId: def.id,
-                    },
-                    schemaV: 1,
-                    sessionId,
-                    storyRef: STORY_REF,
-                    tenantId,
-                  })
-                  .pipe(Effect.orDie)
-              }),
-          ),
-          Effect.provideService(WorkflowEngine, engine),
-        )
-      }
+        }).pipe(Effect.provideService(WorkflowEngine, engine))
 
       // Capture the layer's long-lived scope so registered workflow fibers outlive
       // individual execute() calls. layerMemory does Effect.forkIn(entry.scope) —
@@ -252,8 +225,11 @@ export const EffectWorkflowRunner = {
         run: (workflow, runId) =>
           Effect.gen(function* () {
             const correlationId = yield* CurrentCorrelationId
+            const tenantId = yield* CurrentTenantId
             const wf = yield* ensureRegistered(workflow)
             const startNow = DateTime.formatIso(yield* DateTime.now)
+            const startMs = yield* Clock.currentTimeMillis
+            const sessionId = makeSessionId(runId)
             return yield* wf.execute({ correlationId: correlationId as string, runId }).pipe(
               Effect.provideService(WorkflowEngine, engine),
               // Step failures propagate as defects (Effect.orDie in the handler).
@@ -264,6 +240,7 @@ export const EffectWorkflowRunner = {
                 Cause.hasInterruptsOnly(cause) ?
                   Effect.failCause(cause)
                 : Effect.gen(function* () {
+                    const failMs = yield* Clock.currentTimeMillis
                     const failedRun: WorkflowRun = {
                       completedAt: DateTime.formatIso(yield* DateTime.now),
                       id: runId,
@@ -273,6 +250,38 @@ export const EffectWorkflowRunner = {
                       workflowId: workflow.id,
                     }
                     yield* workflowStore.saveRun(failedRun).pipe(Effect.orDie)
+                    yield* eventStore
+                      .append({
+                        actor: 'host',
+                        correlationId,
+                        kind: EventKind.WorkflowRunFailed,
+                        occurredAt: DateTime.formatIso(yield* DateTime.now),
+                        payload: {
+                          durationMs: failMs - startMs,
+                          error: Cause.pretty(cause),
+                          runId,
+                          workflowId: workflow.id,
+                        },
+                        schemaV: 1,
+                        sessionId,
+                        storyRef: STORY_REF,
+                        tenantId,
+                      })
+                      .pipe(Effect.orDie)
+                    yield* fitnessLedger
+                      .record({
+                        fitness: {
+                          costPerRun: 0,
+                          georgesAcceptanceRate: 0,
+                          latencyMs: failMs - startMs,
+                          successRate: 0,
+                        },
+                        occurredAt: DateTime.formatIso(yield* DateTime.now),
+                        runId,
+                        version: workflow.version,
+                        workflowId: workflow.id,
+                      })
+                      .pipe(Effect.orDie)
                     return failedRun
                   }),
               ),

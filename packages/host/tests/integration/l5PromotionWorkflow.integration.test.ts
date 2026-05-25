@@ -17,6 +17,7 @@ import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHost
 import { InMemoryPromotionMetrics } from '../../src/adapters/driven/InMemoryPromotionMetrics.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
+import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { L5_PROMOTION_KEY, l5PromotionAutoStep } from '../../src/application/l5PromotionAutoStep.ts'
 import { EventKind } from '../../src/domain/events.ts'
@@ -52,6 +53,7 @@ const makeLayer = (snapshot: PromotionMetricsSnapshot) => {
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(registryLayer),
+    Layer.provide(InMemoryFitnessLedger.layer),
   )
   return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, sandboxLayer, metricsLayer)
 }

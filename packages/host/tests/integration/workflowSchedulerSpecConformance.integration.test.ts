@@ -23,6 +23,7 @@ import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
+import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { makeCorrelationId } from '../../src/domain/ids.ts'
@@ -78,6 +79,7 @@ const makeInMemoryLayer = (exitCode = 0): Layer.Layer<TestContext> => {
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(InMemoryHostStepRegistry.layer({})),
+    Layer.provide(InMemoryFitnessLedger.layer),
   )
   return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, sandboxLayer)
 }
@@ -93,6 +95,23 @@ const makeEffectRunnerLayer = (): Layer.Layer<TestContext> => {
     Layer.provide(sandboxLayer),
     Layer.provide(InMemoryHostStepRegistry.layer({})),
     Layer.provide(engineLayer),
+    Layer.provide(InMemoryFitnessLedger.layer),
+  )
+  return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, sandboxLayer)
+}
+
+const makeEffectFailureLayer = (): Layer.Layer<TestContext> => {
+  const eventStoreLayer = InMemoryEventStore.layer
+  const workflowStoreLayer = InMemoryWorkflowStore.layer
+  const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 1, stderrHash: '', stdoutHash: '' })
+  const engineLayer = workflowEngineLayerMemory
+  const runnerLayer = EffectWorkflowRunner.layer.pipe(
+    Layer.provide(eventStoreLayer),
+    Layer.provide(workflowStoreLayer),
+    Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({})),
+    Layer.provide(engineLayer),
+    Layer.provide(InMemoryFitnessLedger.layer),
   )
   return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, sandboxLayer)
 }
@@ -175,6 +194,39 @@ describe('InMemoryWorkflowRunner — step-failure path', () => {
   })
 })
 
+// ─── failure path (EffectWorkflowRunner) — spec-conformance via checkTrace ────
+
+describe('EffectWorkflowRunner — step-failure path', () => {
+  let rt: ManagedRuntime.ManagedRuntime<TestContext, never>
+  beforeEach(() => {
+    rt = ManagedRuntime.make(makeEffectFailureLayer())
+  })
+  afterEach(() => rt.dispose())
+
+  it('emits WorkflowStepFailed + WorkflowRunFailed and the trace is spec-conformant', async () => {
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const wfStore = yield* WorkflowStore
+        const runner = yield* WorkflowRunner
+        const workflow = dagWorkflow()
+        yield* wfStore.save(workflow)
+        const run = yield* runner
+          .run(workflow, 'run-eff-fail-1')
+          .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')))
+        expect(run.status).toBe('failed')
+
+        const trace = yield* harvestSchedulerEvents('run-eff-fail-1')
+        expect(trace.some(e => e.kind === EventKind.WorkflowStepFailed)).toBe(true)
+        expect(trace.some(e => e.kind === EventKind.WorkflowRunFailed)).toBe(true)
+        // checkTrace proves ordering/cardinality — WorkflowRunFailed must appear
+        // only after WorkflowStepFailed and with no step still running.
+        const violations = checkTrace(workflow, trace)
+        expect(violations).toEqual([])
+      }),
+    )
+  })
+})
+
 // ─── watch-the-guard-fire (synthetic bad trace) ───────────────────────────────
 
 describe('workflow-scheduler spec — guard fires on bad trace', () => {
@@ -191,6 +243,25 @@ describe('workflow-scheduler spec — guard fires on bad trace', () => {
     expect(violations.length).toBeGreaterThanOrEqual(2)
     expect(violations[0]?.reason).toMatch(/dependsOn/u)
     expect(violations[1]?.reason).toMatch(/every step to be completed/u)
+  })
+
+  it('accepts a valid WorkflowRunCancelled trace (run started → cancelled, no active steps)', () => {
+    const workflow = dagWorkflow()
+    const validCancelTrace = [
+      { kind: EventKind.WorkflowRunStarted, payload: { runId: 'r', workflowId: workflow.id } },
+      { kind: EventKind.WorkflowRunCancelled, payload: { runId: 'r', workflowId: workflow.id } },
+    ]
+    const violations = checkTrace(workflow, validCancelTrace)
+    expect(violations).toEqual([])
+  })
+
+  it('reports a violation for WorkflowRunCancelled when not in running state', () => {
+    const workflow = dagWorkflow()
+    // Cancellation from idle (no RunStarted) must be rejected
+    const badTrace = [{ kind: EventKind.WorkflowRunCancelled, payload: { runId: 'r', workflowId: workflow.id } }]
+    const violations = checkTrace(workflow, badTrace)
+    expect(violations.length).toBeGreaterThanOrEqual(1)
+    expect(violations[0]?.reason).toMatch(/runState/u)
   })
 
   it('reports a violation for RunFailed with a step still running', () => {

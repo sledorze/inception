@@ -6,6 +6,7 @@ import { makeSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
 import { runStep } from './helpers/runStep.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
+import { FitnessLedger } from '../../ports/driven/FitnessLedger.ts'
 import { HostStepRegistry } from '../../ports/driven/HostStepRegistry.ts'
 import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
 import { WorkflowStore } from '../../ports/driven/WorkflowStore.ts'
@@ -21,6 +22,7 @@ export const InMemoryWorkflowRunner = {
       const workflowStore = yield* WorkflowStore
       const sandboxExec = yield* SandboxExecutor
       const hostStepRegistry = yield* HostStepRegistry
+      const fitnessLedger = yield* FitnessLedger
 
       return WorkflowRunner.of({
         run: (workflow: Workflow, runId: string) =>
@@ -125,6 +127,15 @@ export const InMemoryWorkflowRunner = {
                     tenantId,
                   })
                   .pipe(Effect.orDie)
+                yield* fitnessLedger
+                  .record({
+                    fitness: { costPerRun: 0, georgesAcceptanceRate: 0, latencyMs: runEndMs - startMs, successRate: 0 },
+                    occurredAt: DateTime.formatIso(yield* DateTime.now),
+                    runId,
+                    version: workflow.version,
+                    workflowId: workflow.id,
+                  })
+                  .pipe(Effect.orDie)
                 return failedRun
               }
 
@@ -176,6 +187,16 @@ export const InMemoryWorkflowRunner = {
                 sessionId,
                 storyRef: STORY_REF,
                 tenantId,
+              })
+              .pipe(Effect.orDie)
+
+            yield* fitnessLedger
+              .record({
+                fitness: { costPerRun: 0, georgesAcceptanceRate: 0, latencyMs: endMs - startMs, successRate: 1 },
+                occurredAt: DateTime.formatIso(yield* DateTime.now),
+                runId,
+                version: workflow.version,
+                workflowId: workflow.id,
               })
               .pipe(Effect.orDie)
 

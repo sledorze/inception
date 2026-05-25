@@ -7,6 +7,7 @@ import { WorkflowEngine } from 'effect/unstable/workflow'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import { EffectWorkflowRunner } from '../../src/adapters/driven/EffectWorkflowRunner.ts'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
+import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHostStepRegistry.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
@@ -16,6 +17,7 @@ import type { Workflow } from '../../src/domain/workflow.ts'
 import { WorkflowJudge } from '../../src/domain/workflowJudge.ts'
 import { HostStepError } from '../../src/ports/driven/HostStepRegistry.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
+import { FitnessLedger } from '../../src/ports/driven/FitnessLedger.ts'
 import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../../src/ports/driven/WorkflowStore.ts'
 
@@ -41,7 +43,7 @@ const baseWorkflow = (): Workflow => ({
   version: 1,
 })
 
-type RunnerContext = WorkflowRunner | WorkflowStore | EventStore
+type RunnerContext = WorkflowRunner | WorkflowStore | EventStore | FitnessLedger
 
 function runContract(name: string, makeLayer: () => Layer.Layer<RunnerContext>) {
   describe(name, () => {
@@ -164,6 +166,23 @@ function runContract(name: string, makeLayer: () => Layer.Layer<RunnerContext>) 
         }),
       )
     })
+
+    it('completed run records a FitnessDatapoint with successRate=1', async () => {
+      const wf = baseWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const ledger = yield* FitnessLedger
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-007')
+          const points = yield* ledger.getDatapoints({ workflowId: wf.id })
+          expect(points.length).toBe(1)
+          expect(points[0]?.fitness.successRate).toBe(1)
+          expect(points[0]?.runId).toBe('run-007')
+        }),
+      )
+    })
   })
 }
 
@@ -224,6 +243,23 @@ function runFailureContract(name: string, makeLayer: () => Layer.Layer<RunnerCon
         }),
       )
     })
+
+    it('AUTO step failure records a FitnessDatapoint with successRate=0', async () => {
+      const wf = failureWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const ledger = yield* FitnessLedger
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-fail-003')
+          const points = yield* ledger.getDatapoints({ workflowId: wf.id })
+          expect(points.length).toBe(1)
+          expect(points[0]?.fitness.successRate).toBe(0)
+          expect(points[0]?.runId).toBe('run-fail-003')
+        }),
+      )
+    })
   })
 }
 
@@ -233,27 +269,31 @@ const makeInMemoryLayer = (): Layer.Layer<RunnerContext> => {
   const eventStoreLayer = InMemoryEventStore.layer
   const workflowStoreLayer = InMemoryWorkflowStore.layer
   const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
+  const fitnessLedgerLayer = InMemoryFitnessLedger.layer
   const runnerLayer = InMemoryWorkflowRunner.layer.pipe(
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(InMemoryHostStepRegistry.layer({})),
+    Layer.provide(fitnessLedgerLayer),
   )
-  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer, fitnessLedgerLayer)
 }
 
 const makeEffectLayer = (): Layer.Layer<RunnerContext> => {
   const eventStoreLayer = InMemoryEventStore.layer
   const workflowStoreLayer = InMemoryWorkflowStore.layer
   const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
+  const fitnessLedgerLayer = InMemoryFitnessLedger.layer
   const runnerLayer = EffectWorkflowRunner.layer.pipe(
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(InMemoryHostStepRegistry.layer({})),
     Layer.provide(WorkflowEngine.layerMemory),
+    Layer.provide(fitnessLedgerLayer),
   )
-  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer, fitnessLedgerLayer)
 }
 
 const makeInMemoryFailureLayer = (): Layer.Layer<RunnerContext> => {
@@ -261,13 +301,15 @@ const makeInMemoryFailureLayer = (): Layer.Layer<RunnerContext> => {
   const eventStoreLayer = InMemoryEventStore.layer
   const workflowStoreLayer = InMemoryWorkflowStore.layer
   const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
+  const fitnessLedgerLayer = InMemoryFitnessLedger.layer
   const runnerLayer = InMemoryWorkflowRunner.layer.pipe(
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(InMemoryHostStepRegistry.layer({ [INJECTED_FAIL_KEY]: failingStep })),
+    Layer.provide(fitnessLedgerLayer),
   )
-  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer, fitnessLedgerLayer)
 }
 
 const makeEffectFailureLayer = (): Layer.Layer<RunnerContext> => {
@@ -275,14 +317,16 @@ const makeEffectFailureLayer = (): Layer.Layer<RunnerContext> => {
   const eventStoreLayer = InMemoryEventStore.layer
   const workflowStoreLayer = InMemoryWorkflowStore.layer
   const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
+  const fitnessLedgerLayer = InMemoryFitnessLedger.layer
   const runnerLayer = EffectWorkflowRunner.layer.pipe(
     Layer.provide(eventStoreLayer),
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(InMemoryHostStepRegistry.layer({ [INJECTED_FAIL_KEY]: failingStep })),
     Layer.provide(WorkflowEngine.layerMemory),
+    Layer.provide(fitnessLedgerLayer),
   )
-  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer)
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer, fitnessLedgerLayer)
 }
 
 runContract('InMemoryWorkflowRunner', makeInMemoryLayer)

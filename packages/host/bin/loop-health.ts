@@ -14,7 +14,7 @@
  * Usage: node --import tsx packages/host/bin/loop-health.ts
  */
 import { randomUUID } from 'node:crypto'
-import { Effect, Layer, Logger, Option } from 'effect'
+import { Cause, Effect, Layer, Logger, Option } from 'effect'
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import { testAppLayer } from '../src/runtime/bind.ts'
 import { WorkflowRunner } from '../src/ports/driven/WorkflowRunner.ts'
@@ -47,13 +47,13 @@ const program = Effect.gen(function* () {
     const runId = randomUUID()
     yield* Effect.logInfo(`[loop-health] running ${id} (run ${runId})`)
 
-    // runner.run() returns a WorkflowRun (possibly status:'failed') for step failures.
-    // It only throws WorkflowRunnerError for infrastructure errors (store failures).
-    // Use null sentinel to distinguish the two failure modes without faking a WorkflowRun.
+    // runner.run() returns WorkflowRun{status:'failed'} for step failures.
+    // Infrastructure defects (store/eventstore failures) escape as defects and are
+    // caught here via catchCause so per-workflow reporting is never silently lost.
     const run = yield* runner.run(workflow, runId).pipe(
-      Effect.catch(err =>
+      Effect.catchCause(cause =>
         Effect.gen(function* () {
-          yield* Effect.logError(`[loop-health] ${id} runner error: ${String(err)}`)
+          yield* Effect.logError(`[loop-health] ${id} runner defect: ${Cause.pretty(cause)}`)
           return null
         }),
       ),
