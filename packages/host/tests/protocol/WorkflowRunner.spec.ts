@@ -383,6 +383,121 @@ runContract('EffectWorkflowRunner', makeEffectLayer)
 runFailureContract('InMemoryWorkflowRunner', makeInMemoryFailureLayer)
 runFailureContract('EffectWorkflowRunner', makeEffectFailureLayer, { expectFailedStepId: false })
 
+// ─── defect-path contract ─────────────────────────────────────────────────────
+// Guards that step defects (Effect.die) — not just typed failures (Effect.fail)
+// — produce WorkflowStepFailed + WorkflowRunFailed in both adapters. This was
+// previously broken in EffectWorkflowRunner because tapError silently skips defects.
+
+const INJECTED_DEFECT_KEY = 'host:injected-defect' as const
+
+const defectWorkflow = (): Workflow => ({
+  authoredBy: 'claude',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  id: 'wf-defect-contract',
+  name: 'Defect Contract Workflow',
+  steps: [{ command: INJECTED_DEFECT_KEY, dependsOn: [], id: 'defect-step', name: 'Defect Step', type: 'AUTO' }],
+  trigger: { kind: 'manual' },
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  version: 1,
+})
+
+function runDefectContract(name: string, makeLayer: () => Layer.Layer<RunnerContext>) {
+  describe(`${name} — defect path`, () => {
+    let rt: ManagedRuntime.ManagedRuntime<RunnerContext, never>
+
+    beforeEach(() => {
+      rt = ManagedRuntime.make(makeLayer())
+    })
+
+    afterEach(() => rt.dispose())
+
+    const run = <A>(effect: Effect.Effect<A, unknown, RunnerContext>) => rt.runPromise(effect)
+
+    it('step defect returns WorkflowRun with status failed', async () => {
+      const wf = defectWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          yield* store.save(wf)
+          const result = yield* runner.run(wf, 'run-defect-001')
+          expect(result.status).toBe('failed')
+        }),
+      )
+    })
+
+    it('step defect emits WorkflowStepFailed event with stepId', async () => {
+      const wf = defectWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const eventStore = yield* EventStore
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-defect-002')
+          const events = yield* eventStore.query({ kind: [EventKind.WorkflowStepFailed] })
+          expect(events.length).toBe(1)
+          const stepPayload = yield* Schema.decodeUnknownEffect(WorkflowStepFailedPayload)(events[0]?.payload).pipe(
+            Effect.orDie,
+          )
+          expect(stepPayload.stepId).toBe('defect-step')
+        }),
+      )
+    })
+
+    it('step defect emits WorkflowRunFailed event', async () => {
+      const wf = defectWorkflow()
+      await run(
+        Effect.gen(function* () {
+          const store = yield* WorkflowStore
+          const runner = yield* WorkflowRunner
+          const eventStore = yield* EventStore
+          yield* store.save(wf)
+          yield* runner.run(wf, 'run-defect-003')
+          const events = yield* eventStore.query({ kind: [EventKind.WorkflowRunFailed] })
+          expect(events.length).toBe(1)
+        }),
+      )
+    })
+  })
+}
+
+const makeInMemoryDefectLayer = (): Layer.Layer<RunnerContext> => {
+  const defectingStep = Effect.die(new Error('injected-defect'))
+  const eventStoreLayer = InMemoryEventStore.layer
+  const workflowStoreLayer = InMemoryWorkflowStore.layer
+  const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
+  const fitnessLedgerLayer = InMemoryFitnessLedger.layer
+  const runnerLayer = InMemoryWorkflowRunner.layer.pipe(
+    Layer.provide(eventStoreLayer),
+    Layer.provide(workflowStoreLayer),
+    Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({ [INJECTED_DEFECT_KEY]: defectingStep })),
+    Layer.provide(fitnessLedgerLayer),
+  )
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer, fitnessLedgerLayer)
+}
+
+const makeEffectDefectLayer = (): Layer.Layer<RunnerContext> => {
+  const defectingStep = Effect.die(new Error('injected-defect'))
+  const eventStoreLayer = InMemoryEventStore.layer
+  const workflowStoreLayer = InMemoryWorkflowStore.layer
+  const sandboxLayer = InMemorySandboxExecutor.layer({ exitCode: 0, stderrHash: '', stdoutHash: '' })
+  const fitnessLedgerLayer = InMemoryFitnessLedger.layer
+  const runnerLayer = EffectWorkflowRunner.layer.pipe(
+    Layer.provide(eventStoreLayer),
+    Layer.provide(workflowStoreLayer),
+    Layer.provide(sandboxLayer),
+    Layer.provide(InMemoryHostStepRegistry.layer({ [INJECTED_DEFECT_KEY]: defectingStep })),
+    Layer.provide(WorkflowEngine.layerMemory),
+    Layer.provide(fitnessLedgerLayer),
+  )
+  return Layer.mergeAll(runnerLayer, eventStoreLayer, workflowStoreLayer, sandboxLayer, fitnessLedgerLayer)
+}
+
+runDefectContract('InMemoryWorkflowRunner', makeInMemoryDefectLayer)
+runDefectContract('EffectWorkflowRunner', makeEffectDefectLayer)
+
 // ─── WorkflowJudge default ────────────────────────────────────────────────────
 
 describe('WorkflowJudge default', () => {

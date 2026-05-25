@@ -102,30 +102,34 @@ export const EffectWorkflowRunner = {
                 Effect.provideService(SandboxExecutor, sandboxExec),
                 Effect.provideService(EventStore, eventStore),
                 Effect.provideService(HostStepRegistry, hostStepRegistry),
-                Effect.tapError(err =>
-                  Effect.gen(function* () {
-                    const failedAt = DateTime.formatIso(yield* DateTime.now)
-                    const failedMs = yield* Clock.currentTimeMillis
-                    yield* eventStore
-                      .append({
-                        actor: 'host',
-                        correlationId,
-                        kind: EventKind.WorkflowStepFailed,
-                        occurredAt: failedAt,
-                        payload: {
-                          durationMs: failedMs - stepStartMs,
-                          error: String(err),
-                          runId: payload.runId,
-                          stepId: step.id,
-                          workflowId: def.id,
-                        },
-                        schemaV: 1,
-                        sessionId,
-                        storyRef: STORY_REF,
-                        tenantId,
-                      })
-                      .pipe(Effect.orDie)
-                  }),
+                // tapCause covers both typed failures and defects; tapError would
+                // silently skip defects and leave WorkflowStepFailed unemitted.
+                Effect.tapCause(cause =>
+                  Cause.hasInterruptsOnly(cause) ?
+                    Effect.void
+                  : Effect.gen(function* () {
+                      const failedAt = DateTime.formatIso(yield* DateTime.now)
+                      const failedMs = yield* Clock.currentTimeMillis
+                      yield* eventStore
+                        .append({
+                          actor: 'host',
+                          correlationId,
+                          kind: EventKind.WorkflowStepFailed,
+                          occurredAt: failedAt,
+                          payload: {
+                            durationMs: failedMs - stepStartMs,
+                            error: Cause.pretty(cause),
+                            runId: payload.runId,
+                            stepId: step.id,
+                            workflowId: def.id,
+                          },
+                          schemaV: 1,
+                          sessionId,
+                          storyRef: STORY_REF,
+                          tenantId,
+                        })
+                        .pipe(Effect.orDie)
+                    }),
                 ),
                 Effect.orDie,
               ),
