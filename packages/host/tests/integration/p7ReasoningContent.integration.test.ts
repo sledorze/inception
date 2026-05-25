@@ -10,8 +10,9 @@
  * See PAIN P7 (archived via MCP find-pain-archive) for full background.
  */
 import { describe, expect, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { Effect, Layer } from 'effect'
 import { LanguageModel } from 'effect/unstable/ai'
+import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { OpenAiCompatLlmProvider } from '../../src/adapters/driven/OpenAiCompatLlmProvider.ts'
 import { startFakeLmstudio } from '../helpers/fakeLmstudioServer.ts'
 
@@ -25,7 +26,11 @@ describe('P7 — reasoning_content promotion', () => {
     Effect.gen(function* () {
       const fake = yield* Effect.promise(() => startFakeLmstudio([fixture('round-stop-reasoning-only.json')]))
       const result = yield* LanguageModel.generateText({ prompt: 'Summarise the fixture.' }).pipe(
-        Effect.provide(OpenAiCompatLlmProvider.layer({ baseUrl: fake.baseUrl, model: 'stub' })),
+        Effect.provide(
+          OpenAiCompatLlmProvider.layer({ baseUrl: fake.baseUrl, model: 'stub' }).pipe(
+            Layer.provide(InMemoryEventStore.layer),
+          ),
+        ),
       )
       yield* Effect.promise(() => fake.close())
       expect(result.text).toContain(REASONING_ANSWER)
@@ -36,7 +41,11 @@ describe('P7 — reasoning_content promotion', () => {
     Effect.gen(function* () {
       const fake = yield* Effect.promise(() => startFakeLmstudio([fixture('round-stop-content-normal.json')]))
       const result = yield* LanguageModel.generateText({ prompt: 'Summarise the fixture.' }).pipe(
-        Effect.provide(OpenAiCompatLlmProvider.layer({ baseUrl: fake.baseUrl, model: 'stub' })),
+        Effect.provide(
+          OpenAiCompatLlmProvider.layer({ baseUrl: fake.baseUrl, model: 'stub' }).pipe(
+            Layer.provide(InMemoryEventStore.layer),
+          ),
+        ),
       )
       yield* Effect.promise(() => fake.close())
       expect(result.text).toContain(REASONING_ANSWER)

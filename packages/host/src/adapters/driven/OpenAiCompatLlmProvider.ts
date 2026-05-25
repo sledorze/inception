@@ -1,16 +1,27 @@
-// promise-bridge: intentional — satisfies typeof globalThis.fetch (Promise-based API)
 /**
  * LLM adapter: @effect/ai-openai-compat → LanguageModel (§13, L2.14).
  *
  * Wires OpenAiClient + FetchHttpClient into LanguageModel.LanguageModel.
  * Replaces the hand-rolled OpenAiLlmProvider (AL.7 adoption).
  * Target: LMStudio (or any OpenAI-compatible endpoint) via LLM_BASE_URL env.
+ *
+ * All interceptors are Effect-based (HttpClient.transform middleware) — no Promise chains.
+ *   P7  — promote reasoning_content → content for blank-content messages.
+ *   P10 — emit UnknownShapeObserved when a message fails LmMessage decode.
+ *   P52 — rewrite the boot-time API URL to Settings.llmBaseUrl per request.
+ *   17.7 — emit LlmCallCompleted with timing + token counts via LanguageModel telemetry wrapper.
  */
-import { Config, Context, DateTime, Effect, Layer, Option, Redacted, Schema } from 'effect'
+import type { Context } from 'effect'
+import { Cause, Clock, Config, DateTime, Effect, Layer, Option, Redacted, Ref, Schema, Stream } from 'effect'
+import { LanguageModel } from 'effect/unstable/ai'
 import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai-compat'
+import * as HttpClient from 'effect/unstable/http/HttpClient'
+import * as HttpClientRequest from 'effect/unstable/http/HttpClientRequest'
+import * as HttpClientResponse from 'effect/unstable/http/HttpClientResponse'
 import { FetchHttpClient } from 'effect/unstable/http'
 import { EventKind } from '../../domain/events.ts'
-import { untracedCorrelationId, untracedSessionId } from '../../domain/ids.ts'
+import { untracedSessionId } from '../../domain/ids.ts'
+import { CurrentCorrelationId } from '../../domain/tracing.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import { Settings } from '../../ports/driven/Settings.ts'
 
@@ -24,7 +35,6 @@ const LmMessage = Schema.Struct({
 })
 
 // Partial response schema — validates before any property access (P27: no blind as-casts).
-// Uses Schema.Unknown for the message field so we can run a second decode on it separately.
 const OpenAiResponseBody = Schema.Struct({
   choices: Schema.optional(Schema.Array(Schema.Struct({ message: Schema.optional(Schema.NullOr(Schema.Unknown)) }))),
 })
@@ -32,101 +42,275 @@ const OpenAiResponseBody = Schema.Struct({
 const decodeResponseBody = Schema.decodeUnknownOption(OpenAiResponseBody)
 const decodeLmMessage = Schema.decodeUnknownOption(LmMessage)
 
-// Rewrites a request input URL: strips the static boot prefix and prepends the live base URL (P52).
-const rewriteInput = (
-  input: string | URL | Request,
-  bootApiUrl: string,
-  liveBaseUrl: string,
-): string | URL | Request => {
-  const originalUrl =
-    typeof input === 'string' ? input
-    : input instanceof URL ? input.href
-    : input.url
-  if (!originalUrl.startsWith(bootApiUrl)) {
-    return input
+// Rewrites the boot-time URL prefix to the live Settings URL (P52).
+const rewriteUrl = (url: string, bootApiUrl: string, liveBaseUrl: string): string => {
+  if (!url.startsWith(bootApiUrl)) {
+    return url
   }
-  const suffix = originalUrl.slice(bootApiUrl.length)
-  const rewritten = liveBaseUrl.replace(/\/$/, '') + (suffix.startsWith('/') ? suffix : '/' + suffix)
-  if (typeof input === 'string') {
-    return rewritten
-  }
-  if (input instanceof URL) {
-    return new URL(rewritten)
-  }
-  return new Request(rewritten, input)
+  const suffix = url.slice(bootApiUrl.length)
+  return liveBaseUrl.replace(/\/$/, '') + (suffix.startsWith('/') ? suffix : '/' + suffix)
 }
 
-// Bridge: promotes reasoning_content → content when content is blank (P7).
-// Also rewrites the outgoing request URL per Settings.llmBaseUrl on every call (P52).
-// Promise chaining is intentional — FetchHttpClient.Fetch must satisfy typeof globalThis.fetch.
-// shape-alert callback: when a message fails LmMessage decode, onShapeAlert is called so the
-// Effect-side handler can persist an UnknownShapeObserved event (P10).
-const makeReasoningAwareFetch =
-  (
-    baseFetch: typeof globalThis.fetch,
-    onShapeAlert: (msg: unknown) => void,
-    ctx: Context.Context<EventStore>,
-    bootApiUrl: string,
-  ): typeof globalThis.fetch =>
-  (input, init) => {
-    // Per-request URL rewrite from Settings.llmBaseUrl (P52).
-    const maybeSettingsSvc = Context.getOption(ctx as Context.Context<EventStore | Settings>, Settings) // cast: ctx may have Settings at runtime (bind.ts); Context.getOption returns None if absent
-    const liveBaseUrlP: Promise<string | null> =
-      Option.isSome(maybeSettingsSvc) ?
-        Effect.runPromise(
-          maybeSettingsSvc.value.get().pipe(
-            Effect.map(s => s.llmBaseUrl as string | null),
-            Effect.orElseSucceed(() => null as string | null),
-          ),
-        ).catch(() => null)
-      : Promise.resolve(null)
-
-    return liveBaseUrlP
-      .then(liveBaseUrl => {
-        const resolved = liveBaseUrl !== null ? rewriteInput(input, bootApiUrl, liveBaseUrl) : input
-        return baseFetch(resolved, init)
-      })
-      .then(response => {
-        const ct = response.headers.get('content-type') ?? ''
-        if (!ct.includes('application/json')) {
-          return response
+// Extracts a short, groupable error class name from a Cause for the errorClass field.
+// Prefers the `_tag` property (Schema.TaggedErrorClass), then constructor name, then 'FiberFailure'.
+const extractErrorClass = (cause: Cause.Cause<unknown>): string =>
+  Option.getOrElse(
+    Option.map(Cause.findErrorOption(cause), e => {
+      if (e !== null && typeof e === 'object') {
+        const tag = (e as Record<string, unknown>)['_tag']
+        if (typeof tag === 'string') {
+          return tag
         }
-        return response.json().then((rawBody: unknown) => {
-          // Validate structure before any property access — replaces the original blind as-casts.
-          // The schema decode is synchronous (Option, no Effect needed).
-          if (Option.isNone(decodeResponseBody(rawBody))) {
-            return Response.json(rawBody, { status: response.status })
+        const name = (e as { constructor?: { name?: string } }).constructor?.name
+        if (name !== undefined && name !== 'Object') {
+          return name
+        }
+      }
+      return 'unknown'
+    }),
+    () => 'FiberFailure',
+  )
+
+// Effect-based HttpClient middleware: P52 URL rewriting + P7 reasoning content + P10 shape alert.
+// Replaces the old makeReasoningAwareFetch Promise bridge — no .then() chains needed.
+// eventStore is captured from the outer Layer.unwrap closure; Settings is read per-request via
+// Effect.serviceOption (returns None when absent, skips URL rewriting in tests).
+const makeInnerClientLayer = (
+  bootApiUrl: string,
+  eventStore: Context.Service.Shape<typeof EventStore>,
+): Layer.Layer<HttpClient.HttpClient, never, HttpClient.HttpClient> =>
+  Layer.effect(
+    HttpClient.HttpClient,
+    Effect.gen(function* () {
+      const baseClient = yield* HttpClient.HttpClient
+      return HttpClient.transform(baseClient, (effect, request) =>
+        Effect.gen(function* () {
+          // P52: replace boot URL with live Settings URL per-request.
+          const maybeSettings = yield* Effect.serviceOption(Settings)
+          const liveBaseUrl =
+            Option.isSome(maybeSettings) ?
+              yield* maybeSettings.value.get().pipe(
+                Effect.map(s => (s.llmBaseUrl !== '' ? s.llmBaseUrl : null) as string | null),
+                Effect.orElseSucceed(() => null as string | null),
+              )
+            : null
+
+          const resolvedEffect =
+            liveBaseUrl !== null ?
+              baseClient.postprocess(
+                Effect.succeed(HttpClientRequest.setUrl(request, rewriteUrl(request.url, bootApiUrl, liveBaseUrl))),
+              )
+            : effect
+
+          const response = yield* resolvedEffect
+
+          // P7 + P10: only process JSON responses.
+          const ct = response.headers['content-type'] ?? ''
+          if (!ct.includes('application/json')) {
+            return response
           }
-          // rawBody passed validation: it's an object with an optional choices array.
-          // We work with rawBody directly (not the decoded copy) to preserve all original fields
-          // (id, model, usage, system_fingerprint, …) in the forwarded response.
-          const choices: unknown = (rawBody as Record<string, unknown>)['choices'] // cast: schema validated rawBody is an object; index access requires cast from unknown
+
+          const rawBody = yield* response.json
+
+          if (Option.isNone(decodeResponseBody(rawBody))) {
+            return HttpClientResponse.fromWeb(response.request, Response.json(rawBody, { status: response.status }))
+          }
+
+          const rawObj = rawBody as Record<string, unknown> // cast: decodeResponseBody confirmed rawBody is an object
+          const choices = rawObj['choices']
           if (Array.isArray(choices)) {
             for (const choice of choices) {
-              const msg: unknown = (choice as Record<string, unknown>)['message'] // cast: choices elements are unknown; schema confirms array of objects above
+              const msg = (choice as Record<string, unknown>)['message'] // cast: choices elements are unknown
               if (msg === undefined || msg === null) {
                 continue
               }
+
               const decoded = decodeLmMessage(msg)
               if (Option.isNone(decoded)) {
-                onShapeAlert(msg)
+                // P10: unknown message shape — persist event, continue.
+                yield* eventStore
+                  .append({
+                    actor: 'host',
+                    correlationId: yield* CurrentCorrelationId,
+                    kind: EventKind.UnknownShapeObserved,
+                    occurredAt: DateTime.formatIso(yield* DateTime.now),
+                    payload: { message: msg },
+                    schemaV: 1,
+                    sessionId: untracedSessionId,
+                    storyRef: 'untraced',
+                    tenantId: 'default',
+                  })
+                  .pipe(Effect.orDie)
                 continue
               }
+
+              // P7: when content is blank and reasoning_content is present, promote it.
               const { content, reasoning_content: reasoning } = decoded.value
               if (
                 (content === null || content === undefined || content.trim() === '') &&
                 reasoning !== undefined &&
                 reasoning.length > 0
               ) {
-                ;(msg as Record<string, unknown>)['content'] = reasoning // cast: decodeLmMessage confirmed msg is an object with content field; mutation reflected in response
+                ;(msg as Record<string, unknown>)['content'] = reasoning // cast: decodeLmMessage confirmed msg is an object
               }
             }
           }
-          // Do not forward original headers — Content-Length would be stale after body mutation.
-          return Response.json(rawBody, { status: response.status })
+
+          // Reconstruct response; Content-Length would be stale on the original headers.
+          return HttpClientResponse.fromWeb(response.request, Response.json(rawBody, { status: response.status }))
+        }),
+      ) as unknown as HttpClient.HttpClient
+    }),
+  )
+
+// 17.7: wraps all three LanguageModel methods to emit LlmCallCompleted on every call.
+// Effect-native: uses Clock for timing, CurrentCorrelationId for attribution, EventStore for persistence.
+// Wraps generateText + generateObject (Effect-based) and streamText (Stream-based).
+// generateText/generateObject accept `options as any` to bypass the multi-overload signature — same
+// pattern used internally in the Effect LanguageModel source (see vendor LanguageModel.ts:1585).
+const makeTelemetryLayer = (
+  model: string,
+  eventStore: Context.Service.Shape<typeof EventStore>,
+): Layer.Layer<LanguageModel.LanguageModel, never, LanguageModel.LanguageModel> =>
+  Layer.effect(
+    LanguageModel.LanguageModel,
+    Effect.gen(function* () {
+      const inner = yield* LanguageModel.LanguageModel
+
+      const wrapEffect = (callEffect: Effect.Effect<any, any, any>) =>
+        Effect.gen(function* () {
+          const startMs = yield* Clock.currentTimeMillis
+          const correlationId = yield* CurrentCorrelationId
+          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
+          const response = yield* callEffect.pipe(
+            Effect.tapCause(cause =>
+              Cause.hasInterruptsOnly(cause) ?
+                Effect.void
+              : Effect.gen(function* () {
+                  const endMs = yield* Clock.currentTimeMillis
+                  yield* eventStore
+                    .append({
+                      actor: 'host',
+                      correlationId,
+                      kind: EventKind.LlmCallCompleted,
+                      occurredAt: DateTime.formatIso(yield* DateTime.now),
+                      payload: {
+                        durationMs: endMs - startMs,
+                        errorClass: extractErrorClass(cause),
+                        model,
+                        success: false,
+                      },
+                      schemaV: 1,
+                      sessionId: untracedSessionId,
+                      storyRef: 'untraced',
+                      tenantId: 'default',
+                    })
+                    .pipe(Effect.orDie)
+                }),
+            ),
+          )
+          const endMs = yield* Clock.currentTimeMillis
+          yield* eventStore
+            .append({
+              actor: 'host',
+              correlationId,
+              kind: EventKind.LlmCallCompleted,
+              occurredAt: DateTime.formatIso(yield* DateTime.now),
+              payload: {
+                completionTokens: (response as any).usage?.outputTokens?.total as number | undefined,
+                durationMs: endMs - startMs,
+                model,
+                promptTokens: (response as any).usage?.inputTokens?.total as number | undefined,
+                ...((response as any).usage?.outputTokens?.reasoning !== undefined ?
+                  { reasoningTokens: (response as any).usage.outputTokens.reasoning as number }
+                : {}),
+                success: true,
+              },
+              schemaV: 1,
+              sessionId: untracedSessionId,
+              storyRef: 'untraced',
+              tenantId: 'default',
+            })
+            .pipe(Effect.orDie)
+          return response
         })
+
+      return LanguageModel.LanguageModel.of({
+        generateObject: ((options: unknown) =>
+          wrapEffect(
+            // @effect-diagnostics-next-line anyUnknownInErrorContext:off
+            (inner.generateObject as (o: any) => Effect.Effect<any, any, any>)(options),
+          )) as LanguageModel.Service['generateObject'],
+
+        generateText: ((options: unknown) =>
+          wrapEffect(
+            // @effect-diagnostics-next-line anyUnknownInErrorContext:off
+            (inner.generateText as (o: any) => Effect.Effect<any, any, any>)(options),
+          )) as LanguageModel.Service['generateText'],
+
+        streamText: ((options: unknown) =>
+          Stream.unwrap(
+            Effect.gen(function* () {
+              const startMs = yield* Clock.currentTimeMillis
+              const correlationId = yield* CurrentCorrelationId
+              const failedRef = yield* Ref.make(false)
+              return (inner.streamText as (o: any) => Stream.Stream<any, any, any>)(options).pipe(
+                Stream.tapCause(cause =>
+                  Cause.hasInterruptsOnly(cause) ?
+                    Effect.void
+                  : Ref.set(failedRef, true).pipe(
+                      Effect.flatMap(() =>
+                        Effect.gen(function* () {
+                          const endMs = yield* Clock.currentTimeMillis
+                          yield* eventStore
+                            .append({
+                              actor: 'host',
+                              correlationId,
+                              kind: EventKind.LlmCallCompleted,
+                              occurredAt: DateTime.formatIso(yield* DateTime.now),
+                              payload: {
+                                durationMs: endMs - startMs,
+                                errorClass: extractErrorClass(cause),
+                                model,
+                                success: false,
+                              },
+                              schemaV: 1,
+                              sessionId: untracedSessionId,
+                              storyRef: 'untraced',
+                              tenantId: 'default',
+                            })
+                            .pipe(Effect.orDie)
+                        }),
+                      ),
+                    ),
+                ),
+                Stream.ensuring(
+                  Effect.gen(function* () {
+                    if (yield* Ref.get(failedRef)) {
+                      return
+                    } // failure event already emitted
+                    const endMs = yield* Clock.currentTimeMillis
+                    yield* eventStore
+                      .append({
+                        actor: 'host',
+                        correlationId,
+                        kind: EventKind.LlmCallCompleted,
+                        occurredAt: DateTime.formatIso(yield* DateTime.now),
+                        payload: { durationMs: endMs - startMs, model, success: true },
+                        schemaV: 1,
+                        sessionId: untracedSessionId,
+                        storyRef: 'untraced',
+                        tenantId: 'default',
+                      })
+                      .pipe(Effect.orDie)
+                  }),
+                ),
+              )
+            }),
+          )) as LanguageModel.Service['streamText'],
       })
-  }
+    }),
+  )
 
 export const OpenAiCompatLlmProvider = {
   layer: (opts?: { baseUrl?: string; model?: string }) =>
@@ -147,54 +331,29 @@ export const OpenAiCompatLlmProvider = {
             : Effect.succeed(null as { apiKey: string; model: string } | null),
           ),
         )
-        // Empty-string llmModel (fresh settings file, user clears the field) must NOT shadow
-        // the LLM_MODEL config fallback — ?? would otherwise return '' and the LLM would 4xx.
+        // Empty-string llmModel must NOT shadow the LLM_MODEL config fallback.
         const settingsModel = settingsSnapshot?.model
         const model =
           opts?.model ?? (settingsModel !== undefined && settingsModel !== '' ? settingsModel : yield* LLM_MODEL)
-        // LMStudio 0.3.30+ requires Authorization: Bearer <key>. When the user supplies one
-        // via Settings, plumb it through OpenAiClient (it adds the header automatically).
-        // Empty string == no header sent (older LMStudio + most local OpenAI mocks).
         const apiKey = settingsSnapshot?.apiKey ?? ''
-        // Capture the full service context so we can run Effects from Promise territory (P10).
-        const ctx = yield* Effect.context<EventStore>()
+        // Capture EventStore for the middleware + telemetry layers.
+        const eventStore = yield* EventStore
 
-        // P10: bridge Promise-territory shape alerts back into the Effect runtime.
-        // Effect.runPromiseWith(ctx) runs the append in the same scheduler as the outer fiber,
-        // so the store write is visible to subsequent queries in the same test/session.
-        const onShapeAlert = (msg: unknown): void => {
-          void Effect.runPromiseWith(ctx)(
-            Effect.gen(function* () {
-              const store = yield* EventStore
-              yield* store
-                .append({
-                  actor: 'host',
-                  correlationId: untracedCorrelationId,
-                  kind: EventKind.UnknownShapeObserved,
-                  occurredAt: DateTime.formatIso(yield* DateTime.now),
-                  payload: { message: msg },
-                  schemaV: 1,
-                  sessionId: untracedSessionId,
-                  storyRef: 'untraced',
-                  tenantId: 'default',
-                })
-                .pipe(Effect.orDie)
-            }),
-          )
-        }
+        // Layer that wraps FetchHttpClient with P7/P10/P52 middleware (all Effect-native).
+        const innerClientLayer = makeInnerClientLayer(baseUrl, eventStore).pipe(Layer.provide(FetchHttpClient.layer))
 
-        const baseFetch = yield* FetchHttpClient.Fetch
-        const fetch = makeReasoningAwareFetch(baseFetch, onShapeAlert, ctx, baseUrl)
-        return OpenAiLanguageModel.layer({ model }).pipe(
+        const baseLayer = OpenAiLanguageModel.layer({ model }).pipe(
           Layer.provide(
             OpenAiClient.layer({
               apiUrl: baseUrl,
               ...(apiKey !== '' ? { apiKey: Redacted.make(apiKey) } : {}),
             }),
           ),
-          Layer.provide(FetchHttpClient.layer),
-          Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+          Layer.provide(innerClientLayer),
         )
+
+        // 17.7: wrap LanguageModel with telemetry (Effect-native, no Promise chains).
+        return makeTelemetryLayer(model, eventStore).pipe(Layer.provide(baseLayer))
       }),
     ),
 }

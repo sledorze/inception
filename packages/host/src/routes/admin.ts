@@ -123,7 +123,7 @@ export const adminTriggerWorkflowRoute = HttpRouter.add(
       yield* Effect.forkDetach(
         // Provide runId as CurrentCorrelationId so all events inside the workflow run
         // share the same correlationId, making them queryable by runId.
-        runner.run(workflow, runId).pipe(Effect.provideService(CurrentCorrelationId, runId), Effect.orDie),
+        runner.run(workflow, runId).pipe(Effect.provideService(CurrentCorrelationId, runId)),
       )
 
       return jsonOk({ runId })

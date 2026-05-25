@@ -87,6 +87,12 @@ export const EventKind = {
   TodoItemStarted: 'TodoItemStarted',
   // C3 — supervisor rejects an unsigned/invalid-sig `ToolRegistered` (PAIN unsigned-binding-admission).
   BindingRejected: 'BindingRejected',
+  // 17.7: per-LLM-call telemetry (model, latency, token counts, success flag).
+  LlmCallCompleted: 'LlmCallCompleted',
+  // 17.7: L8 model-calibration step emits coverage report (which models need probing).
+  L8ModelCalibrationRan: 'L8ModelCalibrationRan',
+  // 17.7: L8 model-ROI step emits per-model aggregate metrics.
+  L8ModelRoiComputed: 'L8ModelRoiComputed',
 } as const
 
 export type EventKindType = (typeof EventKind)[keyof typeof EventKind]
@@ -366,7 +372,6 @@ export const TodoItemStartedPayload = Schema.Struct({
   title: Schema.String,
   todoId: Schema.String,
 })
-
 // ─── re-export schemas extracted to sibling files (P85) ───────────────────────
 
 export {
@@ -391,3 +396,4 @@ export {
   ToolRegisteredPayload,
   ToolSnapshotPublishedPayload,
 } from './eventToolBindingPayloads.ts'
+export { L8ModelCalibrationRanPayload, L8ModelRoiComputedPayload, LlmCallCompletedPayload } from './eventLlmPayloads.ts'
