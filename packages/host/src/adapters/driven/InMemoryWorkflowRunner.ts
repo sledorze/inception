@@ -1,4 +1,4 @@
-import { Clock, DateTime, Effect, Layer } from 'effect'
+import { Cause, Clock, DateTime, Effect, Layer } from 'effect'
 import { EventKind } from '../../domain/events.ts'
 import { topologicalSort } from '../../domain/workflow.ts'
 import type { Workflow, WorkflowRun } from '../../domain/workflow.ts'
@@ -6,6 +6,7 @@ import { makeSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
 import { runStep } from './helpers/runStep.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
+import { FitnessLedger } from '../../ports/driven/FitnessLedger.ts'
 import { HostStepRegistry } from '../../ports/driven/HostStepRegistry.ts'
 import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
 import { WorkflowStore } from '../../ports/driven/WorkflowStore.ts'
@@ -21,6 +22,7 @@ export const InMemoryWorkflowRunner = {
       const workflowStore = yield* WorkflowStore
       const sandboxExec = yield* SandboxExecutor
       const hostStepRegistry = yield* HostStepRegistry
+      const fitnessLedger = yield* FitnessLedger
 
       return WorkflowRunner.of({
         run: (workflow: Workflow, runId: string) =>
@@ -65,14 +67,78 @@ export const InMemoryWorkflowRunner = {
                 })
                 .pipe(Effect.orDie)
 
-              yield* runStep(step, { correlationId, runId, workflowId: workflow.id }).pipe(
+              const stepError = yield* runStep(step, { correlationId, runId, workflowId: workflow.id }).pipe(
                 Effect.provideService(SandboxExecutor, sandboxExec),
                 Effect.provideService(EventStore, eventStore),
                 Effect.provideService(HostStepRegistry, hostStepRegistry),
-                Effect.orDie,
+                Effect.matchCause({
+                  onFailure: cause => Cause.pretty(cause),
+                  onSuccess: () => null as string | null,
+                }),
               )
-
               const stepEndMs = yield* Clock.currentTimeMillis
+
+              if (stepError !== null) {
+                yield* eventStore
+                  .append({
+                    actor: 'host',
+                    correlationId,
+                    kind: EventKind.WorkflowStepFailed,
+                    occurredAt: DateTime.formatIso(yield* DateTime.now),
+                    payload: {
+                      durationMs: stepEndMs - stepStartMs,
+                      error: stepError,
+                      runId,
+                      stepId: step.id,
+                      workflowId: workflow.id,
+                    },
+                    schemaV: 1,
+                    sessionId,
+                    storyRef: STORY_REF,
+                    tenantId,
+                  })
+                  .pipe(Effect.orDie)
+                const runEndMs = yield* Clock.currentTimeMillis
+                const failedRun: WorkflowRun = {
+                  completedAt: DateTime.formatIso(yield* DateTime.now),
+                  id: runId,
+                  startedAt: startNow,
+                  status: 'failed' as const,
+                  version: workflow.version,
+                  workflowId: workflow.id,
+                }
+                yield* workflowStore.saveRun(failedRun).pipe(Effect.orDie)
+                yield* eventStore
+                  .append({
+                    actor: 'host',
+                    correlationId,
+                    kind: EventKind.WorkflowRunFailed,
+                    occurredAt: DateTime.formatIso(yield* DateTime.now),
+                    payload: {
+                      durationMs: runEndMs - startMs,
+                      error: stepError,
+                      failedStepId: step.id,
+                      runId,
+                      workflowId: workflow.id,
+                    },
+                    schemaV: 1,
+                    sessionId,
+                    storyRef: STORY_REF,
+                    tenantId,
+                  })
+                  .pipe(Effect.orDie)
+                yield* fitnessLedger
+                  .record({
+                    fitness: { costPerRun: 0, georgesAcceptanceRate: 0, latencyMs: runEndMs - startMs, successRate: 0 },
+                    occurredAt: DateTime.formatIso(yield* DateTime.now),
+                    runId,
+                    version: workflow.version,
+                    workflowId: workflow.id,
+                  })
+                  .pipe(Effect.ignore)
+                return failedRun
+              }
+
               yield* eventStore
                 .append({
                   actor: 'host',
@@ -123,6 +189,16 @@ export const InMemoryWorkflowRunner = {
                 tenantId,
               })
               .pipe(Effect.orDie)
+
+            yield* fitnessLedger
+              .record({
+                fitness: { costPerRun: 0, georgesAcceptanceRate: 0, latencyMs: endMs - startMs, successRate: 1 },
+                occurredAt: DateTime.formatIso(yield* DateTime.now),
+                runId,
+                version: workflow.version,
+                workflowId: workflow.id,
+              })
+              .pipe(Effect.ignore)
 
             return completedRun
           }),

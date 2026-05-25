@@ -72,6 +72,7 @@ export const EventKind = {
   WorkflowRunStarted: 'WorkflowRunStarted',
   WorkflowRunCompleted: 'WorkflowRunCompleted',
   WorkflowRunFailed: 'WorkflowRunFailed',
+  WorkflowRunCancelled: 'WorkflowRunCancelled',
   WorkflowStepStarted: 'WorkflowStepStarted',
   WorkflowStepCompleted: 'WorkflowStepCompleted',
   WorkflowStepFailed: 'WorkflowStepFailed',

@@ -8,6 +8,7 @@ import { EventKind } from '../events.ts'
 import type { Workflow } from '../workflow.ts'
 import { initialState, type RelevantEvent, type Violation } from './state.ts'
 import {
+  applyRunCancelled,
   applyRunCompleted,
   applyRunFailed,
   applyRunStarted,
@@ -20,6 +21,7 @@ const WORKFLOW_EVENT_KINDS: ReadonlySet<string> = new Set([
   EventKind.WorkflowRunStarted,
   EventKind.WorkflowRunCompleted,
   EventKind.WorkflowRunFailed,
+  EventKind.WorkflowRunCancelled,
   EventKind.WorkflowStepStarted,
   EventKind.WorkflowStepCompleted,
   EventKind.WorkflowStepFailed,
@@ -61,6 +63,9 @@ export const checkTrace = (workflow: Workflow, events: readonly RelevantEvent[])
         break
       case EventKind.WorkflowRunFailed:
         result = applyRunFailed(state, event)
+        break
+      case EventKind.WorkflowRunCancelled:
+        result = applyRunCancelled(state, event)
         break
       default:
         continue

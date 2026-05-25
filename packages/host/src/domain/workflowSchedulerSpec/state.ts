@@ -44,6 +44,9 @@ export const allStepsCompleted = (state: SchedulerState): boolean =>
 export const anyStepFailed = (state: SchedulerState): boolean =>
   Array.from(state.stepState.values()).some(s => s === 'failed')
 
+export const noStepRunning = (state: SchedulerState): boolean =>
+  !Array.from(state.stepState.values()).some(s => s === 'running')
+
 export const setStep = (state: SchedulerState, stepId: string, next: StepState): SchedulerState => {
   const updated = new Map(state.stepState)
   updated.set(stepId, next)

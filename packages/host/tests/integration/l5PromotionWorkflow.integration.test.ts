@@ -17,6 +17,7 @@ import { InMemoryHostStepRegistry } from '../../src/adapters/driven/InMemoryHost
 import { InMemoryPromotionMetrics } from '../../src/adapters/driven/InMemoryPromotionMetrics.ts'
 import { InMemorySandboxExecutor } from '../../src/adapters/driven/InMemorySandboxExecutor.ts'
 import { InMemoryWorkflowRunner } from '../../src/adapters/driven/InMemoryWorkflowRunner.ts'
+import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitnessLedger.ts'
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { L5_PROMOTION_KEY, l5PromotionAutoStep } from '../../src/application/l5PromotionAutoStep.ts'
 import { EventKind } from '../../src/domain/events.ts'
@@ -52,6 +53,7 @@ const makeLayer = (snapshot: PromotionMetricsSnapshot) => {
     Layer.provide(workflowStoreLayer),
     Layer.provide(sandboxLayer),
     Layer.provide(registryLayer),
+    Layer.provide(InMemoryFitnessLedger.layer),
   )
   return Layer.mergeAll(eventStoreLayer, workflowStoreLayer, runnerLayer, sandboxLayer, metricsLayer)
 }
@@ -84,12 +86,16 @@ describe('L5 Promotion workflow — end-to-end via host-step registry', () => {
   it.effect('stale backlog (45 d) → AUTO fails (guard fires)', () =>
     Effect.gen(function* () {
       const runner = yield* WorkflowRunner
-      const result = yield* runner
+      const run = yield* runner
         .run(makeL5PromotionWorkflow(), 'l5-run-stale')
-        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')), Effect.exit)
-      expect(result._tag).toBe('Failure')
-      const detail = String(result)
-      expect(detail).toMatch(/45d|stagnated|threshold 30d|HostStepError/u)
+        .pipe(Effect.provideService(CurrentCorrelationId, makeCorrelationId('test-corr')))
+      // Runner now returns a failed WorkflowRun instead of dying.
+      expect(run.status).toBe('failed')
+      const store = yield* EventStore
+      const events = yield* store.query({}).pipe(Effect.orDie)
+      const kinds = events.map(e => e.kind)
+      expect(kinds).toContain(EventKind.WorkflowStepFailed)
+      expect(kinds).toContain(EventKind.WorkflowRunFailed)
     }).pipe(
       Effect.provide(
         makeLayer({

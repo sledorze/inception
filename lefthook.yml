@@ -184,12 +184,12 @@ pre-push:
         Test-pyramid violation (P86 fractal-hex). Cross-tier import detected.
         Move shared code into tests/helpers/ or tests/fixtures/.
         node --import tsx packages/host/src/checks/check-test-pyramid.ts
-    # Meta-loop health gate (P78 / 17.7a) — runs scripts/loop-health.sh; AUTO red
+    # Meta-loop health gate (P78 / 17.7a) — runs loop-health CLI; AUTO red
     # signals exit non-zero and fail pre-push; HYBRID + JUDGEMENT red signals are
-    # warnings only (exit 0). Severity taxonomy lives at the top of the script.
+    # warnings only (exit 0). Severity taxonomy lives in packages/host/bin/loop-health.ts.
     loop-health:
       priority: 3
-      run: bash scripts/loop-health.sh
+      run: pnpm loop:health
       fail_text: |
         Meta-loop AUTO check failed (P78 / docs/META-LOOPS.md). Inspect the
         AUTO-tagged red signals above. HYBRID/JUDGEMENT signals don't block.

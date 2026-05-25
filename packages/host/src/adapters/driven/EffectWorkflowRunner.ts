@@ -11,7 +11,7 @@
  * entity lifecycle). For production, seed the WorkflowStore before building this
  * layer to trigger pre-registration via workflowStore.listAll() at boot.
  */
-import { Clock, DateTime, Effect, Layer, Schema, Scope } from 'effect'
+import { Cause, Clock, DateTime, Effect, Layer, Schema, Scope } from 'effect'
 import { Activity, Workflow as EffWf } from 'effect/unstable/workflow'
 import { WorkflowEngine } from 'effect/unstable/workflow/WorkflowEngine'
 import { runStep } from './helpers/runStep.ts'
@@ -21,6 +21,7 @@ import { EventKind } from '../../domain/events.ts'
 import { makeCorrelationId, makeSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
+import { FitnessLedger } from '../../ports/driven/FitnessLedger.ts'
 import { HostStepRegistry } from '../../ports/driven/HostStepRegistry.ts'
 import { SandboxExecutor } from '../../ports/driven/SandboxExecutor.ts'
 import { WorkflowRunner } from '../../ports/driven/WorkflowRunner.ts'
@@ -38,6 +39,7 @@ export const EffectWorkflowRunner = {
       const workflowStore = yield* WorkflowStore
       const sandboxExec = yield* SandboxExecutor
       const hostStepRegistry = yield* HostStepRegistry
+      const fitnessLedger = yield* FitnessLedger
       const engine = yield* WorkflowEngine
 
       type CompiledWf = ReturnType<typeof compileDefinition>
@@ -183,6 +185,16 @@ export const EffectWorkflowRunner = {
             })
             .pipe(Effect.orDie)
 
+          yield* fitnessLedger
+            .record({
+              fitness: { costPerRun: 0, georgesAcceptanceRate: 0, latencyMs: endMs - startMs, successRate: 1 },
+              occurredAt: DateTime.formatIso(yield* DateTime.now),
+              runId: payload.runId,
+              version: def.version,
+              workflowId: def.id,
+            })
+            .pipe(Effect.ignore)
+
           return completedRun
         }).pipe(Effect.provideService(WorkflowEngine, engine))
 
@@ -213,10 +225,76 @@ export const EffectWorkflowRunner = {
         run: (workflow, runId) =>
           Effect.gen(function* () {
             const correlationId = yield* CurrentCorrelationId
+            const tenantId = yield* CurrentTenantId
             const wf = yield* ensureRegistered(workflow)
-            return yield* wf
-              .execute({ correlationId: correlationId as string, runId })
-              .pipe(Effect.provideService(WorkflowEngine, engine))
+            const startNow = DateTime.formatIso(yield* DateTime.now)
+            const startMs = yield* Clock.currentTimeMillis
+            const sessionId = makeSessionId(runId)
+            return yield* wf.execute({ correlationId: correlationId as string, runId }).pipe(
+              Effect.provideService(WorkflowEngine, engine),
+              // Step failures propagate as defects (Effect.orDie in the handler).
+              // Catch them here so run() satisfies the WorkflowRunner contract:
+              // return WorkflowRun{status:'failed'} rather than failing as Effect.
+              // Interruption (engine cancellation, shutdown) re-propagates unchanged.
+              Effect.catchCause(cause =>
+                Cause.hasInterruptsOnly(cause) ?
+                  Effect.failCause(cause)
+                : Effect.gen(function* () {
+                    const failMs = yield* Clock.currentTimeMillis
+                    const failedRun: WorkflowRun = {
+                      completedAt: DateTime.formatIso(yield* DateTime.now),
+                      id: runId,
+                      startedAt: startNow,
+                      status: 'failed' as const,
+                      version: workflow.version,
+                      workflowId: workflow.id,
+                    }
+                    yield* workflowStore.saveRun(failedRun).pipe(Effect.orDie)
+                    const stepFailEvents = yield* eventStore
+                      .query({ kind: [EventKind.WorkflowStepFailed] })
+                      .pipe(Effect.orDie)
+                    const failedStepId = (
+                      stepFailEvents.filter(e => (e.payload as { runId?: string }).runId === runId).at(-1)?.payload as
+                        | { stepId?: string }
+                        | undefined
+                    )?.stepId
+                    yield* eventStore
+                      .append({
+                        actor: 'host',
+                        correlationId,
+                        kind: EventKind.WorkflowRunFailed,
+                        occurredAt: DateTime.formatIso(yield* DateTime.now),
+                        payload: {
+                          durationMs: failMs - startMs,
+                          error: Cause.pretty(cause),
+                          failedStepId,
+                          runId,
+                          workflowId: workflow.id,
+                        },
+                        schemaV: 1,
+                        sessionId,
+                        storyRef: STORY_REF,
+                        tenantId,
+                      })
+                      .pipe(Effect.orDie)
+                    yield* fitnessLedger
+                      .record({
+                        fitness: {
+                          costPerRun: 0,
+                          georgesAcceptanceRate: 0,
+                          latencyMs: failMs - startMs,
+                          successRate: 0,
+                        },
+                        occurredAt: DateTime.formatIso(yield* DateTime.now),
+                        runId,
+                        version: workflow.version,
+                        workflowId: workflow.id,
+                      })
+                      .pipe(Effect.ignore)
+                    return failedRun
+                  }),
+              ),
+            )
           }),
       })
     }),
