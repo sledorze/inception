@@ -145,10 +145,12 @@ const makeRecordReplayClientLayer = (
       return HttpClient.transform(baseClient, (effect, request) =>
         Effect.gen(function* () {
           const bodyText = extractBodyText(request)
+          // @effect-diagnostics-next-line preferSchemaOverJson:off
+          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
           const rawParsed: unknown = yield* Effect.try({
-            catch: (): unknown => ({}),
+            catch: (e): Error => (e instanceof Error ? e : new Error(String(e))),
             try: () => JSON.parse(bodyText) as unknown,
-          }).pipe(Effect.catch(fallback => Effect.succeed(fallback)))
+          }).pipe(Effect.catch(() => Effect.succeed({} as unknown)))
           const body = Option.getOrElse(decodeLlmRequestBody(rawParsed), () => emptyBody)
           const hash = computeRequestHash(body)
 
@@ -159,8 +161,7 @@ const makeRecordReplayClientLayer = (
           if (mode === 'replay') {
             const contentOpt = yield* cassetteStore.read(hash).pipe(Effect.orDie)
             if (Option.isNone(contentOpt)) {
-              yield* Effect.die(new Error(`Cassette miss: no recorded response for hash ${hash}`))
-              return undefined as never
+              return yield* Effect.die(new Error(`Cassette miss: no recorded response for hash ${hash}`))
             }
             return HttpClientResponse.fromWeb(
               request,
@@ -178,10 +179,11 @@ const makeRecordReplayClientLayer = (
             )
           }
 
+          // @effect-diagnostics-next-line preferSchemaOverJson:off
           const deterministicText = yield* Effect.try({
-            catch: () => bodyText,
+            catch: (e): Error => (e instanceof Error ? e : new Error(String(e))),
             try: () => JSON.stringify({ ...(rawParsed as Record<string, unknown>), seed: 42, temperature: 0 }), // cast: JSON.parse returns any; spread requires object; schema-decode confirmed object shape above
-          }).pipe(Effect.catch(fallback => Effect.succeed(fallback)))
+          }).pipe(Effect.catch(() => Effect.succeed(bodyText)))
           const deterministicRequest = HttpClientRequest.setBody(
             request,
             HttpBody.text(deterministicText, 'application/json'),

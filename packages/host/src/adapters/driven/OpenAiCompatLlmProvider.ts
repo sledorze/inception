@@ -62,7 +62,7 @@ const extractErrorClass = (cause: Cause.Cause<unknown>): string =>
           return tag
         }
         const name = (e as { constructor?: { name?: string } }).constructor?.name
-        if (name && name !== 'Object') {
+        if (name !== undefined && name !== 'Object') {
           return name
         }
       }
@@ -177,10 +177,12 @@ const makeTelemetryLayer = (
     Effect.gen(function* () {
       const inner = yield* LanguageModel.LanguageModel
 
+      // @effect-diagnostics-next-line anyUnknownInErrorContext:off
       const wrapEffect = (callEffect: Effect.Effect<any, any, any>) =>
         Effect.gen(function* () {
           const startMs = yield* Clock.currentTimeMillis
           const correlationId = yield* CurrentCorrelationId
+          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
           const response = yield* callEffect.pipe(
             Effect.tapCause(cause =>
               Cause.hasInterruptsOnly(cause) ?
@@ -236,11 +238,13 @@ const makeTelemetryLayer = (
 
       return LanguageModel.LanguageModel.of({
         generateObject: ((options: unknown) =>
+          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
           wrapEffect(
             (inner.generateObject as (o: any) => Effect.Effect<any, any, any>)(options),
           )) as LanguageModel.Service['generateObject'],
 
         generateText: ((options: unknown) =>
+          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
           wrapEffect(
             (inner.generateText as (o: any) => Effect.Effect<any, any, any>)(options),
           )) as LanguageModel.Service['generateText'],
