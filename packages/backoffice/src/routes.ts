@@ -11,9 +11,9 @@ export type RunsFilter = Schema.Schema.Type<typeof RunsFilterSchema>
 
 export const workflowRunsIndex = pipe(literal('workflows'), slash(literal('runs')), query(RunsFilterSchema))
 export const workflowRunDetail = pipe(literal('workflows'), slash(literal('runs')), slash(string('runId')))
-export const sessionDetail = pipe(literal('observability'), slash(literal('sessions')), slash(string('sessionId')))
-export const proposalDetail = pipe(literal('governance'), slash(literal('proposals')), slash(string('contentHash')))
-export const devtoolsTab = pipe(literal('devtools'), slash(string('tool')))
+const sessionDetail = pipe(literal('observability'), slash(literal('sessions')), slash(string('sessionId')))
+const proposalDetail = pipe(literal('governance'), slash(literal('proposals')), slash(string('contentHash')))
+const devtoolsTab = pipe(literal('devtools'), slash(string('tool')))
 
 /** Path strings for react-router's <Route path=...> — single source of truth. */
 export const paths = {
