@@ -15,6 +15,7 @@ import { LanguageModel } from 'effect/unstable/ai'
 import { WorkflowClueSurfacedPayload, EventKind } from '../../domain/events.ts'
 import { CurrentCorrelationId } from '../../domain/tracing.ts'
 import { WorkflowJudge, type WorkflowJudgeService } from '../../domain/workflowJudge.ts'
+import { FacetedAgentLoop } from '../../ports/driven/FacetedAgentLoop.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import { WorkItemGateway } from '../../ports/driving/WorkItemGateway.ts'
 
@@ -49,9 +50,22 @@ export const AgentWorkflowJudge = {
       const lm = yield* LanguageModel.LanguageModel
       const store = yield* EventStore
       const workItemGateway = yield* WorkItemGateway
+      const facetedAgentLoop = yield* FacetedAgentLoop
 
-      const run: WorkflowJudgeService['run'] = ({ actor: _actor, correlationId, prompt }) =>
-        Effect.gen(function* () {
+      const run: WorkflowJudgeService['run'] = ({ actor, correlationId, facet, prompt }) => {
+        // Facet path: attenuated agent loop with per-step brief + tool surface.
+        if (facet !== undefined) {
+          return facetedAgentLoop.run({
+            actor,
+            briefRef: facet.brief,
+            correlationId,
+            prompt,
+            tools: facet.tools,
+          })
+        }
+
+        // Back-compat path: single generateText + PAIN-block regex extraction.
+        return Effect.gen(function* () {
           // Load clue events emitted by HYBRID steps in this run.
           const clueEvents = yield* store
             .query({ correlationId, kind: [EventKind.WorkflowClueSurfaced] })
@@ -115,6 +129,7 @@ export const AgentWorkflowJudge = {
 
           return verdict
         })
+      }
 
       return { run }
     }),

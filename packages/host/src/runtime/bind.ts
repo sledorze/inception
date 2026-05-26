@@ -22,6 +22,7 @@ import { FileSystemCassetteStore } from '../adapters/driven/FileSystemCassetteSt
 import { RecordReplayLlmProvider } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import type { RecordReplayMode } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import { AgentWorkflowJudge } from '../adapters/driven/AgentWorkflowJudge.ts'
+import { FacetedAgentLoopLive } from './facetedAgentLoopLive.ts'
 import { GitContentStore } from '../adapters/driven/GitContentStore.ts'
 import { PolicyEnforcedEventStore } from '../adapters/driven/PolicyEnforcedEventStore.ts'
 import { SqliteEventStore } from '../adapters/driven/SqliteEventStore.ts'
@@ -311,6 +312,23 @@ const hostStepRegistryLayer = Layer.unwrap(
   Layer.provide(llmLayer),
 )
 
+// FacetedAgentLoopLive: runtime adapter for per-step attenuated agent loops.
+// Needs the same individual ToolkitServices as GeorgesToolkitLive (not the aggregate
+// GeorgesToolkit service), plus LanguageModel. PolicyGate is overridden per-call.
+const facetedAgentLoopLayer = FacetedAgentLoopLive.pipe(
+  Layer.provide(eventStoreLayer),
+  Layer.provide(toolRegistryLayer),
+  Layer.provide(workspaceMountLayer),
+  Layer.provide(dataHandlesLayer),
+  Layer.provide(InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS)),
+  Layer.provide(capabilityRegistryLayer),
+  Layer.provide(contentStoreLayer),
+  Layer.provide(adminQueryLayer),
+  Layer.provide(workItemGatewayLayer),
+  Layer.provide(llmLayer),
+  Layer.provide(NodeServices.layer),
+)
+
 // AgentWorkflowJudge overrides the noop WorkflowJudge default for JUDGEMENT steps.
 // Provided to workflowRunnerLayer so the runner captures it at build time and threads it
 // into Activity execute — WorkflowEngine fibers do not inherit the outer fullLayer context.
@@ -319,6 +337,7 @@ const workflowJudgeOverrideLayer = AgentWorkflowJudge.layer.pipe(
   Layer.provide(llmLayer),
   Layer.provide(eventStoreLayer),
   Layer.provide(workItemGatewayLayer),
+  Layer.provide(facetedAgentLoopLayer),
 )
 
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(

@@ -155,6 +155,7 @@ const runJudgementStep = (step: WorkflowStep, ctx: RunStepCtx): Effect.Effect<vo
         actor: step.judgeActor ?? 'claude',
         correlationId: ctx.correlationId,
         prompt: step.promptTemplate ?? '',
+        ...(step.facet !== undefined ? { facet: step.facet } : {}),
       }),
       CurrentSessionId,
       sessionId,

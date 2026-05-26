@@ -12,6 +12,7 @@
  * An ill-formed workflow cannot be persisted (analogous to L0.2 TLA+ promoter spec).
  */
 import { Schema } from 'effect'
+import { BriefRef, ToolName } from './identifiers.ts'
 
 // ─── Step type taxonomy (AUTO / HYBRID / JUDGEMENT) ──────────────────────────
 
@@ -47,6 +48,15 @@ export const WorkflowStep = Schema.Struct({
   // JUDGEMENT: prompt template sent to the named judge actor.
   promptTemplate: Schema.optional(Schema.String),
   judgeActor: Schema.optional(Schema.String),
+  // JUDGEMENT: per-step attenuated capability (Miller facet). When present,
+  // the actor runs under this brief and narrowed tool surface for this step only.
+  // Effective gate = actor.PolicyGate ∩ facet.tools (defense-in-depth).
+  facet: Schema.optional(
+    Schema.Struct({
+      brief: BriefRef,
+      tools: Schema.Array(ToolName),
+    }),
+  ),
 })
 export type WorkflowStep = typeof WorkflowStep.Type
 
