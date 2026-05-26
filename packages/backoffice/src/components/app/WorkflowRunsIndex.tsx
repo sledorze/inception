@@ -1,27 +1,58 @@
+import { useMemo, useState } from 'react'
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
-import { Card } from '@app/design-system/card'
+import { Link } from 'react-router'
 import { Button } from '@app/design-system/button'
+import { Card } from '@app/design-system/card'
+import { Select } from '@app/design-system/select'
+import { cn } from '@app/design-system/utils'
 import type { WorkflowRunSummary } from '../../atoms.ts'
 import { workflowRunsAtom, workflowRunsView } from '../../atoms.ts'
 import { WorkflowRunRow } from './WorkflowRunRow.tsx'
 
-function groupByWorkflow(runs: readonly WorkflowRunSummary[]): Map<string, WorkflowRunSummary[]> {
-  const groups = new Map<string, WorkflowRunSummary[]>()
-  for (const run of runs) {
-    const existing = groups.get(run.workflowId) ?? []
-    existing.push(run)
-    groups.set(run.workflowId, existing)
-  }
-  return groups
+type StatusFilter = 'all' | WorkflowRunSummary['status']
+type SortOrder = 'newest' | 'oldest'
+
+const STATUS_OPTIONS: StatusFilter[] = ['all', 'running', 'completed', 'failed', 'cancelled']
+
+function applyFilters(
+  runs: readonly WorkflowRunSummary[],
+  workflowId: string,
+  status: StatusFilter,
+  order: SortOrder,
+): WorkflowRunSummary[] {
+  return [...runs]
+    .filter(r => {
+      if (status !== 'all' && r.status !== status) {
+        return false
+      }
+      if (workflowId !== 'all' && r.workflowId !== workflowId) {
+        return false
+      }
+      return true
+    })
+    .sort((a, b) => {
+      const diff =
+        a.startedAt < b.startedAt ? -1
+        : a.startedAt > b.startedAt ? 1
+        : 0
+      return order === 'newest' ? -diff : diff
+    })
 }
 
 export function WorkflowRunsIndex() {
   const view = useAtomValue(workflowRunsView)
   const refresh = useAtomRefresh(workflowRunsAtom)
 
+  const [workflowId, setWorkflowId] = useState('all')
+  const [status, setStatus] = useState<StatusFilter>('all')
+  const [order, setOrder] = useState<SortOrder>('newest')
+
   const runs = view._tag === 'Ready' ? view.value : []
   const error = view._tag === 'Error' ? view.message : null
-  const groups = groupByWorkflow(runs)
+
+  const workflowIds = useMemo(() => ['all', ...[...new Set(runs.map(r => r.workflowId))].sort()], [runs])
+
+  const visible = applyFilters(runs, workflowId, status, order)
 
   return (
     <Card className="space-y-4 p-6">
@@ -31,19 +62,63 @@ export function WorkflowRunsIndex() {
           Refresh
         </Button>
       </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          aria-label="Workflow"
+          className="h-8 w-56 text-xs"
+          onChange={e => setWorkflowId(e.target.value)}
+          value={workflowId}
+        >
+          {workflowIds.map(id => (
+            <option key={id} value={id}>
+              {id === 'all' ? 'All workflows' : id}
+            </option>
+          ))}
+        </Select>
+        <Button
+          className="h-8 px-2.5 text-xs"
+          onClick={() => setOrder(o => (o === 'newest' ? 'oldest' : 'newest'))}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          {order === 'newest' ? '↓ Newest first' : '↑ Oldest first'}
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap gap-1">
+        {STATUS_OPTIONS.map(s => (
+          <Button
+            aria-pressed={status === s}
+            className={cn('h-7 rounded-full px-2.5 text-xs font-medium')}
+            key={s}
+            onClick={() => setStatus(s)}
+            size="sm"
+            type="button"
+            variant={status === s ? 'default' : 'secondary'}
+          >
+            {s}
+          </Button>
+        ))}
+      </div>
+
       {error !== null && <p className="text-sm text-destructive">{error}</p>}
       {view._tag === 'Loading' && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {runs.length === 0 && view._tag === 'Ready' && (
+      {view._tag === 'Ready' && runs.length === 0 && (
         <p className="text-sm text-muted-foreground">No workflow runs recorded yet.</p>
       )}
-      {[...groups.entries()].map(([workflowId, wfRuns]) => (
-        <div key={workflowId} className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{workflowId}</h3>
-          {wfRuns.map(run => (
-            <WorkflowRunRow key={run.runId} run={run} />
-          ))}
-        </div>
-      ))}
+      {view._tag === 'Ready' && runs.length > 0 && visible.length === 0 && (
+        <p className="text-sm text-muted-foreground">No runs match the current filter.</p>
+      )}
+
+      <div className="space-y-2">
+        {visible.map(run => (
+          <Link className="block" key={run.runId} to={`/workflows/runs/${run.runId}`}>
+            <WorkflowRunRow run={run} />
+          </Link>
+        ))}
+      </div>
     </Card>
   )
 }

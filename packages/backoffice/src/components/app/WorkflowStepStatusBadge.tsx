@@ -1,3 +1,4 @@
+import { Spinner } from '@app/design-system/spinner'
 import { cn } from '@app/design-system/utils'
 
 const STATUS_STYLES: Record<string, string> = {
@@ -11,18 +12,20 @@ const STATUS_ICON: Record<string, string> = {
   awaiting: '⏳',
   completed: '✓',
   failed: '✗',
-  running: '…',
 }
 
 export function WorkflowStepStatusBadge({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        'rounded px-1.5 py-0.5 text-xs font-medium',
+        'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium',
         STATUS_STYLES[status] ?? 'bg-muted text-muted-foreground',
       )}
     >
-      {STATUS_ICON[status] ?? '?'} {status}
+      {status === 'running' ?
+        <Spinner className="size-3" />
+      : (STATUS_ICON[status] ?? '?')}
+      {status}
     </span>
   )
 }

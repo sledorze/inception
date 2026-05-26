@@ -1,5 +1,6 @@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@app/design-system/collapsible'
 import type { StepView } from './workflowRunView.ts'
+import { DocContent } from './DocContent.tsx'
 import { WorkflowStepStatusBadge } from './WorkflowStepStatusBadge.tsx'
 
 const JUDGE_DISPLAY: Record<string, string> = { alfred: 'Alfred', claude: 'Alfred', georges: 'Georges' }
@@ -33,9 +34,9 @@ export function WorkflowStepRow({ step, index }: { step: StepView; index: number
           {step.judgements.length > 0 && (
             <div className="mt-2 space-y-1">
               {step.judgements.map((j, i) => (
-                <div className="rounded bg-muted/60 px-2 py-1.5 text-xs" key={i}>
-                  <span className="font-medium text-muted-foreground">{judgeDisplayName(j.judgeActor)}: </span>
-                  <span className="whitespace-pre-wrap">{j.verdict}</span>
+                <div className="rounded bg-muted/60 px-2 py-1.5" key={i}>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">{judgeDisplayName(j.judgeActor)}</p>
+                  <DocContent content={j.verdict} />
                 </div>
               ))}
             </div>
