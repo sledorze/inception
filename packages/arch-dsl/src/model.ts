@@ -20,7 +20,7 @@ export const architecture = defineWorkspace({
   // cross-package edge must be declared here.
   crossPackagePermits: [
     crossPackagePermit('app', ['design-system', 'shared-api']),
-    crossPackagePermit('backoffice', ['design-system', 'shared-api']),
+    crossPackagePermit('backoffice', ['design-system', 'router', 'shared-api']),
     // Monitor is a separate trust domain — the `trustDomains` entry below
     // forbids it from reaching host adapters/domain. This permit opens
     // the legitimate channel (host ports + application + the composition-
