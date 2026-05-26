@@ -22,8 +22,6 @@ import type { Workflow as DomainWorkflow, WorkflowRun } from '../../domain/workf
 import { EventKind } from '../../domain/events.ts'
 import { makeCorrelationId, makeSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
-
-const STEP_AWAITING_THRESHOLD_MS = 30_000
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import { FitnessLedger } from '../../ports/driven/FitnessLedger.ts'
 import { HostStepRegistry } from '../../ports/driven/HostStepRegistry.ts'
@@ -32,6 +30,7 @@ import { WorkflowRunner } from '../../ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../../ports/driven/WorkflowStore.ts'
 
 const STORY_REF = 'S17' as const
+const STEP_AWAITING_THRESHOLD_MS = 30_000
 
 // ─── Adapter ─────────────────────────────────────────────────────────────────
 

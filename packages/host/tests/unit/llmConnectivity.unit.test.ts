@@ -92,4 +92,28 @@ describe('LlmConnectivity', () => {
       assert.strictEqual(conn.getState().status, 'unknown')
     }).pipe(Effect.provide(LlmConnectivityLayer)),
   )
+
+  it.effect('awaitUrlChange unblocks when setUrl is called with the SAME URL (epoch advances)', () =>
+    // Regression guard: re-saving an unchanged URL must still unblock the waiter.
+    // Without the epoch, url===fromUrl stays true after the TxRef write → deadlock.
+    Effect.gen(function* () {
+      const conn = yield* LlmConnectivity
+      const sameUrl = 'http://host:1234/v1'
+      yield* conn.setUrl(sameUrl)
+
+      const waiterFiber = yield* Effect.forkChild(conn.awaitUrlChange(sameUrl))
+
+      // Yield to the fiber scheduler so the child captures the current epoch
+      // before the parent advances it. Without this yield, the parent might call
+      // setUrl (epoch++) before the child's first Effect.tx, causing the child to
+      // capture the new epoch as fromEpoch and block indefinitely.
+      yield* Effect.yieldNow
+
+      // Re-save the identical URL — epoch increments, waiter must unblock.
+      yield* conn.setUrl(sameUrl)
+      yield* Fiber.join(waiterFiber)
+
+      assert.strictEqual(conn.getState().url, sameUrl)
+    }).pipe(Effect.provide(LlmConnectivityLayer)),
+  )
 })
