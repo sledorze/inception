@@ -86,15 +86,9 @@ export const architecture = defineWorkspace({
 
     // P-infra-coupling-detection: domain, application, and ports must not import
     // I/O-bound infrastructure (file-system, process-spawning, storage) directly.
-    // Those concerns belong exclusively in driven adapters.
-    // node:crypto is intentionally excluded — it is pure computation (no I/O) and
-    // is already in use across domain/ports/application for hashing/signing.
-    // P-infra-coupling-detection: domain, application, and ports must not import
-    // I/O-bound infrastructure (file-system, process-spawning, storage) directly.
-    // Those concerns belong exclusively in driven adapters.
-    // node:crypto is intentionally excluded — it is pure computation (no I/O) and
-    // is already in use across domain/ports/application for hashing/signing.
-    // Note: dep-cruiser resolves 'node:fs' → 'fs' and 'node:child_process' → 'child_process'.
+    // Those concerns belong exclusively in driven adapters. node:crypto is
+    // excluded — it is pure computation (no I/O) already used in domain/ports.
+    // dep-cruiser resolves 'node:fs' → 'fs' and 'node:child_process' → 'child_process'.
     ban(String.raw`^packages/host/src/(domain|application|ports)/`, String.raw`^(fs|child_process)$`, {
       name: 'no-infra-import-outside-adapters',
     }),

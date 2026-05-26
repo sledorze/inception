@@ -24,7 +24,6 @@ import { L2_RECENCY_KEY } from '../../src/application/l2RecencyAutoStep.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../../src/ports/driven/WorkflowStore.ts'
-import { makeSessionId } from '../../src/domain/ids.ts'
 
 const WORKFLOW = makeL2CycleHuntWorkflow()
 const RUN_ID = 'test-hunt-run-1'
