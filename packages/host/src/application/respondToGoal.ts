@@ -3,7 +3,7 @@ import { LanguageModel } from 'effect/unstable/ai'
 import type { LanguageModel as LanguageModelNS, Tool } from 'effect/unstable/ai'
 import { ClarifyRequestedPayload, EventKind, GoalSubmittedPayload } from '../domain/events.ts'
 import { CorrelationId, nextCorrelationId, type SessionId } from '../domain/ids.ts'
-import { CurrentCorrelationId, CurrentTenantId } from '../domain/tracing.ts'
+import { CurrentCorrelationId, CurrentSessionId, CurrentTenantId } from '../domain/tracing.ts'
 import { DataHandleRegistry } from '../ports/driven/DataHandle.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import type { StoredEvent } from '../ports/driven/EventStore.ts'
@@ -112,7 +112,7 @@ export const makeRespondToGoal = <Tools extends Record<string, Tool.Any>>(
       }),
       CurrentCorrelationId,
       newCorrelationId,
-    )
+    ).pipe(Effect.provideService(CurrentSessionId, sessionId))
 
     yield* store.append({
       actor: 'host',

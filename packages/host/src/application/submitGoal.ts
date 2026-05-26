@@ -3,7 +3,7 @@ import type { Tool } from 'effect/unstable/ai'
 import type { LanguageModel as LanguageModelNS } from 'effect/unstable/ai'
 import { EventKind } from '../domain/events.ts'
 import { bootstrapSessionId, nextCorrelationId } from '../domain/ids.ts'
-import { CurrentTenantId } from '../domain/tracing.ts'
+import { CurrentSessionId, CurrentTenantId } from '../domain/tracing.ts'
 import { DataHandleRegistry } from '../ports/driven/DataHandle.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { ToolRegistry } from '../ports/driven/ToolRegistry.ts'
@@ -76,6 +76,7 @@ export const makeSubmitGoal = <Tools extends Record<string, Tool.Any>>(
     }
 
     const response = yield* runAgentLoop(brief, toolkit, correlationId).pipe(
+      Effect.provideService(CurrentSessionId, sessionId),
       Effect.onError(cause =>
         DateTime.now.pipe(
           Effect.flatMap(now =>

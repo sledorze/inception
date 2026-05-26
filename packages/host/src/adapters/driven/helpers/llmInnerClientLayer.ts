@@ -9,9 +9,8 @@ import * as HttpClient from 'effect/unstable/http/HttpClient'
 import * as HttpClientRequest from 'effect/unstable/http/HttpClientRequest'
 import * as HttpClientResponse from 'effect/unstable/http/HttpClientResponse'
 import { EventKind } from '../../../domain/events.ts'
-import { untracedSessionId } from '../../../domain/ids.ts'
 import { LlmConnectivity } from '../../../domain/llmConnectivity.ts'
-import { CurrentCorrelationId } from '../../../domain/tracing.ts'
+import { CurrentCorrelationId, CurrentSessionId } from '../../../domain/tracing.ts'
 import type { EventStore } from '../../../ports/driven/EventStore.ts'
 import { Settings } from '../../../ports/driven/Settings.ts'
 
@@ -118,7 +117,7 @@ export const makeInnerClientLayer = (
                       occurredAt: DateTime.formatIso(yield* DateTime.now),
                       payload: { message: msg },
                       schemaV: 1,
-                      sessionId: untracedSessionId,
+                      sessionId: yield* CurrentSessionId,
                       storyRef: 'untraced',
                       tenantId: 'default',
                     })
@@ -138,7 +137,7 @@ export const makeInnerClientLayer = (
                       occurredAt: DateTime.formatIso(yield* DateTime.now),
                       payload: { model, reasoningText: reasoning },
                       schemaV: 1,
-                      sessionId: untracedSessionId,
+                      sessionId: yield* CurrentSessionId,
                       storyRef: 'untraced',
                       tenantId: 'default',
                     })

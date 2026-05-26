@@ -20,8 +20,7 @@ import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai-compat'
 import { FetchHttpClient } from 'effect/unstable/http'
 import { makeInnerClientLayer } from './helpers/llmInnerClientLayer.ts'
 import { EventKind } from '../../domain/events.ts'
-import { untracedSessionId } from '../../domain/ids.ts'
-import { CurrentCorrelationId } from '../../domain/tracing.ts'
+import { CurrentCorrelationId, CurrentSessionId } from '../../domain/tracing.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import { LlmRouter } from '../../ports/driven/LlmRouter.ts'
 import { Settings } from '../../ports/driven/Settings.ts'
@@ -87,7 +86,7 @@ const makeTelemetryLayer = (
                         success: false,
                       },
                       schemaV: 1,
-                      sessionId: untracedSessionId,
+                      sessionId: yield* CurrentSessionId,
                       storyRef: 'untraced',
                       tenantId: 'default',
                     })
@@ -114,7 +113,7 @@ const makeTelemetryLayer = (
                 success: true,
               },
               schemaV: 1,
-              sessionId: untracedSessionId,
+              sessionId: yield* CurrentSessionId,
               storyRef: 'untraced',
               tenantId: 'default',
             })
@@ -170,7 +169,7 @@ const makeTelemetryLayer = (
                                 success: false,
                               },
                               schemaV: 1,
-                              sessionId: untracedSessionId,
+                              sessionId: yield* CurrentSessionId,
                               storyRef: 'untraced',
                               tenantId: 'default',
                             })
@@ -193,7 +192,7 @@ const makeTelemetryLayer = (
                         occurredAt: DateTime.formatIso(yield* DateTime.now),
                         payload: { durationMs: endMs - startMs, model, success: true },
                         schemaV: 1,
-                        sessionId: untracedSessionId,
+                        sessionId: yield* CurrentSessionId,
                         storyRef: 'untraced',
                         tenantId: 'default',
                       })

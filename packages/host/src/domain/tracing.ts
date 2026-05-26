@@ -1,5 +1,5 @@
 import { Context } from 'effect'
-import { bootstrapCorrelationId, type CorrelationId } from './ids.ts'
+import { bootstrapCorrelationId, type CorrelationId, makeSessionId, type SessionId, untracedSessionId } from './ids.ts'
 
 export const CurrentCorrelationId = Context.Reference<CorrelationId>('@app/host/CurrentCorrelationId', {
   defaultValue: () => bootstrapCorrelationId,
@@ -10,6 +10,14 @@ export const CurrentCorrelationId = Context.Reference<CorrelationId>('@app/host/
 // Default 'default' keeps bootstrap/seed events correctly scoped.
 export const CurrentTenantId = Context.Reference<string>('@app/host/CurrentTenantId', {
   defaultValue: () => 'default',
+})
+
+// Session ID for the currently active user or workflow run.
+// Default is untracedSessionId so LLM events emitted outside a session context remain
+// queryable (under 'untraced') without crashing. Callers set this via Effect.provideService.
+export { makeSessionId }
+export const CurrentSessionId = Context.Reference<SessionId>('@app/host/CurrentSessionId', {
+  defaultValue: () => untracedSessionId,
 })
 
 // Identity of the current agent session actor (§9 taxonomy).

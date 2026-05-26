@@ -15,7 +15,7 @@ import type { WorkflowStep } from '../../../domain/workflow.ts'
 import { EventKind, WorkflowClueSurfacedPayload, WorkflowJudgementRenderedPayload } from '../../../domain/events.ts'
 import type { CorrelationId } from '../../../domain/ids.ts'
 import { makeSessionId } from '../../../domain/ids.ts'
-import { CurrentTenantId } from '../../../domain/tracing.ts'
+import { CurrentSessionId, CurrentTenantId } from '../../../domain/tracing.ts'
 import { WorkflowJudge } from '../../../domain/workflowJudge.ts'
 import { EventStore } from '../../../ports/driven/EventStore.ts'
 import { HostStepKeyPrefix, HostStepRegistry, type HostStepError } from '../../../ports/driven/HostStepRegistry.ts'
@@ -150,11 +150,15 @@ const runJudgementStep = (step: WorkflowStep, ctx: RunStepCtx): Effect.Effect<vo
     const tenantId = yield* CurrentTenantId
     const sessionId = makeSessionId(ctx.runId)
 
-    const verdict = yield* judge.run({
-      actor: step.judgeActor ?? 'claude',
-      correlationId: ctx.correlationId,
-      prompt: step.promptTemplate ?? '',
-    })
+    const verdict = yield* Effect.provideService(
+      judge.run({
+        actor: step.judgeActor ?? 'claude',
+        correlationId: ctx.correlationId,
+        prompt: step.promptTemplate ?? '',
+      }),
+      CurrentSessionId,
+      sessionId,
+    )
 
     const payload = {
       judgeActor: step.judgeActor ?? 'claude',
