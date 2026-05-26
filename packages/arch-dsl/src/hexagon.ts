@@ -193,7 +193,6 @@ export const defineWorkspace = (def: WorkspaceDef) => {
     forbidden,
     options: {
       doNotFollow: { path: 'node_modules' },
-      exclude: { path: 'DONOTCOMMIT' },
       moduleSystems: ['es6', 'cjs'],
       reporterOptions: { text: { highlightFocused: true } },
       // PAIN `dep-cruiser-workspace-alias-resolution-gap`: dep-cruiser
