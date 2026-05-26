@@ -1,3 +1,6 @@
-export type { Biparser, TerminalParser, ParseResult } from './parser.ts'
+export type { Biparser, TerminalParser, ParseResult, PrependPrefix } from './parser.ts'
 export { ParseError, literal, string, int, slash, query, emptyPrintState } from './parser.ts'
-export { toPath } from './print.ts'
+export { toPath, toPathPattern } from './print.ts'
+export type { RouteBuilder } from './route.ts'
+export { route } from './route.ts'
+export { prefix } from './prefix.ts'

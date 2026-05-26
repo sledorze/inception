@@ -15,3 +15,13 @@ export function toPath<A>(parser: Biparser<A>, value: A): string {
   const qs = state.queryParams.toString()
   return `/${segs}${qs ? `?${qs}` : ''}`
 }
+
+/**
+ * Returns the react-router path pattern for this parser as a literal type.
+ * Prepends '/' to `parser.pattern`.
+ *
+ * @example toPathPattern(literal('users').pipe(slash(string('id'))))  // '/users/:id'
+ */
+export function toPathPattern<P extends string>(parser: { readonly pattern: P }): `/${P}` {
+  return `/${parser.pattern}`
+}

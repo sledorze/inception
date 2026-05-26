@@ -1,6 +1,5 @@
-import { pipe } from 'effect'
 import * as Schema from 'effect/Schema'
-import { literal, slash, string, query, toPath } from '@app/router'
+import { prefix, route, toPath, toPathPattern } from '@app/router'
 
 const RunsFilterSchema = Schema.Struct({
   order: Schema.optional(Schema.Literals(['newest', 'oldest'])),
@@ -9,34 +8,54 @@ const RunsFilterSchema = Schema.Struct({
 })
 export type RunsFilter = Schema.Schema.Type<typeof RunsFilterSchema>
 
-export const workflowRunsIndex = pipe(literal('workflows'), slash(literal('runs')), query(RunsFilterSchema))
-export const workflowRunDetail = pipe(literal('workflows'), slash(literal('runs')), slash(string('runId')))
-const sessionDetail = pipe(literal('observability'), slash(literal('sessions')), slash(string('sessionId')))
-const proposalDetail = pipe(literal('governance'), slash(literal('proposals')), slash(string('contentHash')))
-const devtoolsTab = pipe(literal('devtools'), slash(string('tool')))
+const workflowRoutes = prefix('workflows', {
+  runs: prefix('runs', {
+    detail: route().param('runId'),
+    index: route().query(RunsFilterSchema),
+  }),
+})
 
-/** Path strings for react-router's <Route path=...> — single source of truth. */
+const observabilityRoutes = prefix('observability', {
+  sessions: prefix('sessions', {
+    detail: route().param('sessionId'),
+  }),
+})
+
+const governanceRoutes = prefix('governance', {
+  proposals: prefix('proposals', {
+    detail: route().param('contentHash'),
+  }),
+})
+
+const devtoolsRoutes = prefix('devtools', {
+  tab: route().param('tool'),
+})
+
+export const workflowRunsIndex = workflowRoutes.runs.index
+export const workflowRunDetail = workflowRoutes.runs.detail
+
+/** Path strings for react-router's <Route path=...> — derived from parser patterns. */
 export const paths = {
   config: '/config',
   dashboard: '/',
   devtools: '/devtools',
-  devtoolsTab: '/devtools/:tool',
+  devtoolsTab: toPathPattern(devtoolsRoutes.tab),
   docs: '/docs',
   governance: '/governance',
   observability: '/observability',
   painTags: '/pain/tags',
-  proposalDetail: '/governance/proposals/:contentHash',
-  sessionDetail: '/observability/sessions/:sessionId',
-  workflowRunDetail: '/workflows/runs/:runId',
-  workflowRunsIndex: '/workflows/runs',
+  proposalDetail: toPathPattern(governanceRoutes.proposals.detail),
+  sessionDetail: toPathPattern(observabilityRoutes.sessions.detail),
+  workflowRunDetail: toPathPattern(workflowRoutes.runs.detail),
+  workflowRunsIndex: toPathPattern(workflowRoutes.runs.index),
   workflows: '/workflows',
 } as const
 
 /** Typed URL builders for <Link to=...> and navigate() calls. */
 export const href = {
-  devtoolsTab: (p: { tool: string }) => toPath(devtoolsTab, p),
-  proposalDetail: (p: { contentHash: string }) => toPath(proposalDetail, p),
-  sessionDetail: (p: { sessionId: string }) => toPath(sessionDetail, p),
-  workflowRunDetail: (p: { runId: string }) => toPath(workflowRunDetail, p),
-  workflowRunsIndex: (f: RunsFilter = {}) => toPath(workflowRunsIndex, f),
+  devtoolsTab: (p: { tool: string }) => toPath(devtoolsRoutes.tab, p),
+  proposalDetail: (p: { contentHash: string }) => toPath(governanceRoutes.proposals.detail, p),
+  sessionDetail: (p: { sessionId: string }) => toPath(observabilityRoutes.sessions.detail, p),
+  workflowRunDetail: (p: { runId: string }) => toPath(workflowRoutes.runs.detail, p),
+  workflowRunsIndex: (f: RunsFilter = {}) => toPath(workflowRoutes.runs.index, f),
 }
