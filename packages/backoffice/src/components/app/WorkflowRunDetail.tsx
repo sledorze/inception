@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router'
 import { useRouteMatch } from '@app/router/react'
 import { Card } from '@app/design-system/card'
 import { sessionEventsAtom, sessionEventsView } from '../../atoms.ts'
-import { workflowRunDetail } from '../../routes.ts'
+import { paths, workflowRunDetail } from '../../routes.ts'
 import { DetailHeader } from './DetailHeader.tsx'
 import { WorkflowStepRow } from './WorkflowStepRow.tsx'
 import { WorkflowStepStatusBadge } from './WorkflowStepStatusBadge.tsx'
@@ -39,7 +39,7 @@ export function WorkflowRunDetail() {
           id={runId}
           loaded={events !== null}
           loading={loading}
-          onBack={() => navigate('/workflows')}
+          onBack={() => navigate(paths.workflows)}
           onRefresh={refresh}
         />
       </div>

@@ -12,16 +12,18 @@ interface Props {
   onLogout: () => void
 }
 
+import { paths } from '../../routes.ts'
+
 const NAV = [
-  { icon: LayoutDashboard, label: 'Overview', to: '/' },
-  { icon: Activity, label: 'Observability', to: '/observability' },
-  { icon: ShieldCheck, label: 'Governance', to: '/governance' },
-  { icon: GitBranch, label: 'Workflows', to: '/workflows' },
-  { icon: GitBranch, label: 'Workflow Runs', to: '/workflows/runs' },
-  { icon: Tag, label: 'PAIN Tags', to: '/pain/tags' },
-  { icon: Wrench, label: 'Dev tools', to: '/devtools' },
-  { icon: BookOpen, label: 'Docs', to: '/docs' },
-  { icon: Settings, label: 'Config', to: '/config' },
+  { icon: LayoutDashboard, label: 'Overview', to: paths.dashboard },
+  { icon: Activity, label: 'Observability', to: paths.observability },
+  { icon: ShieldCheck, label: 'Governance', to: paths.governance },
+  { icon: GitBranch, label: 'Workflows', to: paths.workflows },
+  { icon: GitBranch, label: 'Workflow Runs', to: paths.workflowRunsIndex },
+  { icon: Tag, label: 'PAIN Tags', to: paths.painTags },
+  { icon: Wrench, label: 'Dev tools', to: paths.devtools },
+  { icon: BookOpen, label: 'Docs', to: paths.docs },
+  { icon: Settings, label: 'Config', to: paths.config },
 ] as const
 
 const navBase =

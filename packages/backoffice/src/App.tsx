@@ -37,20 +37,20 @@ export function App() {
     <BrowserRouter>
       <AppShell onLogout={handleLogout}>
         <Routes>
-          <Route element={<Dashboard />} path="/" />
-          <Route element={<ObservabilitySection />} path="/observability" />
-          <Route element={<ObservabilitySection />} path="/observability/sessions/:sessionId" />
-          <Route element={<GovernanceSection />} path="/governance" />
-          <Route element={<GovernanceSection />} path="/governance/proposals/:contentHash" />
-          <Route element={<DevToolsSection />} path="/devtools" />
-          <Route element={<DevToolsSection />} path="/devtools/:tool" />
-          <Route element={<ConfigSection />} path="/config" />
-          <Route element={<Workflows />} path="/workflows" />
+          <Route element={<Dashboard />} path={paths.dashboard} />
+          <Route element={<ObservabilitySection />} path={paths.observability} />
+          <Route element={<ObservabilitySection />} path={paths.sessionDetail} />
+          <Route element={<GovernanceSection />} path={paths.governance} />
+          <Route element={<GovernanceSection />} path={paths.proposalDetail} />
+          <Route element={<DevToolsSection />} path={paths.devtools} />
+          <Route element={<DevToolsSection />} path={paths.devtoolsTab} />
+          <Route element={<ConfigSection />} path={paths.config} />
+          <Route element={<Workflows />} path={paths.workflows} />
           <Route element={<WorkflowRunsIndex />} path={paths.workflowRunsIndex} />
           <Route element={<WorkflowRunDetail />} path={paths.workflowRunDetail} />
-          <Route element={<PainTagsPage />} path="/pain/tags" />
-          <Route element={<DocsSection />} path="/docs" />
-          <Route element={<Navigate replace to="/observability" />} path="*" />
+          <Route element={<PainTagsPage />} path={paths.painTags} />
+          <Route element={<DocsSection />} path={paths.docs} />
+          <Route element={<Navigate replace to={paths.observability} />} path="*" />
         </Routes>
       </AppShell>
     </BrowserRouter>

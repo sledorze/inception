@@ -1,4 +1,5 @@
 import { Navigate, NavLink, useParams } from 'react-router'
+import { href } from '../../routes.ts'
 import { cn } from '@app/design-system/utils'
 import { CallCapability } from './CallCapability.tsx'
 import { ListTools } from './ListTools.tsx'
@@ -21,7 +22,7 @@ export function DevToolsSection() {
   const { tool } = useParams()
 
   if (tool === undefined || !(tool in TOOLS)) {
-    return <Navigate replace to="/devtools/call" />
+    return <Navigate replace to={href.devtoolsTab({ tool: 'call' })} />
   }
 
   const { El } = TOOLS[tool as keyof typeof TOOLS]
@@ -33,7 +34,7 @@ export function DevToolsSection() {
           <NavLink
             className={({ isActive }) => cn(navBase, isActive ? navActive : navInactive)}
             key={k}
-            to={`/devtools/${k}`}
+            to={href.devtoolsTab({ tool: k })}
           >
             {TOOLS[k].label}
           </NavLink>

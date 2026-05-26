@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { href } from '../../routes.ts'
 import { useAtomRefresh, useAtomSet, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
@@ -80,7 +81,7 @@ export function Proposals() {
               {promoteView.waiting ? 'Promoting…' : 'Promote'}
             </Button>
             <Button
-              onClick={() => navigate(`/governance/proposals/${p.contentHash}`)}
+              onClick={() => navigate(href.proposalDetail({ contentHash: p.contentHash }))}
               size="sm"
               type="button"
               variant="ghost"
