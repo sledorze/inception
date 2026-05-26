@@ -116,7 +116,16 @@ export const sessionEventsRoute = HttpRouter.add(
               e.kind === EventKind.ClarifyAnswered ||
               e.kind === EventKind.ExchangeFlagged ||
               e.kind === EventKind.ScriptExecuted ||
-              e.kind === EventKind.SessionDeleted
+              e.kind === EventKind.SessionDeleted ||
+              e.kind === EventKind.WorkflowRunRequested ||
+              e.kind === EventKind.WorkflowRunStarted ||
+              e.kind === EventKind.WorkflowRunCompleted ||
+              e.kind === EventKind.WorkflowRunFailed ||
+              e.kind === EventKind.WorkflowStepStarted ||
+              e.kind === EventKind.WorkflowStepCompleted ||
+              e.kind === EventKind.WorkflowStepFailed ||
+              e.kind === EventKind.WorkflowClueSurfaced ||
+              e.kind === EventKind.WorkflowJudgementRendered
             ) ?
               e.payload
             : '[redacted]',

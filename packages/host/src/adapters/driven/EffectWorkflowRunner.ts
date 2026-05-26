@@ -15,6 +15,7 @@ import { Cause, Clock, DateTime, Effect, Layer, Schema, Scope } from 'effect'
 import { Activity, Workflow as EffWf } from 'effect/unstable/workflow'
 import { WorkflowEngine } from 'effect/unstable/workflow/WorkflowEngine'
 import { runStep } from './helpers/runStep.ts'
+import { WorkflowJudge } from '../../domain/workflowJudge.ts'
 import { WorkflowRun as WorkflowRunSchema, topologicalSort } from '../../domain/workflow.ts'
 import type { Workflow as DomainWorkflow, WorkflowRun } from '../../domain/workflow.ts'
 import { EventKind } from '../../domain/events.ts'
@@ -41,6 +42,9 @@ export const EffectWorkflowRunner = {
       const hostStepRegistry = yield* HostStepRegistry
       const fitnessLedger = yield* FitnessLedger
       const engine = yield* WorkflowEngine
+      // WorkflowJudge is a Context.Reference captured here so Activity fibers —
+      // which may not inherit the outer runtime context — get the correct adapter.
+      const judge = yield* WorkflowJudge
 
       type CompiledWf = ReturnType<typeof compileDefinition>
       const wfCache = new Map<string, CompiledWf>()
@@ -99,6 +103,7 @@ export const EffectWorkflowRunner = {
 
             yield* Activity.make({
               execute: runStep(step, { correlationId, runId: payload.runId, workflowId: def.id }).pipe(
+                Effect.provideService(WorkflowJudge, judge),
                 Effect.provideService(SandboxExecutor, sandboxExec),
                 Effect.provideService(EventStore, eventStore),
                 Effect.provideService(HostStepRegistry, hostStepRegistry),
