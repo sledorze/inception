@@ -8,7 +8,7 @@ import { Select } from '@app/design-system/select'
 import { cn } from '@app/design-system/utils'
 import type { WorkflowRunSummary } from '../../atoms.ts'
 import { workflowRunsAtom, workflowRunsView } from '../../atoms.ts'
-import { workflowRunsIndex, type RunsFilter } from '../../routes.ts'
+import { href, workflowRunsIndex, type RunsFilter } from '../../routes.ts'
 import { WorkflowRunRow } from './WorkflowRunRow.tsx'
 
 type StatusFilter = NonNullable<RunsFilter['status']>
@@ -116,7 +116,7 @@ export function WorkflowRunsIndex() {
 
       <div className="space-y-2">
         {visible.map(run => (
-          <Link className="block" key={run.runId} to={`/workflows/runs/${run.runId}`}>
+          <Link className="block" key={run.runId} to={href.workflowRunDetail({ runId: run.runId })}>
             <WorkflowRunRow run={run} />
           </Link>
         ))}

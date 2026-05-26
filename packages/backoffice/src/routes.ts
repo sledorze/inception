@@ -2,7 +2,7 @@ import { pipe } from 'effect'
 import * as Schema from 'effect/Schema'
 import { literal, slash, string, query, toPath } from '@app/router'
 
-export const RunsFilterSchema = Schema.Struct({
+const RunsFilterSchema = Schema.Struct({
   order: Schema.optional(Schema.Literals(['newest', 'oldest'])),
   status: Schema.optional(Schema.Literals(['all', 'running', 'completed', 'failed', 'cancelled'])),
   workflow: Schema.optional(Schema.String),
