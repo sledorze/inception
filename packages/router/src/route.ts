@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect'
 import type * as Schema from 'effect/Schema'
 import type { Biparser, PrependPrefix, TerminalParser } from './parser.ts'
-import { emptyPrintState, int, literal, query, slash, string } from './parser.ts'
+import { int, literal, query, slash, string } from './parser.ts'
 
 /**
  * A Biparser augmented with fluent builder methods for ergonomic route definition.
@@ -88,5 +88,3 @@ export function route<A extends string, B extends string, C extends string, D ex
 export function route(...segs: string[]): RouteBuilder<any, any> {
   return makeRouteBuilder(fromLiterals(segs))
 }
-
-export { emptyPrintState }
