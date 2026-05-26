@@ -14,6 +14,7 @@
 import type { Context } from 'effect'
 import { Cause, Clock, Config, DateTime, Effect, Layer, Option, Redacted, Ref, Result, Schema, Stream } from 'effect'
 import { LanguageModel } from 'effect/unstable/ai'
+import type * as AiResponse from 'effect/unstable/ai/Response'
 import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai-compat'
 import * as HttpClient from 'effect/unstable/http/HttpClient'
 import * as HttpClientRequest from 'effect/unstable/http/HttpClientRequest'
@@ -203,11 +204,10 @@ const makeTelemetryLayer = (
     Effect.gen(function* () {
       const inner = yield* LanguageModel.LanguageModel
 
-      const wrapEffect = (callEffect: Effect.Effect<any, any, any>) =>
+      const wrapEffect = <A, E, R>(callEffect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
         Effect.gen(function* () {
           const startMs = yield* Clock.currentTimeMillis
           const correlationId = yield* CurrentCorrelationId
-          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
           const response = yield* callEffect.pipe(
             Effect.tapCause(cause =>
               Cause.hasInterruptsOnly(cause) ?
@@ -236,6 +236,7 @@ const makeTelemetryLayer = (
             ),
           )
           const endMs = yield* Clock.currentTimeMillis
+          const usage = (response as unknown as { readonly usage?: AiResponse.Usage }).usage
           yield* eventStore
             .append({
               actor: 'host',
@@ -243,12 +244,12 @@ const makeTelemetryLayer = (
               kind: EventKind.LlmCallCompleted,
               occurredAt: DateTime.formatIso(yield* DateTime.now),
               payload: {
-                completionTokens: (response as any).usage?.outputTokens?.total as number | undefined,
+                completionTokens: usage?.outputTokens.total,
                 durationMs: endMs - startMs,
                 model,
-                promptTokens: (response as any).usage?.inputTokens?.total as number | undefined,
-                ...((response as any).usage?.outputTokens?.reasoning !== undefined ?
-                  { reasoningTokens: (response as any).usage.outputTokens.reasoning as number }
+                promptTokens: usage?.inputTokens.total,
+                ...(usage?.outputTokens.reasoning !== undefined ?
+                  { reasoningTokens: usage.outputTokens.reasoning }
                 : {}),
                 success: true,
               },
@@ -265,13 +266,13 @@ const makeTelemetryLayer = (
         generateObject: ((options: unknown) =>
           wrapEffect(
             // @effect-diagnostics-next-line anyUnknownInErrorContext:off
-            (inner.generateObject as (o: any) => Effect.Effect<any, any, any>)(options),
+            (inner.generateObject as (o: unknown) => Effect.Effect<unknown, unknown, unknown>)(options),
           )) as LanguageModel.Service['generateObject'],
 
         generateText: ((options: unknown) =>
           wrapEffect(
             // @effect-diagnostics-next-line anyUnknownInErrorContext:off
-            (inner.generateText as (o: any) => Effect.Effect<any, any, any>)(options),
+            (inner.generateText as (o: unknown) => Effect.Effect<unknown, unknown, unknown>)(options),
           )) as LanguageModel.Service['generateText'],
 
         streamText: ((options: unknown) =>
@@ -280,7 +281,7 @@ const makeTelemetryLayer = (
               const startMs = yield* Clock.currentTimeMillis
               const correlationId = yield* CurrentCorrelationId
               const failedRef = yield* Ref.make(false)
-              return (inner.streamText as (o: any) => Stream.Stream<any, any, any>)(options).pipe(
+              return (inner.streamText as (o: unknown) => Stream.Stream<unknown, unknown, unknown>)(options).pipe(
                 Stream.tapCause(cause =>
                   Cause.hasInterruptsOnly(cause) ?
                     Effect.void
