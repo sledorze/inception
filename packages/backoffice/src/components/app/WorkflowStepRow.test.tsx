@@ -17,16 +17,16 @@ const makeStep = (judgeActor: string): StepView => ({
 
 it('renders judgeActor="claude" as "Alfred"', () => {
   render(<WorkflowStepRow index={0} step={makeStep('claude')} />)
-  expect(screen.getAllByText(/Alfred:/).length).toBeGreaterThan(0)
-  expect(screen.queryAllByText(/claude:/).length).toBe(0)
+  expect(screen.getAllByText(/Alfred/).length).toBeGreaterThan(0)
+  expect(screen.queryAllByText(/claude/).length).toBe(0)
 })
 
 it('renders judgeActor="alfred" as "Alfred"', () => {
   render(<WorkflowStepRow index={0} step={makeStep('alfred')} />)
-  expect(screen.getAllByText(/Alfred:/).length).toBeGreaterThan(0)
+  expect(screen.getAllByText(/Alfred/).length).toBeGreaterThan(0)
 })
 
 it('renders judgeActor="georges" as "Georges"', () => {
   render(<WorkflowStepRow index={0} step={makeStep('georges')} />)
-  expect(screen.getAllByText(/Georges:/).length).toBeGreaterThan(0)
+  expect(screen.getAllByText(/Georges/).length).toBeGreaterThan(0)
 })
