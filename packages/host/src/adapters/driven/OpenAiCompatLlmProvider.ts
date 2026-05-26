@@ -12,8 +12,10 @@
  *   17.7 — emit LlmCallCompleted with timing + token counts via LanguageModel telemetry wrapper.
  */
 import type { Context } from 'effect'
-import { Cause, Clock, Config, DateTime, Effect, Layer, Option, Redacted, Ref, Schema, Stream } from 'effect'
+import { Cause, Clock, Config, DateTime, Effect, Layer, Option, Redacted, Ref, Result, Schema, Stream } from 'effect'
 import { LanguageModel } from 'effect/unstable/ai'
+import type * as AiResponse from 'effect/unstable/ai/Response'
+import type * as Tool from 'effect/unstable/ai/Tool'
 import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai-compat'
 import * as HttpClient from 'effect/unstable/http/HttpClient'
 import * as HttpClientRequest from 'effect/unstable/http/HttpClientRequest'
@@ -21,6 +23,7 @@ import * as HttpClientResponse from 'effect/unstable/http/HttpClientResponse'
 import { FetchHttpClient } from 'effect/unstable/http'
 import { EventKind } from '../../domain/events.ts'
 import { untracedSessionId } from '../../domain/ids.ts'
+import { LlmConnectivity } from '../../domain/llmConnectivity.ts'
 import { CurrentCorrelationId } from '../../domain/tracing.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import { Settings } from '../../ports/driven/Settings.ts'
@@ -73,8 +76,13 @@ const extractErrorClass = (cause: Cause.Cause<unknown>): string =>
 
 // Effect-based HttpClient middleware: P52 URL rewriting + P7 reasoning content + P10 shape alert.
 // Replaces the old makeReasoningAwareFetch Promise bridge — no .then() chains needed.
-// eventStore is captured from the outer Layer.unwrap closure; Settings is read per-request via
-// Effect.serviceOption (returns None when absent, skips URL rewriting in tests).
+// eventStore + conn are captured from the outer Layer.unwrap closure; Settings is captured at
+// layer-build time (where settingsLayer IS provided) and .get() is called per-request to read the
+// live Ref — this ensures Activity fibers (which don't inherit Settings in their context) still
+// get the correct URL without needing Settings re-provided at call time.
+// On TransportError the middleware records the error via LlmConnectivity, blocks until the URL
+// changes (STM TxRef.awaitUrlChange), then retries — so no request ever fails permanently due
+// to a connectivity issue.
 const makeInnerClientLayer = (
   bootApiUrl: string,
   eventStore: Context.Service.Shape<typeof EventStore>,
@@ -82,82 +90,102 @@ const makeInnerClientLayer = (
   Layer.effect(
     HttpClient.HttpClient,
     Effect.gen(function* () {
+      const conn = yield* LlmConnectivity
+      // P52: capture Settings at layer-build time (it IS in scope here via Layer.provide(settingsLayer)).
+      // Per-request, call settings.get() to read the live Ref — URL changes take effect immediately
+      // without needing Settings in the Activity fiber context at call time.
+      const maybeSettings = yield* Effect.serviceOption(Settings)
       const baseClient = yield* HttpClient.HttpClient
       return HttpClient.transform(baseClient, (effect, request) =>
         Effect.gen(function* () {
-          // P52: replace boot URL with live Settings URL per-request.
-          const maybeSettings = yield* Effect.serviceOption(Settings)
-          const liveBaseUrl =
-            Option.isSome(maybeSettings) ?
-              yield* maybeSettings.value.get().pipe(
-                Effect.map(s => (s.llmBaseUrl !== '' ? s.llmBaseUrl : null) as string | null),
-                Effect.orElseSucceed(() => null as string | null),
-              )
-            : null
+          for (;;) {
+            // P52: re-read live URL each iteration so retries pick up the newly saved URL.
+            const liveBaseUrl =
+              Option.isSome(maybeSettings) ?
+                yield* maybeSettings.value.get().pipe(
+                  Effect.map(s => (s.llmBaseUrl !== '' ? s.llmBaseUrl : null) as string | null),
+                  Effect.orElseSucceed(() => null as string | null),
+                )
+              : null
 
-          const resolvedEffect =
-            liveBaseUrl !== null ?
-              baseClient.postprocess(
-                Effect.succeed(HttpClientRequest.setUrl(request, rewriteUrl(request.url, bootApiUrl, liveBaseUrl))),
-              )
-            : effect
+            const capturedUrl = liveBaseUrl ?? bootApiUrl
+            const resolvedEffect =
+              liveBaseUrl !== null ?
+                baseClient.postprocess(
+                  Effect.succeed(HttpClientRequest.setUrl(request, rewriteUrl(request.url, bootApiUrl, liveBaseUrl))),
+                )
+              : effect
 
-          const response = yield* resolvedEffect
+            const res = yield* Effect.result(resolvedEffect)
 
-          // P7 + P10: only process JSON responses.
-          const ct = response.headers['content-type'] ?? ''
-          if (!ct.includes('application/json')) {
-            return response
-          }
-
-          const rawBody = yield* response.json
-
-          if (Option.isNone(decodeResponseBody(rawBody))) {
-            return HttpClientResponse.fromWeb(response.request, Response.json(rawBody, { status: response.status }))
-          }
-
-          const rawObj = rawBody as Record<string, unknown> // cast: decodeResponseBody confirmed rawBody is an object
-          const choices = rawObj['choices']
-          if (Array.isArray(choices)) {
-            for (const choice of choices) {
-              const msg = (choice as Record<string, unknown>)['message'] // cast: choices elements are unknown
-              if (msg === undefined || msg === null) {
+            if (Result.isFailure(res)) {
+              const err = res.failure
+              if (err.reason._tag === 'TransportError') {
+                yield* conn.setError(capturedUrl, err.message)
+                yield* conn.awaitUrlChange(capturedUrl)
                 continue
               }
+              return yield* err
+            }
 
-              const decoded = decodeLmMessage(msg)
-              if (Option.isNone(decoded)) {
-                // P10: unknown message shape — persist event, continue.
-                yield* eventStore
-                  .append({
-                    actor: 'host',
-                    correlationId: yield* CurrentCorrelationId,
-                    kind: EventKind.UnknownShapeObserved,
-                    occurredAt: DateTime.formatIso(yield* DateTime.now),
-                    payload: { message: msg },
-                    schemaV: 1,
-                    sessionId: untracedSessionId,
-                    storyRef: 'untraced',
-                    tenantId: 'default',
-                  })
-                  .pipe(Effect.orDie)
-                continue
-              }
+            const response = res.success
+            yield* conn.setOk(capturedUrl)
 
-              // P7: when content is blank and reasoning_content is present, promote it.
-              const { content, reasoning_content: reasoning } = decoded.value
-              if (
-                (content === null || content === undefined || content.trim() === '') &&
-                reasoning !== undefined &&
-                reasoning.length > 0
-              ) {
-                ;(msg as Record<string, unknown>)['content'] = reasoning // cast: decodeLmMessage confirmed msg is an object
+            // P7 + P10: only process JSON responses.
+            const ct = response.headers['content-type'] ?? ''
+            if (!ct.includes('application/json')) {
+              return response
+            }
+
+            const rawBody = yield* response.json
+
+            if (Option.isNone(decodeResponseBody(rawBody))) {
+              return HttpClientResponse.fromWeb(response.request, Response.json(rawBody, { status: response.status }))
+            }
+
+            const rawObj = rawBody as Record<string, unknown> // cast: decodeResponseBody confirmed rawBody is an object
+            const choices = rawObj['choices']
+            if (Array.isArray(choices)) {
+              for (const choice of choices) {
+                const msg = (choice as Record<string, unknown>)['message'] // cast: choices elements are unknown
+                if (msg === undefined || msg === null) {
+                  continue
+                }
+
+                const decoded = decodeLmMessage(msg)
+                if (Option.isNone(decoded)) {
+                  // P10: unknown message shape — persist event, continue.
+                  yield* eventStore
+                    .append({
+                      actor: 'host',
+                      correlationId: yield* CurrentCorrelationId,
+                      kind: EventKind.UnknownShapeObserved,
+                      occurredAt: DateTime.formatIso(yield* DateTime.now),
+                      payload: { message: msg },
+                      schemaV: 1,
+                      sessionId: untracedSessionId,
+                      storyRef: 'untraced',
+                      tenantId: 'default',
+                    })
+                    .pipe(Effect.orDie)
+                  continue
+                }
+
+                // P7: when content is blank and reasoning_content is present, promote it.
+                const { content, reasoning_content: reasoning } = decoded.value
+                if (
+                  (content === null || content === undefined || content.trim() === '') &&
+                  reasoning !== undefined &&
+                  reasoning.length > 0
+                ) {
+                  ;(msg as Record<string, unknown>)['content'] = reasoning // cast: decodeLmMessage confirmed msg is an object
+                }
               }
             }
-          }
 
-          // Reconstruct response; Content-Length would be stale on the original headers.
-          return HttpClientResponse.fromWeb(response.request, Response.json(rawBody, { status: response.status }))
+            // Reconstruct response; Content-Length would be stale on the original headers.
+            return HttpClientResponse.fromWeb(response.request, Response.json(rawBody, { status: response.status }))
+          }
         }),
       ) as unknown as HttpClient.HttpClient
     }),
@@ -177,11 +205,12 @@ const makeTelemetryLayer = (
     Effect.gen(function* () {
       const inner = yield* LanguageModel.LanguageModel
 
-      const wrapEffect = (callEffect: Effect.Effect<any, any, any>) =>
+      const wrapEffect = <A extends { readonly usage: AiResponse.Usage }, E, R>(
+        callEffect: Effect.Effect<A, E, R>,
+      ): Effect.Effect<A, E, R> =>
         Effect.gen(function* () {
           const startMs = yield* Clock.currentTimeMillis
           const correlationId = yield* CurrentCorrelationId
-          // @effect-diagnostics-next-line anyUnknownInErrorContext:off
           const response = yield* callEffect.pipe(
             Effect.tapCause(cause =>
               Cause.hasInterruptsOnly(cause) ?
@@ -210,6 +239,7 @@ const makeTelemetryLayer = (
             ),
           )
           const endMs = yield* Clock.currentTimeMillis
+          const { usage } = response
           yield* eventStore
             .append({
               actor: 'host',
@@ -217,12 +247,12 @@ const makeTelemetryLayer = (
               kind: EventKind.LlmCallCompleted,
               occurredAt: DateTime.formatIso(yield* DateTime.now),
               payload: {
-                completionTokens: (response as any).usage?.outputTokens?.total as number | undefined,
+                completionTokens: usage.outputTokens.total,
                 durationMs: endMs - startMs,
                 model,
-                promptTokens: (response as any).usage?.inputTokens?.total as number | undefined,
-                ...((response as any).usage?.outputTokens?.reasoning !== undefined ?
-                  { reasoningTokens: (response as any).usage.outputTokens.reasoning as number }
+                promptTokens: usage.inputTokens.total,
+                ...(usage.outputTokens.reasoning !== undefined ?
+                  { reasoningTokens: usage.outputTokens.reasoning }
                 : {}),
                 success: true,
               },
@@ -239,13 +269,21 @@ const makeTelemetryLayer = (
         generateObject: ((options: unknown) =>
           wrapEffect(
             // @effect-diagnostics-next-line anyUnknownInErrorContext:off
-            (inner.generateObject as (o: any) => Effect.Effect<any, any, any>)(options),
+            (
+              inner.generateObject as (
+                o: unknown,
+              ) => Effect.Effect<LanguageModel.GenerateTextResponse<Record<string, Tool.Any>>, unknown, unknown>
+            )(options),
           )) as LanguageModel.Service['generateObject'],
 
         generateText: ((options: unknown) =>
           wrapEffect(
             // @effect-diagnostics-next-line anyUnknownInErrorContext:off
-            (inner.generateText as (o: any) => Effect.Effect<any, any, any>)(options),
+            (
+              inner.generateText as (
+                o: unknown,
+              ) => Effect.Effect<LanguageModel.GenerateTextResponse<Record<string, Tool.Any>>, unknown, unknown>
+            )(options),
           )) as LanguageModel.Service['generateText'],
 
         streamText: ((options: unknown) =>
@@ -254,7 +292,7 @@ const makeTelemetryLayer = (
               const startMs = yield* Clock.currentTimeMillis
               const correlationId = yield* CurrentCorrelationId
               const failedRef = yield* Ref.make(false)
-              return (inner.streamText as (o: any) => Stream.Stream<any, any, any>)(options).pipe(
+              return (inner.streamText as (o: unknown) => Stream.Stream<unknown, unknown, unknown>)(options).pipe(
                 Stream.tapCause(cause =>
                   Cause.hasInterruptsOnly(cause) ?
                     Effect.void

@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect'
 import * as HttpRouter from 'effect/unstable/http/HttpRouter'
 import { jsonOk, parseBody, withRole } from '../adapters/driving/http/guards.ts'
+import { LlmConnectivity } from '../domain/llmConnectivity.ts'
 import type { AppSettings } from '../ports/driven/Settings.ts'
 import { AppSettingsSchema, Settings } from '../ports/driven/Settings.ts'
 
@@ -11,7 +12,9 @@ export const settingsGetRoute = HttpRouter.add(
     Effect.gen(function* () {
       const settings = yield* Settings
       const current = yield* settings.get()
-      return jsonOk(current)
+      const conn = yield* LlmConnectivity
+      const { lastError, lastGoodUrl } = conn.getState()
+      return jsonOk({ ...current, llmLastError: lastError, llmLastGoodUrl: lastGoodUrl })
     }),
   ),
 )

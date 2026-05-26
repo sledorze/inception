@@ -137,13 +137,19 @@ rt.runFork(
 // Compile routes into an HTTP effect.
 // Effect.scoped handles the Scope requirement of Layer.build inside toHttpEffect.
 // The app services (AuthGateway, EventStore, etc.) are provided at request time by the runtime.
-// The router build effect type is opaque; we must cast. The error channel is unknown here
-// because toHttpEffect's inner type is not exported — we handle it immediately via catchCause below.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// Build the HTTP effect from all routes. toHttpEffect returns an Effect whose A is the
+// per-request handler Effect; Effect.scoped satisfies the Scope requirement of Layer.build.
+// The inner effect's R includes all app services (provided at request-dispatch time by the
+// ManagedRuntime fiber context). We re-state as HttpServerRequest-only because the runtime
+// injects every other service; the type reflects what the per-request call site needs.
 // @effect-diagnostics-next-line anyUnknownInErrorContext:off
-const httpAppRaw = (await rt.runPromise(
-  HttpRouter.toHttpEffect(allRoutes).pipe(Effect.scoped) as any, // cast: toHttpEffect return type too narrow for runPromise generic; re-typed below
-)) as Effect.Effect<HttpServerResponse.HttpServerResponse, unknown, HttpServerRequest.HttpServerRequest>
+const httpAppRaw = await rt.runPromise(
+  HttpRouter.toHttpEffect(allRoutes).pipe(Effect.scoped) as unknown as Effect.Effect<
+    Effect.Effect<HttpServerResponse.HttpServerResponse, unknown, HttpServerRequest.HttpServerRequest>,
+    never,
+    never
+  >,
+)
 
 // Global error handler: log the full cause to stderr and return a structured JSON 500 body.
 // This replaces the previous empty-body 500 that gave users no diagnostic information (P50).
@@ -159,11 +165,7 @@ const httpApp: Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpS
 
 // makeHandler requires a Scope to manage per-request resource cleanup.
 // We reuse the ManagedRuntime's root scope so handler lifetimes are bound to the server.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const handler = await (rt.runPromise(NodeHttpServer.makeHandler(httpApp, { scope: rt.scope }) as any) as Promise<
-  // cast: makeHandler generic doesn't accept typed httpApp directly; any bridges the Effect AI type gap
-  Parameters<typeof createServer>[0]
->)
+const handler = await rt.runPromise(NodeHttpServer.makeHandler(httpApp, { scope: rt.scope }))
 
 const server = createServer(handler)
 server.listen(PORT, () => {

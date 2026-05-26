@@ -5,6 +5,7 @@ import { Activity, GitBranch, LayoutDashboard, Settings, ShieldCheck, Wrench } f
 import { Button } from '@app/design-system/button'
 import { AlfredLogo } from '@app/design-system/logos'
 import { cn } from '@app/design-system/utils'
+import { LlmStatusWidget } from './LlmStatusWidget.tsx'
 
 interface Props {
   children: ReactNode
@@ -78,6 +79,7 @@ export function AppShell({ children, onLogout }: Props) {
             )
           })}
         </nav>
+        <LlmStatusWidget />
       </aside>
       <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-8" id="main" ref={mainRef} tabIndex={-1}>
         <div className="mx-auto max-w-5xl space-y-4">{children}</div>

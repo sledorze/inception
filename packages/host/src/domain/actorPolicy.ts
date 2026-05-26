@@ -85,6 +85,7 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.WorkflowStepCompleted,
     EventKind.WorkflowStepFailed,
     EventKind.WorkflowStepStarted,
+    EventKind.WorkflowStepAwaitingConnectivity,
   ]),
   monitor: new Set([EventKind.BindingDivergence, EventKind.SupervisorDivergence]),
   supervisor: new Set([EventKind.BindingRejected, EventKind.SessionQuarantined, EventKind.SupervisorTrip]),

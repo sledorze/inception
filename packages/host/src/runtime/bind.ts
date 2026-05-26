@@ -52,6 +52,7 @@ import { makeL8CoachImproveCoachWorkflows } from '../domain/l8CoachImproveCoachW
 import { makeL8ModelCalibrationWorkflow } from '../domain/l8ModelCalibrationWorkflow.ts'
 import { makeL8ModelRoiWorkflow } from '../domain/l8ModelRoiWorkflow.ts'
 import { LanguageModel } from 'effect/unstable/ai'
+import { LlmConnectivityLayer } from '../domain/llmConnectivity.ts'
 import { AdminQuery } from '../ports/driving/AdminQuery.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { FitnessLedger } from '../ports/driven/FitnessLedger.ts'
@@ -181,7 +182,7 @@ const workItemGatewayLayer = EventStoreWorkItemGateway.layer(WORKSPACE_ROOT).pip
   Layer.provide(contentStoreLayer),
 )
 
-const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH)
+const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH).pipe(Layer.provide(LlmConnectivityLayer))
 
 // OsProcessSandboxExecutor: top-level sandbox for workflow AUTO steps.
 // Needs FileSystem + Path + ChildProcessSpawner, all provided by NodeServices.
@@ -251,7 +252,11 @@ const llmLayer = Layer.unwrap(
       )
     }
     yield* Effect.logInfo('LLM mode: live (base URL resolved from Settings per request)')
-    return OpenAiCompatLlmProvider.layer().pipe(Layer.provide(eventStoreLayer), Layer.provide(settingsLayer))
+    return OpenAiCompatLlmProvider.layer().pipe(
+      Layer.provide(eventStoreLayer),
+      Layer.provide(settingsLayer),
+      Layer.provide(LlmConnectivityLayer),
+    )
   }),
 )
 
@@ -295,7 +300,17 @@ const hostStepRegistryLayer = Layer.unwrap(
   Layer.provide(llmLayer),
 )
 
+// AgentWorkflowJudge overrides the noop WorkflowJudge default for JUDGEMENT steps.
+// Provided to workflowRunnerLayer so the runner captures it at build time and threads it
+// into Activity execute — WorkflowEngine fibers do not inherit the outer fullLayer context.
+// llmLayer instance is the same const used in hostStepRegistryLayer; Effect deduplicates.
+const workflowJudgeOverrideLayer = AgentWorkflowJudge.layer.pipe(
+  Layer.provide(llmLayer),
+  Layer.provide(eventStoreLayer),
+)
+
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(
+  Layer.provide(workflowJudgeOverrideLayer),
   Layer.provide(workflowStoreLayer),
   Layer.provide(eventStoreLayer),
   Layer.provide(sandboxLayer),
@@ -323,6 +338,7 @@ export const appLayer = Layer.mergeAll(
   capabilityRegistryLayer,
   adminQueryLayer,
   workItemGatewayLayer,
+  contentStoreLayer,
   settingsLayer,
   sandboxLayer,
   workflowStoreLayer,
@@ -340,6 +356,7 @@ export const testAppLayer = Layer.mergeAll(
   capabilityRegistryLayer,
   adminQueryLayer,
   workItemGatewayLayer,
+  contentStoreLayer,
   settingsLayer,
   sandboxLayer,
   workflowStoreLayer,
@@ -347,25 +364,13 @@ export const testAppLayer = Layer.mergeAll(
   fitnessLedgerLayer,
 ).pipe(Layer.provide(NodeServices.layer))
 
-// AgentWorkflowJudge overrides the noop WorkflowJudge default for JUDGEMENT steps.
-// Requires LanguageModel + EventStore; LanguageModel is provided by llmLayer (same instance,
-// memoized by Effect's layer graph — no double-init).
-const workflowJudgeOverrideLayer = AgentWorkflowJudge.layer.pipe(
-  Layer.provide(llmLayer),
-  Layer.provide(eventStoreLayer),
-)
-
 // Full runtime layer: toolkit + LLM + User gateway + Auth + AdminQuery (used by main.ts)
 // ConfigProvider.layer is provided last so all sub-layers can read env config.
 // Layer.provideMerge(NodeServices) here satisfies FileSystem needs from eventStoreLayer
 // and exposes FileSystem so main.ts can use it in rt.runPromise.
-export const fullLayer = Layer.mergeAll(
-  appLayer,
-  llmLayer,
-  workflowJudgeOverrideLayer,
-  CliUserGateway.layer(),
-  authGatewayLayer,
-).pipe(
+// workflowJudgeOverrideLayer is embedded in workflowRunnerLayer (via workflowRunnerLayer's
+// Layer.provide chain) — no need to merge it here separately.
+export const fullLayer = Layer.mergeAll(appLayer, llmLayer, CliUserGateway.layer(), authGatewayLayer).pipe(
   Layer.provideMerge(NodeServices.layer),
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv())),
   Layer.provide(Logger.layer([Logger.consolePretty({ stderr: true })])),

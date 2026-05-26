@@ -78,6 +78,7 @@ export const EventKind = {
   WorkflowStepFailed: 'WorkflowStepFailed',
   WorkflowClueSurfaced: 'WorkflowClueSurfaced',
   WorkflowJudgementRendered: 'WorkflowJudgementRendered',
+  WorkflowStepAwaitingConnectivity: 'WorkflowStepAwaitingConnectivity',
   // PAIN lifecycle: open + archived items tracked as events (S18)
   PainItemOpened: 'PainItemOpened',
   PainItemArchived: 'PainItemArchived',
@@ -262,74 +263,7 @@ export const ConversationRenamedPayload = Schema.Struct({
   title: Schema.String,
 })
 
-// S17: Workflow execution event payloads.
-export const WorkflowRunStartedPayload = Schema.Struct({
-  runId: Schema.String,
-  version: Schema.Number,
-  workflowId: Schema.String,
-})
-
-export const WorkflowRunCompletedPayload = Schema.Struct({
-  durationMs: Schema.Number,
-  runId: Schema.String,
-  stepCount: Schema.Number,
-  workflowId: Schema.String,
-})
-
-export const WorkflowRunFailedPayload = Schema.Struct({
-  durationMs: Schema.Number,
-  error: Schema.String,
-  failedStepId: Schema.optional(Schema.String),
-  runId: Schema.String,
-  workflowId: Schema.String,
-})
-
-export const WorkflowStepStartedPayload = Schema.Struct({
-  runId: Schema.String,
-  stepId: Schema.String,
-  stepType: Schema.String,
-  workflowId: Schema.String,
-})
-
-export const WorkflowStepCompletedPayload = Schema.Struct({
-  durationMs: Schema.Number,
-  runId: Schema.String,
-  stepId: Schema.String,
-  workflowId: Schema.String,
-})
-
-export const WorkflowStepFailedPayload = Schema.Struct({
-  durationMs: Schema.Number,
-  error: Schema.String,
-  runId: Schema.String,
-  stepId: Schema.String,
-  workflowId: Schema.String,
-})
-
-// Emitted when the admin triggers a workflow run from the UI.
-export const WorkflowRunRequestedPayload = Schema.Struct({
-  correlationId: Schema.String,
-  runId: Schema.String,
-  workflowId: Schema.String,
-})
-
-// Emitted once per clue by a HYBRID step (fire-and-continue; no deferred wait).
-export const WorkflowClueSurfacedPayload = Schema.Struct({
-  clueId: Schema.String,
-  runId: Schema.String,
-  snapshot: Schema.Unknown,
-  stepId: Schema.String,
-  workflowId: Schema.String,
-})
-
-// Emitted when a JUDGEMENT step's agent loop produces a verdict.
-export const WorkflowJudgementRenderedPayload = Schema.Struct({
-  judgeActor: Schema.String,
-  runId: Schema.String,
-  stepId: Schema.String,
-  verdict: Schema.String,
-  workflowId: Schema.String,
-})
+// S17: Workflow execution payloads live in ./eventWorkflowPayloads.ts (P85 split); re-exported below.
 
 // Tool-binding payloads (ToolRegistered / BindingRejected / ToolSnapshotPublished /
 // BindingDivergence) live in `./eventToolBindingPayloads.ts` per P85 modularity.
@@ -397,3 +331,15 @@ export {
   ToolSnapshotPublishedPayload,
 } from './eventToolBindingPayloads.ts'
 export { L8ModelCalibrationRanPayload, L8ModelRoiComputedPayload, LlmCallCompletedPayload } from './eventLlmPayloads.ts'
+export {
+  WorkflowClueSurfacedPayload,
+  WorkflowJudgementRenderedPayload,
+  WorkflowRunCompletedPayload,
+  WorkflowRunFailedPayload,
+  WorkflowRunRequestedPayload,
+  WorkflowRunStartedPayload,
+  WorkflowStepAwaitingConnectivityPayload,
+  WorkflowStepCompletedPayload,
+  WorkflowStepFailedPayload,
+  WorkflowStepStartedPayload,
+} from './eventWorkflowPayloads.ts'

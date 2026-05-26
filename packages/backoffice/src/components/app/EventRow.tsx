@@ -42,7 +42,13 @@ export function EventRow({ event }: { event: SessionEvent }) {
               {replaying ? '…' : 'Replay'}
             </Button>
           )}
-          <Button onClick={() => setFlagging(f => !f)} size="sm" type="button" variant="outline">
+          <Button
+            onClick={() => setFlagging(f => !f)}
+            size="sm"
+            title="Annotate this exchange with a severity rating for admin review"
+            type="button"
+            variant="outline"
+          >
             Flag
           </Button>
         </div>
