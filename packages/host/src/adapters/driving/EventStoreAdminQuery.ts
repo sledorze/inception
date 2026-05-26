@@ -1,11 +1,14 @@
 import { Effect, Exit, Layer, Request, RequestResolver, Schema } from 'effect'
-import type { LoopHealth, PainItem, TodoItem } from '../../domain/loopHealth.ts'
+import type { LoopHealth, PainItem, PainTag, TodoItem } from '../../domain/loopHealth.ts'
 import { parsePainMd } from '../../domain/painParser.ts'
 import { makeSessionId } from '../../domain/ids.ts'
 import {
   EventKind,
   PainItemArchivedPayload,
   PainItemOpenedPayload,
+  PainItemTaggedPayload,
+  PainItemUntaggedPayload,
+  PainTagDefinedPayload,
   TodoItemCompletedPayload,
   TodoItemOpenedPayload,
   TodoItemStartedPayload,
@@ -61,6 +64,22 @@ export const EventStoreAdminQuery = {
       const toAdminQueryError = (cause: unknown): AdminQueryError => new AdminQueryError({ cause })
 
       const query = AdminQuery.of({
+        listPainTags: (): Effect.Effect<readonly PainTag[], AdminQueryError> =>
+          Effect.gen(function* () {
+            const events = yield* store
+              .query({ kind: [EventKind.PainTagDefined] })
+              .pipe(Effect.mapError(toAdminQueryError))
+
+            const tags = new Map<string, PainTag>()
+            for (const e of events) {
+              const p = yield* Schema.decodeUnknownEffect(PainTagDefinedPayload)(e.payload).pipe(
+                Effect.mapError(toAdminQueryError),
+              )
+              tags.set(p.tagId, { color: p.color, meaning: p.meaning, name: p.name, tagId: p.tagId })
+            }
+            return [...tags.values()]
+          }),
+
         metrics: (): Effect.Effect<LoopHealth, AdminQueryError> =>
           Effect.gen(function* () {
             const [painItems, todoItems, allEvents, archivedEvents] = yield* Effect.all(
@@ -81,24 +100,44 @@ export const EventStoreAdminQuery = {
             }
           }),
 
-        // Project open PAIN items by walking PainItemOpened + PainItemArchived events
-        // in store insertion order (event-id ascending). For each painId, the last
+        // Project open PAIN items by walking PainItemOpened + PainItemArchived + PainItemTagged + PainItemUntagged
+        // events in store insertion order (event-id ascending). For each painId, the last
         // event encountered determines its current state: an Opened later than an
         // Archived re-opens the item. Event order is used rather than occurredAt
         // timestamps to avoid same-millisecond ties.
         pain: (): Effect.Effect<readonly PainItem[], AdminQueryError> =>
           Effect.gen(function* () {
             const events = yield* store
-              .query({ kind: [EventKind.PainItemOpened, EventKind.PainItemArchived] })
+              .query({
+                kind: [
+                  EventKind.PainItemOpened,
+                  EventKind.PainItemArchived,
+                  EventKind.PainItemTagged,
+                  EventKind.PainItemUntagged,
+                ],
+              })
               .pipe(Effect.mapError(toAdminQueryError))
 
             const currentOpen = new Map<string, { bodyRef: string; openedBy: string; title: string }>()
+            const tagsByPain = new Map<string, Set<string>>()
             for (const e of events) {
               if (e.kind === EventKind.PainItemArchived) {
                 const p = yield* Schema.decodeUnknownEffect(PainItemArchivedPayload)(e.payload).pipe(
                   Effect.mapError(toAdminQueryError),
                 )
                 currentOpen.delete(p.painId)
+              } else if (e.kind === EventKind.PainItemTagged) {
+                const p = yield* Schema.decodeUnknownEffect(PainItemTaggedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                const existing = tagsByPain.get(p.painId) ?? new Set<string>()
+                existing.add(p.tagId)
+                tagsByPain.set(p.painId, existing)
+              } else if (e.kind === EventKind.PainItemUntagged) {
+                const p = yield* Schema.decodeUnknownEffect(PainItemUntaggedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                tagsByPain.get(p.painId)?.delete(p.tagId)
               } else {
                 const p = yield* Schema.decodeUnknownEffect(PainItemOpenedPayload)(e.payload).pipe(
                   Effect.mapError(toAdminQueryError),
@@ -113,6 +152,7 @@ export const EventStoreAdminQuery = {
                   Effect.map((body): PainItem => {
                     const parsed = body !== null ? parsePainMd(body) : []
                     const fromBody = parsed.find(it => it.id === painId)
+                    const tags = [...(tagsByPain.get(painId) ?? [])]
                     return {
                       candidateFix: fromBody?.candidateFix,
                       id: painId,
@@ -120,6 +160,7 @@ export const EventStoreAdminQuery = {
                       severity: fromBody?.severity ?? 'unknown',
                       status: 'open',
                       symptom: fromBody?.symptom,
+                      tags: tags.length > 0 ? tags : undefined,
                       title: info.title,
                     }
                   }),

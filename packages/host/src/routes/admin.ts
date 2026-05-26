@@ -10,6 +10,7 @@ import { makeSessionId, nextCorrelationId } from '../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../domain/tracing.ts'
 import type { AdminQueryError, TodoItemNotFound } from '../ports/driving/AdminQuery.ts'
 import { AdminQuery, TodoItemNotFoundTag } from '../ports/driving/AdminQuery.ts'
+import { WorkItemGateway } from '../ports/driving/WorkItemGateway.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { WorkflowRunner } from '../ports/driven/WorkflowRunner.ts'
 import { WorkflowStore } from '../ports/driven/WorkflowStore.ts'
@@ -139,6 +140,39 @@ export const adminPainRoute = adminGet(
   '/api/admin/pain',
   Effect.flatMap(AdminQuery, q => q.pain()),
 )
+export const adminListPainTagsRoute = adminGet(
+  '/api/admin/pain-tags',
+  Effect.flatMap(AdminQuery, q => q.listPainTags()),
+)
+
+const DefinePainTagBody = Schema.Struct({
+  color: Schema.String,
+  meaning: Schema.String,
+  name: Schema.String,
+  tagId: Schema.String,
+})
+
+export const adminDefinePainTagRoute = HttpRouter.add(
+  'POST',
+  '/api/admin/pain-tags',
+  withRole('admin')(
+    Effect.gen(function* () {
+      const body = yield* parseBody(DefinePainTagBody)
+      if (body === null) {
+        return jsonErr('Missing required fields: tagId, name, color, meaning', 400)
+      }
+      const gateway = yield* WorkItemGateway
+      yield* gateway.definePainTag({
+        color: body.color,
+        meaning: body.meaning,
+        name: body.name,
+        tagId: body.tagId,
+      })
+      return jsonOk({ tagId: body.tagId })
+    }),
+  ),
+)
+
 export const adminWorkRoute = adminGet(
   '/api/admin/work',
   Effect.flatMap(AdminQuery, q => q.work()),

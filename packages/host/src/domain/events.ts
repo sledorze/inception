@@ -82,6 +82,10 @@ export const EventKind = {
   // PAIN lifecycle: open + archived items tracked as events (S18)
   PainItemOpened: 'PainItemOpened',
   PainItemArchived: 'PainItemArchived',
+  // PAIN tag taxonomy: define tags and apply/remove them from PAIN items
+  PainTagDefined: 'PainTagDefined',
+  PainItemTagged: 'PainItemTagged',
+  PainItemUntagged: 'PainItemUntagged',
   // TODO lifecycle: task state transitions tracked as events (S18)
   TodoItemOpened: 'TodoItemOpened',
   TodoItemCompleted: 'TodoItemCompleted',
@@ -292,6 +296,23 @@ export const PainItemArchivedPayload = Schema.Struct({
   painId: Schema.String,
   severity: Schema.Literals(['P0', 'P1', 'P2', 'P3']),
   testPath: Schema.NullOr(Schema.String),
+})
+
+export const PainTagDefinedPayload = Schema.Struct({
+  color: Schema.String,
+  meaning: Schema.String,
+  name: Schema.String,
+  tagId: Schema.String,
+})
+
+export const PainItemTaggedPayload = Schema.Struct({
+  painId: Schema.String,
+  tagId: Schema.String,
+})
+
+export const PainItemUntaggedPayload = Schema.Struct({
+  painId: Schema.String,
+  tagId: Schema.String,
 })
 
 export const TodoItemCompletedPayload = Schema.Struct({

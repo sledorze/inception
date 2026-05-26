@@ -26,9 +26,11 @@ import type { WorkspaceMount } from '../../ports/driven/WorkspaceMount.ts'
 import type { AdminQuery } from '../../ports/driving/AdminQuery.ts'
 import type { WorkItemGateway } from '../../ports/driving/WorkItemGateway.ts'
 import { CallCapabilityTool, callCapabilityHandler } from './tools/callCapability.ts'
+import { DefinePainTagTool, definePainTagHandler } from './tools/definePainTag.ts'
 import { FetchHandleShapeTool, fetchHandleShapeHandler } from './tools/fetchHandleShape.ts'
 import { GenerateReportTool, generateReportHandler } from './tools/generateReport.ts'
 import { ListPainItemsTool, listPainItemsHandler } from './tools/listPainItems.ts'
+import { ListPainTagsTool, listPainTagsHandler } from './tools/listPainTags.ts'
 import { ListToolsTool, listToolsHandler } from './tools/listTools.ts'
 import { OpenPainItemTool, openPainItemHandler } from './tools/openPainItem.ts'
 import { ProposeCapabilityTool, proposeCapabilityHandler } from './tools/proposeCapability.ts'
@@ -37,13 +39,16 @@ import { ReadTracesTool, readTracesHandler } from './tools/readTraces.ts'
 import { ReadWorkspaceTool, readWorkspaceHandler } from './tools/readWorkspace.ts'
 import { RequestClarificationTool, requestClarificationHandler } from './tools/requestClarification.ts'
 import { RunScriptTool, runScriptHandler } from './tools/runScript.ts'
+import { TagPainItemTool, tagPainItemHandler } from './tools/tagPainItem.ts'
 import { WriteWorkspaceTool, writeWorkspaceHandler } from './tools/writeWorkspace.ts'
 
 export {
   CallCapabilityTool,
+  DefinePainTagTool,
   FetchHandleShapeTool,
   GenerateReportTool,
   ListPainItemsTool,
+  ListPainTagsTool,
   ListToolsTool,
   OpenPainItemTool,
   ProposeCapabilityTool,
@@ -52,14 +57,17 @@ export {
   ReadWorkspaceTool,
   RequestClarificationTool,
   RunScriptTool,
+  TagPainItemTool,
   WriteWorkspaceTool,
 }
 
 export const GeorgesToolkit = Toolkit.make(
   CallCapabilityTool,
+  DefinePainTagTool,
   FetchHandleShapeTool,
   GenerateReportTool,
   ListPainItemsTool,
+  ListPainTagsTool,
   ListToolsTool,
   OpenPainItemTool,
   ProposeCapabilityTool,
@@ -68,6 +76,7 @@ export const GeorgesToolkit = Toolkit.make(
   ReadWorkspaceTool,
   RequestClarificationTool,
   RunScriptTool,
+  TagPainItemTool,
   WriteWorkspaceTool,
 )
 
@@ -97,9 +106,11 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
 
     return GeorgesToolkit.of({
       'call-capability': wrap(callCapabilityHandler),
+      'define-pain-tag': wrap(definePainTagHandler),
       'fetch-handle-shape': wrap(fetchHandleShapeHandler),
       'generate-report': wrap(generateReportHandler),
       'list-pain-items': wrap(listPainItemsHandler),
+      'list-pain-tags': wrap(listPainTagsHandler),
       'list-tools': wrap(listToolsHandler),
       'open-pain-item': wrap(openPainItemHandler),
       'propose-capability': wrap(proposeCapabilityHandler),
@@ -108,6 +119,7 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
       'read-workspace': wrap(readWorkspaceHandler),
       'request-clarification': wrap(requestClarificationHandler),
       'run-script': wrap(runScriptHandler),
+      'tag-pain-item': wrap(tagPainItemHandler),
       'write-workspace': wrap(writeWorkspaceHandler),
     })
   }),

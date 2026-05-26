@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import Markdown from 'react-markdown'
-import type { PainItem } from '../../atoms.ts'
+import type { PainItem, PainTag } from '../../atoms.ts'
+
+interface Props {
+  item: PainItem
+  resolvedTags?: readonly PainTag[]
+}
 
 const inlineP = ({ children }: { children?: React.ReactNode }) => <>{children}</>
 
-export function PainItemRow({ item }: { item: PainItem }) {
+export function PainItemRow({ item, resolvedTags = [] }: Props) {
   const [expanded, setExpanded] = useState(false)
   const hasDetail = item.symptom !== undefined || item.candidateFix !== undefined
 
@@ -30,6 +35,19 @@ export function PainItemRow({ item }: { item: PainItem }) {
         <span className="flex-1">
           <Markdown components={{ p: inlineP }}>{item.title}</Markdown>
         </span>
+        {resolvedTags.length > 0 && (
+          <span className="flex flex-wrap gap-1">
+            {resolvedTags.map(tag => (
+              <span
+                key={tag.tagId}
+                className="rounded-sm bg-secondary px-1.5 text-xs text-secondary-foreground"
+                title={tag.meaning}
+              >
+                {tag.name}
+              </span>
+            ))}
+          </span>
+        )}
         <span className="shrink-0 rounded-sm bg-secondary px-1.5 text-xs text-secondary-foreground">
           {item.severity}
         </span>

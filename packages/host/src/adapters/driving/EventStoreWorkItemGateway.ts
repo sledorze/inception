@@ -10,9 +10,11 @@ import {
   WorkItemGatewayError,
   type ClosePainItemInput,
   type CompleteTodoItemInput,
+  type DefinePainTagInput,
   type OpenPainItemInput,
   type OpenTodoItemInput,
   type StartTodoItemInput,
+  type TagPainItemInput,
 } from '../../ports/driving/WorkItemGateway.ts'
 
 const encoder = new TextEncoder()
@@ -94,6 +96,29 @@ export const EventStoreWorkItemGateway = {
               .pipe(Effect.orDie)
           }),
 
+          definePainTag: Effect.fn('EventStoreWorkItemGateway.definePainTag')(function* (input: DefinePainTagInput) {
+            const correlationId = yield* CurrentCorrelationId
+            const tenantId = yield* CurrentTenantId
+            yield* store
+              .append({
+                actor: 'alfred',
+                correlationId,
+                kind: EventKind.PainTagDefined,
+                occurredAt: DateTime.formatIso(yield* DateTime.now),
+                payload: {
+                  color: input.color,
+                  meaning: input.meaning,
+                  name: input.name,
+                  tagId: input.tagId,
+                },
+                schemaV: 1,
+                sessionId: bootstrapSessionId,
+                storyRef: 'PAIN',
+                tenantId,
+              })
+              .pipe(Effect.orDie)
+          }),
+
           openPainItem: Effect.fn('EventStoreWorkItemGateway.openPainItem')(function* (input: OpenPainItemInput) {
             const bodyRef = yield* contentStore.put(encoder.encode(input.body)).pipe(Effect.orDie)
             const correlationId = yield* CurrentCorrelationId
@@ -165,6 +190,48 @@ export const EventStoreWorkItemGateway = {
                 schemaV: 1,
                 sessionId: bootstrapSessionId,
                 storyRef: 'TODO',
+                tenantId,
+              })
+              .pipe(Effect.orDie)
+          }),
+
+          tagPainItem: Effect.fn('EventStoreWorkItemGateway.tagPainItem')(function* (input: TagPainItemInput) {
+            const correlationId = yield* CurrentCorrelationId
+            const tenantId = yield* CurrentTenantId
+            yield* store
+              .append({
+                actor: 'alfred',
+                correlationId,
+                kind: EventKind.PainItemTagged,
+                occurredAt: DateTime.formatIso(yield* DateTime.now),
+                payload: {
+                  painId: input.painId,
+                  tagId: input.tagId,
+                },
+                schemaV: 1,
+                sessionId: bootstrapSessionId,
+                storyRef: 'PAIN',
+                tenantId,
+              })
+              .pipe(Effect.orDie)
+          }),
+
+          untagPainItem: Effect.fn('EventStoreWorkItemGateway.untagPainItem')(function* (input: TagPainItemInput) {
+            const correlationId = yield* CurrentCorrelationId
+            const tenantId = yield* CurrentTenantId
+            yield* store
+              .append({
+                actor: 'alfred',
+                correlationId,
+                kind: EventKind.PainItemUntagged,
+                occurredAt: DateTime.formatIso(yield* DateTime.now),
+                payload: {
+                  painId: input.painId,
+                  tagId: input.tagId,
+                },
+                schemaV: 1,
+                sessionId: bootstrapSessionId,
+                storyRef: 'PAIN',
                 tenantId,
               })
               .pipe(Effect.orDie)

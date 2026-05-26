@@ -17,11 +17,12 @@ import type { AgentActor } from '../domain/tracing.ts'
 import { CurrentSessionActor } from '../domain/tracing.ts'
 
 const ALFRED_PERMITTED_TOOLS = [
+  'define-pain-tag',
   'generate-report',
-  'list-pain-items',
-  'open-pain-item',
+  'list-pain-tags',
   'propose-working-method-edit',
   'read-traces',
+  'tag-pain-item',
 ] as const
 
 // Restricted toolkit: same implementation as production but PolicyGate permits only Alfred's 3 tools.

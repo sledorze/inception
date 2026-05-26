@@ -28,6 +28,9 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.AlfredAnalysisStarted,
     EventKind.AlfredReportPublished,
     EventKind.PainItemOpened, // Alfred can file PAINs from JUDGEMENT verdicts
+    EventKind.PainItemTagged,
+    EventKind.PainItemUntagged,
+    EventKind.PainTagDefined,
     EventKind.WorkflowEditProposed, // 17.3: Alfred authors workflows
     EventKind.WorkingMethodEditProposed, // alfred shares this with georges
   ]),

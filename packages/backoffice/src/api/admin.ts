@@ -13,6 +13,13 @@ export interface LoopHealth {
   archivedPainItems: number
 }
 
+export interface PainTag {
+  tagId: string
+  name: string
+  color: string
+  meaning: string
+}
+
 export interface PainItem {
   id: string
   title: string
@@ -21,6 +28,7 @@ export interface PainItem {
   openedBy?: string
   symptom?: string
   candidateFix?: string
+  tags?: readonly string[]
 }
 
 export interface TodoItem {
@@ -33,6 +41,20 @@ export interface TodoItem {
 export const getMetrics: Effect.Effect<LoopHealth, string> = apiEffect(() =>
   getJson('/api/admin/metrics', { method: 'GET' }),
 )
+
+export const getPainTags: Effect.Effect<readonly PainTag[], string> = apiEffect(() =>
+  getJson<readonly PainTag[]>('/api/admin/pain-tags'),
+)
+
+export const definePainTag = (tag: PainTag): Effect.Effect<{ tagId: string }, string> =>
+  apiEffect(() =>
+    authedFetch('/api/admin/pain-tags', {
+      body: JSON.stringify(tag),
+      method: 'POST',
+    })
+      .then(handleErr)
+      .then(r => r.json()),
+  )
 
 export const getPain: Effect.Effect<readonly PainItem[], string> = apiEffect(() =>
   getJson('/api/admin/pain', { method: 'GET' }),
@@ -273,6 +295,16 @@ export interface TodoItemDetail {
 
 export const getTodoItemDetail = (id: string): Effect.Effect<TodoItemDetail, string> =>
   apiEffect(() => getJson<TodoItemDetail>(`/api/admin/work/${encodeURIComponent(id)}`))
+
+// ── Docs viewer ──────────────────────────────────────────────────────────────
+
+export interface DocContent {
+  content: string
+  name: string
+}
+
+export const getDoc = (name: string): Effect.Effect<DocContent, string> =>
+  apiEffect(() => getJson<DocContent>(`/api/admin/docs/${encodeURIComponent(name)}`))
 
 // ── LMStudio model browser (17.8) ────────────────────────────────────────────
 

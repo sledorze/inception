@@ -5,7 +5,10 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import {
   approveDocumentEdit,
+  definePainTag,
   getAlfredReport,
+  getDoc,
+  getPainTags,
   getTodoItemDetail,
   listAlfredReports,
   listDocumentEdits,
@@ -15,7 +18,7 @@ import {
   triggerIdleCycle,
   triggerWorkflow,
 } from './api/admin.ts'
-export type { AlfredReportSummary, PainItem, WorkflowSummary, WorkflowRunResult } from './api/admin.ts'
+export type { AlfredReportSummary, PainItem, PainTag, WorkflowSummary, WorkflowRunResult } from './api/admin.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
 
@@ -33,12 +36,14 @@ const toView = <T>(result: AsyncResult.AsyncResult<T, string>): AsyncView<T> =>
 
 export const metricsAtom = Atom.make(getMetrics)
 export const painAtom = Atom.make(getPain)
+export const painTagsAtom = Atom.withReactivity(['pain-tags'])(Atom.make(getPainTags))
 export const patternsAtom = Atom.make(getPatterns)
 export const sessionsAtom = Atom.make(getSessions)
 export const workAtom = Atom.make(getWork)
 
 export const metricsView = Atom.map(metricsAtom, toView)
 export const painView = Atom.map(painAtom, toView)
+export const painTagsView = Atom.map(painTagsAtom, toView)
 export const patternsView = Atom.map(patternsAtom, toView)
 export const sessionsView = Atom.map(sessionsAtom, toView)
 export const workView = Atom.map(workAtom, toView)
@@ -108,6 +113,11 @@ export const alfredReportDetailView = Atom.family((name: string) => Atom.map(alf
 const todoItemDetailAtom = Atom.family((id: string) => Atom.make(getTodoItemDetail(id)))
 export const todoItemDetailView = Atom.family((id: string) => Atom.map(todoItemDetailAtom(id), toView))
 
+// ── Docs viewer ──────────────────────────────────────────────────────────────
+
+const docAtom = Atom.family((name: string) => Atom.make(getDoc(name)))
+export const docView = Atom.family((name: string) => Atom.map(docAtom(name), toView))
+
 // ── Workflows (S17) ──────────────────────────────────────────────────────────
 
 export const workflowsAtom = Atom.withReactivity(['workflow-runs'])(Atom.make(listWorkflows))
@@ -117,3 +127,12 @@ export const triggerWorkflowAtom = atomRuntime.fn((workflowId: string) => trigge
   reactivityKeys: ['workflow-runs'],
 })
 export const triggerWorkflowView = Atom.map(triggerWorkflowAtom, toView)
+
+// ── PAIN tags ────────────────────────────────────────────────────────────────
+
+export const definePainTagAtom = atomRuntime.fn(
+  (tag: { tagId: string; name: string; color: string; meaning: string }) =>
+    definePainTag(tag).pipe(Effect.map(r => r.tagId)),
+  { reactivityKeys: ['pain-tags'] },
+)
+export const definePainTagView = Atom.map(definePainTagAtom, toView)

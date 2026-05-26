@@ -1,6 +1,6 @@
 import type { Effect } from 'effect'
 import { Context, Schema } from 'effect'
-import type { LoopHealth, PainItem, TodoItem } from '../../domain/loopHealth.ts'
+import type { LoopHealth, PainItem, PainTag, TodoItem } from '../../domain/loopHealth.ts'
 import type { ObservedEvent, TraceQuery } from './ObservabilityGateway.ts'
 
 export interface TodoActivityEntry {
@@ -63,6 +63,7 @@ export interface PainArchiveFilter {
 export class AdminQuery extends Context.Service<
   AdminQuery,
   {
+    readonly listPainTags: () => Effect.Effect<readonly PainTag[], AdminQueryError>
     readonly metrics: () => Effect.Effect<LoopHealth, AdminQueryError>
     readonly pain: () => Effect.Effect<readonly PainItem[], AdminQueryError>
     readonly painArchive: (filter?: PainArchiveFilter) => Effect.Effect<readonly PainArchiveEntry[], AdminQueryError>
