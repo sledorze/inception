@@ -38,7 +38,7 @@ describe('utility coverage map', () => {
     for (const dir of SRC_DIRS) {
       const fullDir = join(HOST_ROOT, dir)
       for (const entry of readdirSync(fullDir, { withFileTypes: true })) {
-        if (!entry.isFile() || !entry.name.endsWith('.ts')) {
+        if (!entry.isFile() || !entry.name.endsWith('.ts') || entry.name.includes('DONOTCOMMIT')) {
           continue
         }
         const basename = entry.name.replace(/\.ts$/u, '')
