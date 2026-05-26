@@ -20,7 +20,7 @@ export const adminGetDocRoute = HttpRouter.add(
       const { name } = yield* HttpRouter.schemaPathParams(Schema.Struct({ name: Schema.String }))
       const file = ALLOWED_DOCS[name]
       if (file === undefined) {
-        return yield* textErr(404, 'Not found')
+        return textErr('Not found', 404)
       }
       const fs = yield* FileSystem.FileSystem
       const content = yield* fs.readFileString(`${DOCS_ROOT}/${file}`).pipe(
