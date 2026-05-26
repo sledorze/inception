@@ -393,7 +393,6 @@ export const OpenAiCompatLlmProvider = {
           Layer.provide(innerClientLayer),
         )
 
-        // 17.7: wrap LanguageModel with telemetry (Effect-native, no Promise chains).
         return makeTelemetryLayer(model, eventStore).pipe(Layer.provide(baseLayer))
       }),
     ),
