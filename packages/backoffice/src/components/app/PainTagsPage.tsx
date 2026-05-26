@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAtomRefresh, useAtomSet, useAtomValue } from '@effect/atom-react'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
+import { ColorPicker, ColorSwatch } from '@app/design-system/color-picker'
 import { EmptyState } from '@app/design-system/empty-state'
 import { ErrorAlert } from '@app/design-system/error-alert'
 import { Input } from '@app/design-system/input'
@@ -56,9 +57,7 @@ export function PainTagsPage() {
           <ul className="divide-y divide-border">
             {tags.map(tag => (
               <li key={tag.tagId} className="flex items-center gap-3 py-3 text-sm">
-                <span className="rounded-sm bg-secondary px-1.5 font-mono text-xs text-secondary-foreground">
-                  {tag.color}
-                </span>
+                <ColorSwatch color={tag.color} className="size-4" />
                 <span className="font-mono text-xs text-muted-foreground">{tag.tagId}</span>
                 <span className="font-medium">{tag.name}</span>
                 <span className="flex-1 text-muted-foreground">{tag.meaning}</span>
@@ -81,10 +80,8 @@ export function PainTagsPage() {
             className="sm:col-span-2"
           />
           <div className="flex items-center gap-2">
-            <label className="shrink-0 text-sm text-muted-foreground" htmlFor="tag-color">
-              Color (hex)
-            </label>
-            <Input id="tag-color" placeholder="#6366f1" value={color} onChange={e => setColor(e.target.value)} />
+            <label className="shrink-0 text-sm text-muted-foreground">Color</label>
+            <ColorPicker value={color} onChange={setColor} />
           </div>
           <div className="flex justify-end sm:col-span-2">
             <Button data-testid="define-tag-submit" type="submit" variant="default">
