@@ -40,7 +40,7 @@ const makeLlmConnectivity = (): LlmConnectivityService => {
           Effect.gen(function* () {
             const { epoch, url } = yield* TxRef.get(ref)
             if (url === fromUrl && epoch === fromEpoch) {
-              yield* Effect.txRetry
+              return yield* Effect.txRetry
             }
           }),
         )

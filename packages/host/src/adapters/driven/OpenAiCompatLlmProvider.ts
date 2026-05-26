@@ -123,7 +123,7 @@ const makeInnerClientLayer = (
                 yield* conn.awaitUrlChange(capturedUrl)
                 continue
               }
-              return yield* Effect.fail(err)
+              return yield* err
             }
 
             const response = res.success
