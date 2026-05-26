@@ -136,7 +136,9 @@ const dataHandlesLayer = Layer.unwrap(
 const BOOTSTRAP_TOOLS = [
   'call-capability',
   'fetch-handle-shape',
+  'list-pain-items',
   'list-tools',
+  'open-pain-item',
   'propose-capability',
   'read-workspace',
   'request-clarification',
