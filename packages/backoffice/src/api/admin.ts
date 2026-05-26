@@ -137,6 +137,8 @@ export const replayExchange = (correlationId: string): Effect.Effect<ReplayResul
 export interface AppSettings {
   llmApiKey: string
   llmBaseUrl: string
+  llmLastError: string | null
+  llmLastGoodUrl: string | null
   llmModel: string
   sessionMaxTurns: number
 }

@@ -15,12 +15,15 @@ import { Cause, Clock, DateTime, Effect, Layer, Schema, Scope } from 'effect'
 import { Activity, Workflow as EffWf } from 'effect/unstable/workflow'
 import { WorkflowEngine } from 'effect/unstable/workflow/WorkflowEngine'
 import { runStep } from './helpers/runStep.ts'
+import { withStepAwaitingNotification } from './helpers/stepAwaitingNotification.ts'
 import { WorkflowJudge } from '../../domain/workflowJudge.ts'
 import { WorkflowRun as WorkflowRunSchema, topologicalSort } from '../../domain/workflow.ts'
 import type { Workflow as DomainWorkflow, WorkflowRun } from '../../domain/workflow.ts'
 import { EventKind } from '../../domain/events.ts'
 import { makeCorrelationId, makeSessionId } from '../../domain/ids.ts'
 import { CurrentCorrelationId, CurrentTenantId } from '../../domain/tracing.ts'
+
+const STEP_AWAITING_THRESHOLD_MS = 30_000
 import { EventStore } from '../../ports/driven/EventStore.ts'
 import { FitnessLedger } from '../../ports/driven/FitnessLedger.ts'
 import { HostStepRegistry } from '../../ports/driven/HostStepRegistry.ts'
@@ -102,42 +105,48 @@ export const EffectWorkflowRunner = {
               .pipe(Effect.orDie)
 
             yield* Activity.make({
-              execute: runStep(step, { correlationId, runId: payload.runId, workflowId: def.id }).pipe(
-                Effect.provideService(WorkflowJudge, judge),
-                Effect.provideService(SandboxExecutor, sandboxExec),
-                Effect.provideService(EventStore, eventStore),
-                Effect.provideService(HostStepRegistry, hostStepRegistry),
-                // tapCause covers both typed failures and defects; tapError would
-                // silently skip defects and leave WorkflowStepFailed unemitted.
-                Effect.tapCause(cause =>
-                  Cause.hasInterruptsOnly(cause) ?
-                    Effect.void
-                  : Effect.gen(function* () {
-                      const failedAt = DateTime.formatIso(yield* DateTime.now)
-                      const failedMs = yield* Clock.currentTimeMillis
-                      yield* eventStore
-                        .append({
-                          actor: 'host',
-                          correlationId,
-                          kind: EventKind.WorkflowStepFailed,
-                          occurredAt: failedAt,
-                          payload: {
-                            durationMs: failedMs - stepStartMs,
-                            error: Cause.pretty(cause),
-                            runId: payload.runId,
-                            stepId: step.id,
-                            workflowId: def.id,
-                          },
-                          schemaV: 1,
-                          sessionId,
-                          storyRef: STORY_REF,
-                          tenantId,
-                        })
-                        .pipe(Effect.orDie)
-                    }),
+              // withStepAwaitingNotification emits WorkflowStepAwaitingConnectivity if
+              // the step is still in-flight after STEP_AWAITING_THRESHOLD_MS — bridging
+              // the local STM block to distributed (Alfred / monitoring) visibility.
+              execute: withStepAwaitingNotification(
+                { runId: payload.runId, stepId: step.id, workflowId: def.id },
+                STEP_AWAITING_THRESHOLD_MS,
+                runStep(step, { correlationId, runId: payload.runId, workflowId: def.id }).pipe(
+                  Effect.provideService(WorkflowJudge, judge),
+                  Effect.provideService(SandboxExecutor, sandboxExec),
+                  Effect.provideService(HostStepRegistry, hostStepRegistry),
+                  // tapCause covers both typed failures and defects; tapError would
+                  // silently skip defects and leave WorkflowStepFailed unemitted.
+                  Effect.tapCause(cause =>
+                    Cause.hasInterruptsOnly(cause) ?
+                      Effect.void
+                    : Effect.gen(function* () {
+                        const failedAt = DateTime.formatIso(yield* DateTime.now)
+                        const failedMs = yield* Clock.currentTimeMillis
+                        yield* eventStore
+                          .append({
+                            actor: 'host',
+                            correlationId,
+                            kind: EventKind.WorkflowStepFailed,
+                            occurredAt: failedAt,
+                            payload: {
+                              durationMs: failedMs - stepStartMs,
+                              error: Cause.pretty(cause),
+                              runId: payload.runId,
+                              stepId: step.id,
+                              workflowId: def.id,
+                            },
+                            schemaV: 1,
+                            sessionId,
+                            storyRef: STORY_REF,
+                            tenantId,
+                          })
+                          .pipe(Effect.orDie)
+                      }),
+                  ),
+                  Effect.orDie,
                 ),
-                Effect.orDie,
-              ),
+              ).pipe(Effect.provideService(EventStore, eventStore)),
               name: `${def.id}:${step.id}`,
             })
 

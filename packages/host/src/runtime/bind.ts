@@ -52,6 +52,7 @@ import { makeL8CoachImproveCoachWorkflows } from '../domain/l8CoachImproveCoachW
 import { makeL8ModelCalibrationWorkflow } from '../domain/l8ModelCalibrationWorkflow.ts'
 import { makeL8ModelRoiWorkflow } from '../domain/l8ModelRoiWorkflow.ts'
 import { LanguageModel } from 'effect/unstable/ai'
+import { LlmConnectivityLayer } from '../domain/llmConnectivity.ts'
 import { AdminQuery } from '../ports/driving/AdminQuery.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { FitnessLedger } from '../ports/driven/FitnessLedger.ts'
@@ -181,7 +182,7 @@ const workItemGatewayLayer = EventStoreWorkItemGateway.layer(WORKSPACE_ROOT).pip
   Layer.provide(contentStoreLayer),
 )
 
-const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH)
+const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH).pipe(Layer.provide(LlmConnectivityLayer))
 
 // OsProcessSandboxExecutor: top-level sandbox for workflow AUTO steps.
 // Needs FileSystem + Path + ChildProcessSpawner, all provided by NodeServices.
@@ -251,7 +252,11 @@ const llmLayer = Layer.unwrap(
       )
     }
     yield* Effect.logInfo('LLM mode: live (base URL resolved from Settings per request)')
-    return OpenAiCompatLlmProvider.layer().pipe(Layer.provide(eventStoreLayer), Layer.provide(settingsLayer))
+    return OpenAiCompatLlmProvider.layer().pipe(
+      Layer.provide(eventStoreLayer),
+      Layer.provide(settingsLayer),
+      Layer.provide(LlmConnectivityLayer),
+    )
   }),
 )
 
