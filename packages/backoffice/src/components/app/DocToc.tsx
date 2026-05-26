@@ -1,4 +1,5 @@
 import GithubSlugger from 'github-slugger'
+import { useEffect, useRef } from 'react'
 import { Button } from '@app/design-system/button'
 import { cn } from '@app/design-system/utils'
 
@@ -29,29 +30,43 @@ function extractHeadings(markdown: string): Heading[] {
 
 export function DocToc({ content, activeId, onSelect }: Props) {
   const headings = extractHeadings(content)
+  const activeRef = useRef<HTMLButtonElement>(null)
+
+  // Keep the active TOC item visible without jerking the sidebar on every scroll tick.
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [activeId])
+
   if (headings.length === 0) {
     return null
   }
 
   return (
     <nav aria-label="Table of contents" className="space-y-0.5 text-xs">
-      {headings.map(h => (
-        <Button
-          key={h.id}
-          className={cn(
-            'block w-full justify-start py-0.5 text-left',
-            h.level === 2 && 'pl-4',
-            h.level === 3 && 'pl-6',
-            activeId === h.id ? 'font-medium text-foreground' : 'text-muted-foreground',
-          )}
-          onClick={() => onSelect(h.id)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          {h.text}
-        </Button>
-      ))}
+      {headings.map(h => {
+        const isActive = activeId === h.id
+        return (
+          <Button
+            key={h.id}
+            ref={isActive ? activeRef : undefined}
+            className={cn(
+              'block w-full justify-start rounded-none border-l-2 py-0.5 text-left',
+              h.level === 1 && 'pl-2',
+              h.level === 2 && 'pl-5',
+              h.level === 3 && 'pl-8',
+              isActive ?
+                'border-ring bg-accent font-semibold text-accent-foreground'
+              : 'border-transparent text-muted-foreground',
+            )}
+            onClick={() => onSelect(h.id)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {h.text}
+          </Button>
+        )
+      })}
     </nav>
   )
 }
