@@ -17,6 +17,7 @@ const NAV = [
   { icon: Activity, label: 'Observability', to: '/observability' },
   { icon: ShieldCheck, label: 'Governance', to: '/governance' },
   { icon: GitBranch, label: 'Workflows', to: '/workflows' },
+  { icon: GitBranch, label: 'Workflow Runs', to: '/workflows/runs' },
   { icon: Tag, label: 'PAIN Tags', to: '/pain/tags' },
   { icon: Wrench, label: 'Dev tools', to: '/devtools' },
   { icon: BookOpen, label: 'Docs', to: '/docs' },

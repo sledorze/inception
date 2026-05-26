@@ -60,10 +60,23 @@ export interface PainArchiveFilter {
   readonly limit?: number
 }
 
+export interface WorkflowRunSummary {
+  readonly runId: string
+  readonly workflowId: string
+  readonly version: number
+  readonly status: 'running' | 'completed' | 'failed' | 'cancelled'
+  readonly startedAt: string // ISO-8601
+  readonly durationMs?: number
+  readonly stepCount?: number
+  readonly error?: string
+  readonly failedStepId?: string
+}
+
 export class AdminQuery extends Context.Service<
   AdminQuery,
   {
     readonly listPainTags: () => Effect.Effect<readonly PainTag[], AdminQueryError>
+    readonly listWorkflowRuns: () => Effect.Effect<readonly WorkflowRunSummary[], AdminQueryError>
     readonly metrics: () => Effect.Effect<LoopHealth, AdminQueryError>
     readonly pain: () => Effect.Effect<readonly PainItem[], AdminQueryError>
     readonly painArchive: (filter?: PainArchiveFilter) => Effect.Effect<readonly PainArchiveEntry[], AdminQueryError>

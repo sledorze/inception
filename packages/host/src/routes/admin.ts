@@ -144,6 +144,10 @@ export const adminListPainTagsRoute = adminGet(
   '/api/admin/pain-tags',
   Effect.flatMap(AdminQuery, q => q.listPainTags()),
 )
+export const adminListWorkflowRunsRoute = adminGet(
+  '/api/admin/workflow-runs',
+  Effect.flatMap(AdminQuery, q => q.listWorkflowRuns()),
+)
 
 const DefinePainTagBody = Schema.Struct({
   color: Schema.String,

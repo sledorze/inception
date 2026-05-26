@@ -12,13 +12,21 @@ import {
   getTodoItemDetail,
   listAlfredReports,
   listDocumentEdits,
+  listWorkflowRuns,
   listWorkflows,
   rejectDocumentEdit,
   triggerAlfred,
   triggerIdleCycle,
   triggerWorkflow,
 } from './api/admin.ts'
-export type { AlfredReportSummary, PainItem, PainTag, WorkflowRunResult, WorkflowSummary } from './api/admin.ts'
+export type {
+  AlfredReportSummary,
+  PainItem,
+  PainTag,
+  WorkflowRunResult,
+  WorkflowRunSummary,
+  WorkflowSummary,
+} from './api/admin.ts'
 import { fromDomEvent, querySelectorOffsets } from './platform/domAtoms.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
@@ -167,6 +175,9 @@ export const docActiveHeading = Atom.family((name: string) =>
 
 export const workflowsAtom = Atom.withReactivity(['workflow-runs'])(Atom.make(listWorkflows))
 export const workflowsView = Atom.map(workflowsAtom, toView)
+
+export const workflowRunsAtom = Atom.withReactivity(['workflow-runs'])(Atom.make(listWorkflowRuns))
+export const workflowRunsView = Atom.map(workflowRunsAtom, toView)
 
 export const triggerWorkflowAtom = atomRuntime.fn((workflowId: string) => triggerWorkflow(workflowId), {
   reactivityKeys: ['workflow-runs'],

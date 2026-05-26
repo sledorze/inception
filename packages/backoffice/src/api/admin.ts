@@ -264,6 +264,22 @@ export const triggerWorkflow = (workflowId: string): Effect.Effect<WorkflowRunRe
       .then(r => r.json()),
   )
 
+export interface WorkflowRunSummary {
+  runId: string
+  workflowId: string
+  version: number
+  status: 'running' | 'completed' | 'failed' | 'cancelled'
+  startedAt: string
+  durationMs?: number
+  stepCount?: number
+  error?: string
+  failedStepId?: string
+}
+
+export const listWorkflowRuns: Effect.Effect<readonly WorkflowRunSummary[], string> = apiEffect(() =>
+  getJson<readonly WorkflowRunSummary[]>('/api/admin/workflow-runs'),
+)
+
 // ── Alfred reports (17.2b) ───────────────────────────────────────────────────
 
 export interface AlfredReportSummary {

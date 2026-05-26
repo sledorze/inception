@@ -29,6 +29,7 @@ export const InMemoryAdminQuery = {
       AdminQuery,
       AdminQuery.of({
         listPainTags: () => Effect.succeed(seed.painTags ?? []),
+        listWorkflowRuns: () => Effect.succeed([]),
         metrics: () => Effect.succeed(seed.health ?? defaultHealth),
         pain: () => Effect.succeed(seed.pain ?? []),
         painArchive: () => Effect.succeed(seed.archive ?? []),

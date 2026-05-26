@@ -12,6 +12,9 @@ import {
   TodoItemCompletedPayload,
   TodoItemOpenedPayload,
   TodoItemStartedPayload,
+  WorkflowRunCompletedPayload,
+  WorkflowRunFailedPayload,
+  WorkflowRunStartedPayload,
 } from '../../domain/events.ts'
 import { ContentStore } from '../../ports/driven/ContentStore.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
@@ -22,6 +25,7 @@ import type {
   TodoActivityEntry,
   TodoActivityFilter,
   TodoItemDetail,
+  WorkflowRunSummary,
 } from '../../ports/driving/AdminQuery.ts'
 import type { ObservedEvent, TraceQuery } from '../../ports/driving/ObservabilityGateway.ts'
 
@@ -64,6 +68,73 @@ export const EventStoreAdminQuery = {
       const toAdminQueryError = (cause: unknown): AdminQueryError => new AdminQueryError({ cause })
 
       const query = AdminQuery.of({
+        listWorkflowRuns: (): Effect.Effect<readonly WorkflowRunSummary[], AdminQueryError> =>
+          Effect.gen(function* () {
+            const events = yield* store
+              .query({
+                kind: [
+                  EventKind.WorkflowRunStarted,
+                  EventKind.WorkflowRunCompleted,
+                  EventKind.WorkflowRunFailed,
+                  EventKind.WorkflowRunCancelled,
+                ],
+              })
+              .pipe(Effect.mapError(toAdminQueryError))
+
+            const runs = new Map<string, WorkflowRunSummary>()
+            for (const e of events) {
+              if (e.kind === EventKind.WorkflowRunStarted) {
+                const p = yield* Schema.decodeUnknownEffect(WorkflowRunStartedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                runs.set(p.runId, {
+                  runId: p.runId,
+                  startedAt: e.occurredAt,
+                  status: 'running',
+                  version: p.version,
+                  workflowId: p.workflowId,
+                })
+              } else if (e.kind === EventKind.WorkflowRunCompleted) {
+                const p = yield* Schema.decodeUnknownEffect(WorkflowRunCompletedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                const existing = runs.get(p.runId)
+                if (existing !== undefined) {
+                  runs.set(p.runId, {
+                    ...existing,
+                    durationMs: p.durationMs,
+                    status: 'completed',
+                    stepCount: p.stepCount,
+                  })
+                }
+              } else if (e.kind === EventKind.WorkflowRunFailed) {
+                const p = yield* Schema.decodeUnknownEffect(WorkflowRunFailedPayload)(e.payload).pipe(
+                  Effect.mapError(toAdminQueryError),
+                )
+                const existing = runs.get(p.runId)
+                if (existing !== undefined) {
+                  runs.set(p.runId, {
+                    ...existing,
+                    durationMs: p.durationMs,
+                    error: p.error,
+                    ...(p.failedStepId !== undefined ? { failedStepId: p.failedStepId } : {}),
+                    status: 'failed',
+                  })
+                }
+              } else {
+                // WorkflowRunCancelled — mark as cancelled if we have a started entry
+                const payload = e.payload as { runId?: string }
+                if (typeof payload?.runId === 'string') {
+                  const existing = runs.get(payload.runId)
+                  if (existing !== undefined) {
+                    runs.set(payload.runId, { ...existing, status: 'cancelled' })
+                  }
+                }
+              }
+            }
+            return [...runs.values()]
+          }),
+
         listPainTags: (): Effect.Effect<readonly PainTag[], AdminQueryError> =>
           Effect.gen(function* () {
             const events = yield* store
