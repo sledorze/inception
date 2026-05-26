@@ -162,7 +162,7 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
       remark-gfm:
-        specifier: ^4.0.0
+        specifier: ^4.0.1
         version: 4.0.1
       scheduler:
         specifier: ^0.27.0
