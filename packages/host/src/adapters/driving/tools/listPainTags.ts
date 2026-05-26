@@ -21,7 +21,7 @@ export const ListPainTagsTool = Tool.make('list-pain-tags', {
   ),
 })
 
-export const listPainTagsHandler = Effect.fn('GeorgesToolkit.listPainTags')(function* (_: Record<string, never>) {
+export const listPainTagsHandler = Effect.fn('GeorgesToolkit.listPainTags')(function* (_: {}) {
   yield* checkPolicy('list-pain-tags')
   const query = yield* AdminQuery
   const tags = yield* query.listPainTags().pipe(Effect.orDie)

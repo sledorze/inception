@@ -15,7 +15,7 @@ export const TagPainItemTool = Tool.make('tag-pain-item', {
     painId: Schema.String,
     tagId: Schema.String,
   }),
-  success: Schema.Struct({ painId: Schema.String, tagId: Schema.String }),
+  success: Schema.Struct({ action: Schema.Literals(['tag', 'untag']), painId: Schema.String, tagId: Schema.String }),
 })
 
 export const tagPainItemHandler = Effect.fn('GeorgesToolkit.tagPainItem')(function* ({
@@ -35,5 +35,5 @@ export const tagPainItemHandler = Effect.fn('GeorgesToolkit.tagPainItem')(functi
     yield* gateway.untagPainItem({ painId, tagId }).pipe(Effect.orDie)
   }
   yield* emitCorroborator('tag-pain-item', { action, painId, tagId })
-  return { painId, tagId }
+  return { action, painId, tagId }
 })

@@ -22,6 +22,7 @@ export function PainItemRow({ item, resolvedTags = [] }: Props) {
             setExpanded(e => !e)
           }
         }}
+        aria-expanded={hasDetail ? expanded : undefined}
         role={hasDetail ? 'button' : undefined}
         tabIndex={hasDetail ? 0 : undefined}
         onKeyDown={e => {

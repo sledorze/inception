@@ -107,6 +107,26 @@ function runContract(name: string, makeLayer: () => Layer.Layer<AdminQuery>) {
         }),
       ),
     )
+
+    it.effect('listPainTags returns an array (may be empty)', () =>
+      run(
+        Effect.gen(function* () {
+          const adminQuery = yield* AdminQuery
+          const tags = yield* adminQuery.listPainTags()
+          expect(Array.isArray(tags)).toBe(true)
+        }),
+      ),
+    )
+
+    it.effect('listWorkflowRuns returns an array (may be empty)', () =>
+      run(
+        Effect.gen(function* () {
+          const adminQuery = yield* AdminQuery
+          const runs = yield* adminQuery.listWorkflowRuns()
+          expect(Array.isArray(runs)).toBe(true)
+        }),
+      ),
+    )
   })
 }
 
@@ -233,6 +253,43 @@ function runProjectionContract(name: string, makeStoreLayer: () => Layer.Layer<E
         expect(items.find(i => i.id === '1.2')?.status).toBe('todo')
         expect(items.find(i => i.id === '2.1')?.status).toBe('done')
         expect(items.find(i => i.id === '1.1')?.phase).toBe('1')
+      }).pipe(Effect.provide(buildLayer())),
+    )
+
+    it.effect('pain() reflects tag/untag operations on items', () =>
+      Effect.gen(function* () {
+        const gateway = yield* WorkItemGateway
+        yield* gateway.openPainItem({
+          body: '## P-TAG-TEST\n\n**Severity:** slows',
+          painId: 'P-TAG-TEST',
+          severity: 'slows',
+          title: 'Tag test',
+        })
+        yield* gateway.definePainTag({ color: '#ff0000', meaning: 'Blocks CI', name: 'blocking', tagId: 'T-block' })
+        yield* gateway.tagPainItem({ painId: 'P-TAG-TEST', tagId: 'T-block' })
+
+        const adminQuery = yield* AdminQuery
+        const items = yield* adminQuery.pain()
+        const item = items.find(i => i.id === 'P-TAG-TEST')
+        expect(item?.tags).toEqual(['T-block'])
+
+        yield* gateway.untagPainItem({ painId: 'P-TAG-TEST', tagId: 'T-block' })
+        const after = yield* adminQuery.pain()
+        expect(after.find(i => i.id === 'P-TAG-TEST')?.tags ?? []).toEqual([])
+      }).pipe(Effect.provide(buildLayer())),
+    )
+
+    it.effect('listPainTags() returns defined tags (last-write-wins on re-define)', () =>
+      Effect.gen(function* () {
+        const gateway = yield* WorkItemGateway
+        yield* gateway.definePainTag({ color: '#ff0000', meaning: 'Meaning A', name: 'alpha', tagId: 'T-alpha' })
+        yield* gateway.definePainTag({ color: '#00ff00', meaning: 'Updated', name: 'alpha-v2', tagId: 'T-alpha' })
+
+        const adminQuery = yield* AdminQuery
+        const tags = yield* adminQuery.listPainTags()
+        expect(tags).toHaveLength(1)
+        expect(tags[0]!.name).toBe('alpha-v2')
+        expect(tags[0]!.color).toBe('#00ff00')
       }).pipe(Effect.provide(buildLayer())),
     )
   })

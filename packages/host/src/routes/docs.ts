@@ -23,7 +23,11 @@ export const adminGetDocRoute = HttpRouter.add(
         return textErr('Not found', 404)
       }
       const fs = yield* FileSystem.FileSystem
-      const content = yield* fs.readFileString(`${DOCS_ROOT}/${file}`).pipe(Effect.catch(() => Effect.succeed('')))
+      const readResult = yield* fs.readFileString(`${DOCS_ROOT}/${file}`).pipe(Effect.result)
+      if (readResult._tag === 'Failure') {
+        return textErr(`Doc file not found on disk: ${file}`, 404)
+      }
+      const content = readResult.success
       return jsonOk({ content, name })
     }),
   ),

@@ -1,6 +1,6 @@
 import { DateTime, Effect } from 'effect'
 import { EventKind } from '../domain/events.ts'
-import { makeSessionId, nextCorrelationId } from '../domain/ids.ts'
+import { nextCorrelationId, nextSessionId } from '../domain/ids.ts'
 import { CurrentTenantId } from '../domain/tracing.ts'
 import { AuthGateway } from '../ports/driving/AuthGateway.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
@@ -24,7 +24,7 @@ export const login = Effect.fn('login.login')(function* (username: string, passw
     occurredAt: DateTime.formatIso(yield* DateTime.now),
     payload: { role: session.role, subject: session.subject },
     schemaV: 1,
-    sessionId: makeSessionId('auth'),
+    sessionId: yield* nextSessionId,
     storyRef: 'L0.3',
     tenantId,
   })
