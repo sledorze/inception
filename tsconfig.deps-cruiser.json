@@ -19,6 +19,8 @@
       "@app/host/*": ["packages/host/*"],
       "@app/monitor": ["packages/monitor/src/index.ts"],
       "@app/monitor/*": ["packages/monitor/*"],
+      "@app/router": ["packages/router/src/index.ts"],
+      "@app/router/*": ["packages/router/src/*"],
       "@app/shared-api": ["packages/shared-api/src/index.ts"],
       "@app/shared-api/*": ["packages/shared-api/src/*"]
     }
