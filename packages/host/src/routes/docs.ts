@@ -23,10 +23,7 @@ export const adminGetDocRoute = HttpRouter.add(
         return textErr('Not found', 404)
       }
       const fs = yield* FileSystem.FileSystem
-      const content = yield* fs.readFileString(`${DOCS_ROOT}/${file}`).pipe(
-        Effect.mapError(e => String(e)),
-        Effect.catchAll(() => Effect.succeed('')),
-      )
+      const content = yield* fs.readFileString(`${DOCS_ROOT}/${file}`).pipe(Effect.catch(() => Effect.succeed('')))
       return jsonOk({ content, name })
     }),
   ),
