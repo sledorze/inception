@@ -30,6 +30,15 @@ export function EventRow({ event }: { event: SessionEvent }) {
     event.kind === 'ClarifyRequested' ||
     event.kind === 'ClarifyAnswered'
 
+  const reasoning =
+    (
+      event.kind === 'LlmReasoningCaptured' &&
+      event.payload !== '[redacted]' &&
+      typeof (event.payload as Record<string, unknown>)['reasoningText'] === 'string'
+    ) ?
+      (event.payload as Record<string, unknown>)['reasoningText']
+    : null
+
   return (
     <div className="space-y-1 rounded border p-2 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -53,11 +62,22 @@ export function EventRow({ event }: { event: SessionEvent }) {
           </Button>
         </div>
       </div>
-      {event.payload !== '[redacted]' && (
-        <pre className="max-h-24 overflow-auto rounded bg-muted p-1 text-xs">
-          {JSON.stringify(event.payload, null, 2)}
-        </pre>
-      )}
+      {reasoning !== null ?
+        <details className="mt-1">
+          <summary className="cursor-pointer text-xs text-muted-foreground">
+            Reasoning ({String((reasoning as string).length)} chars)
+          </summary>
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-1 text-xs">
+            {reasoning as string}
+          </pre>
+        </details>
+      : event.payload !== '[redacted]' && (
+          <pre className="max-h-24 overflow-auto rounded bg-muted p-1 text-xs">
+            {JSON.stringify(event.payload, null, 2)}
+          </pre>
+        )
+      }
+
       {flagging && <FlagForm correlationId={event.correlationId} onDone={() => setFlagging(false)} />}
       {replay && (
         <div className="grid grid-cols-2 gap-2 rounded border p-2">

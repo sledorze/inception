@@ -94,6 +94,8 @@ export const EventKind = {
   BindingRejected: 'BindingRejected',
   // 17.7: per-LLM-call telemetry (model, latency, token counts, success flag).
   LlmCallCompleted: 'LlmCallCompleted',
+  // 17.7: full reasoning text captured when a response contains reasoning_content.
+  LlmReasoningCaptured: 'LlmReasoningCaptured',
   // 17.7: L8 model-calibration step emits coverage report (which models need probing).
   L8ModelCalibrationRan: 'L8ModelCalibrationRan',
   // 17.7: L8 model-ROI step emits per-model aggregate metrics.
@@ -351,7 +353,12 @@ export {
   ToolRegisteredPayload,
   ToolSnapshotPublishedPayload,
 } from './eventToolBindingPayloads.ts'
-export { L8ModelCalibrationRanPayload, L8ModelRoiComputedPayload, LlmCallCompletedPayload } from './eventLlmPayloads.ts'
+export {
+  L8ModelCalibrationRanPayload,
+  L8ModelRoiComputedPayload,
+  LlmCallCompletedPayload,
+  LlmReasoningCapturedPayload,
+} from './eventLlmPayloads.ts'
 export {
   WorkflowClueSurfacedPayload,
   WorkflowJudgementRenderedPayload,
