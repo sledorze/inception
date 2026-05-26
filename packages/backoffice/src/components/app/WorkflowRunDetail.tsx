@@ -1,4 +1,5 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
+import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
@@ -13,6 +14,12 @@ export function WorkflowRunDetail() {
   const effectiveId = runId ?? ''
   const view = useAtomValue(sessionEventsView(effectiveId))
   const refresh = useAtomRefresh(sessionEventsAtom(effectiveId))
+
+  useEffect(() => {
+    if (runId !== undefined) {
+      refresh()
+    }
+  }, [runId])
 
   if (runId === undefined) {
     return null
