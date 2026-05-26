@@ -18,6 +18,9 @@ export interface PainItem {
   title: string
   severity: string
   status: string
+  openedBy?: string
+  symptom?: string
+  candidateFix?: string
 }
 
 export interface TodoItem {

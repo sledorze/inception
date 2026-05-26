@@ -92,7 +92,7 @@ export const EventStoreAdminQuery = {
               .query({ kind: [EventKind.PainItemOpened, EventKind.PainItemArchived] })
               .pipe(Effect.mapError(toAdminQueryError))
 
-            const currentOpen = new Map<string, { bodyRef: string; title: string }>()
+            const currentOpen = new Map<string, { bodyRef: string; openedBy: string; title: string }>()
             for (const e of events) {
               if (e.kind === EventKind.PainItemArchived) {
                 const p = yield* Schema.decodeUnknownEffect(PainItemArchivedPayload)(e.payload).pipe(
@@ -103,7 +103,7 @@ export const EventStoreAdminQuery = {
                 const p = yield* Schema.decodeUnknownEffect(PainItemOpenedPayload)(e.payload).pipe(
                   Effect.mapError(toAdminQueryError),
                 )
-                currentOpen.set(p.painId, { bodyRef: p.bodyRef, title: p.title })
+                currentOpen.set(p.painId, { bodyRef: p.bodyRef, openedBy: e.actor, title: p.title })
               }
             }
 
@@ -116,6 +116,7 @@ export const EventStoreAdminQuery = {
                     return {
                       candidateFix: fromBody?.candidateFix,
                       id: painId,
+                      openedBy: info.openedBy,
                       severity: fromBody?.severity ?? 'unknown',
                       status: 'open',
                       symptom: fromBody?.symptom,

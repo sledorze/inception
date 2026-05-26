@@ -15,7 +15,7 @@ import {
   triggerIdleCycle,
   triggerWorkflow,
 } from './api/admin.ts'
-export type { AlfredReportSummary, WorkflowSummary, WorkflowRunResult } from './api/admin.ts'
+export type { AlfredReportSummary, PainItem, WorkflowSummary, WorkflowRunResult } from './api/admin.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
 

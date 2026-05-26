@@ -23,10 +23,14 @@ import type { EventStore } from '../../ports/driven/EventStore.ts'
 import type { PolicyGate } from '../../ports/driven/PolicyGate.ts'
 import type { ToolRegistry } from '../../ports/driven/ToolRegistry.ts'
 import type { WorkspaceMount } from '../../ports/driven/WorkspaceMount.ts'
+import type { AdminQuery } from '../../ports/driving/AdminQuery.ts'
+import type { WorkItemGateway } from '../../ports/driving/WorkItemGateway.ts'
 import { CallCapabilityTool, callCapabilityHandler } from './tools/callCapability.ts'
 import { FetchHandleShapeTool, fetchHandleShapeHandler } from './tools/fetchHandleShape.ts'
 import { GenerateReportTool, generateReportHandler } from './tools/generateReport.ts'
+import { ListPainItemsTool, listPainItemsHandler } from './tools/listPainItems.ts'
 import { ListToolsTool, listToolsHandler } from './tools/listTools.ts'
+import { OpenPainItemTool, openPainItemHandler } from './tools/openPainItem.ts'
 import { ProposeCapabilityTool, proposeCapabilityHandler } from './tools/proposeCapability.ts'
 import { ProposeWorkingMethodEditTool, proposeWorkingMethodEditHandler } from './tools/proposeWorkingMethodEdit.ts'
 import { ReadTracesTool, readTracesHandler } from './tools/readTraces.ts'
@@ -39,7 +43,9 @@ export {
   CallCapabilityTool,
   FetchHandleShapeTool,
   GenerateReportTool,
+  ListPainItemsTool,
   ListToolsTool,
+  OpenPainItemTool,
   ProposeCapabilityTool,
   ProposeWorkingMethodEditTool,
   ReadTracesTool,
@@ -53,7 +59,9 @@ export const GeorgesToolkit = Toolkit.make(
   CallCapabilityTool,
   FetchHandleShapeTool,
   GenerateReportTool,
+  ListPainItemsTool,
   ListToolsTool,
+  OpenPainItemTool,
   ProposeCapabilityTool,
   ProposeWorkingMethodEditTool,
   ReadTracesTool,
@@ -66,12 +74,14 @@ export const GeorgesToolkit = Toolkit.make(
 // Union of every service yielded by any handler. The composer captures this
 // once and provides it to each handler so `Toolkit.of` sees `R = never`.
 type ToolkitServices =
+  | AdminQuery
   | CapabilityRegistry
   | ContentStore
   | DataHandleRegistry
   | EventStore
   | PolicyGate
   | ToolRegistry
+  | WorkItemGateway
   | WorkspaceMount
   | FileSystem.FileSystem
   | Path.Path
@@ -89,7 +99,9 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
       'call-capability': wrap(callCapabilityHandler),
       'fetch-handle-shape': wrap(fetchHandleShapeHandler),
       'generate-report': wrap(generateReportHandler),
+      'list-pain-items': wrap(listPainItemsHandler),
       'list-tools': wrap(listToolsHandler),
+      'open-pain-item': wrap(openPainItemHandler),
       'propose-capability': wrap(proposeCapabilityHandler),
       'propose-working-method-edit': wrap(proposeWorkingMethodEditHandler),
       'read-traces': wrap(readTracesHandler),

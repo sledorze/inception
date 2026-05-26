@@ -14,6 +14,7 @@ export const PainItemStatusSchema = Schema.Literals(['open', 'archived'])
 export const PainItemSchema = Schema.Struct({
   candidateFix: Schema.optional(Schema.String),
   id: Schema.String,
+  openedBy: Schema.optional(Schema.String),
   severity: Schema.String,
   status: PainItemStatusSchema,
   symptom: Schema.optional(Schema.String),

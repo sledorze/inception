@@ -160,16 +160,6 @@ const toolRegistryLayer = CapabilityAwareToolRegistry.layerFromYamlFile(TOOLS_YA
 const WORKSPACE_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
 const contentStoreLayer = GitContentStore.layer(WORKSPACE_ROOT)
 
-const toolkitLayer = GeorgesToolkitLive.pipe(
-  Layer.provide(eventStoreLayer),
-  Layer.provide(toolRegistryLayer),
-  Layer.provide(workspaceMountLayer),
-  Layer.provide(dataHandlesLayer),
-  Layer.provide(InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS)),
-  Layer.provide(capabilityRegistryLayer),
-  Layer.provide(contentStoreLayer),
-)
-
 // InMemoryCapabilityRegistry for tests that don't touch the capability flow.
 export const InMemoryCapabilityRegistryLayer = InMemoryCapabilityRegistry.layer
 
@@ -181,6 +171,19 @@ const adminQueryLayer = EventStoreAdminQuery.layer.pipe(
 const workItemGatewayLayer = EventStoreWorkItemGateway.layer(WORKSPACE_ROOT).pipe(
   Layer.provide(eventStoreLayer),
   Layer.provide(contentStoreLayer),
+)
+
+// toolkitLayer declared after adminQueryLayer + workItemGatewayLayer so both can be provided.
+const toolkitLayer = GeorgesToolkitLive.pipe(
+  Layer.provide(eventStoreLayer),
+  Layer.provide(toolRegistryLayer),
+  Layer.provide(workspaceMountLayer),
+  Layer.provide(dataHandlesLayer),
+  Layer.provide(InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS)),
+  Layer.provide(capabilityRegistryLayer),
+  Layer.provide(contentStoreLayer),
+  Layer.provide(adminQueryLayer),
+  Layer.provide(workItemGatewayLayer),
 )
 
 const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH).pipe(Layer.provide(LlmConnectivityLayer))
@@ -313,6 +316,7 @@ const hostStepRegistryLayer = Layer.unwrap(
 const workflowJudgeOverrideLayer = AgentWorkflowJudge.layer.pipe(
   Layer.provide(llmLayer),
   Layer.provide(eventStoreLayer),
+  Layer.provide(workItemGatewayLayer),
 )
 
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(

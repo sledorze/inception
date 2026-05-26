@@ -16,7 +16,13 @@ import { GeorgesToolkitLive } from '../adapters/driving/GeorgesToolkit.ts'
 import type { AgentActor } from '../domain/tracing.ts'
 import { CurrentSessionActor } from '../domain/tracing.ts'
 
-const ALFRED_PERMITTED_TOOLS = ['read-traces', 'propose-working-method-edit', 'generate-report'] as const
+const ALFRED_PERMITTED_TOOLS = [
+  'generate-report',
+  'list-pain-items',
+  'open-pain-item',
+  'propose-working-method-edit',
+  'read-traces',
+] as const
 
 // Restricted toolkit: same implementation as production but PolicyGate permits only Alfred's 3 tools.
 const alfredToolkitLayer = GeorgesToolkitLive.pipe(Layer.provide(InMemoryPolicyGate.layer(ALFRED_PERMITTED_TOOLS)))

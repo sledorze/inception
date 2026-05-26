@@ -1,9 +1,9 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
 import { sessionEventsAtom, sessionEventsView } from '../../atoms.ts'
+import { DetailHeader } from './DetailHeader.tsx'
 import { WorkflowStepRow } from './WorkflowStepRow.tsx'
 import { WorkflowStepStatusBadge } from './WorkflowStepStatusBadge.tsx'
 import { buildRunView } from './workflowRunView.ts'
@@ -32,18 +32,14 @@ export function WorkflowRunDetail() {
 
   return (
     <Card className="p-6">
-      <div className="mb-4 flex items-center gap-2">
-        <Button className="text-ring" onClick={() => navigate('/workflows')} size="sm" type="button" variant="ghost">
-          ← Back
-        </Button>
-        <span className="flex-1 break-all font-mono text-xs text-muted-foreground">{runId}</span>
-        <Button disabled={loading} onClick={refresh} size="sm" type="button" variant="secondary">
-          {loading ?
-            'Loading…'
-          : events === null ?
-            'Load'
-          : 'Refresh'}
-        </Button>
+      <div className="mb-4">
+        <DetailHeader
+          id={runId}
+          loaded={events !== null}
+          loading={loading}
+          onBack={() => navigate('/workflows')}
+          onRefresh={refresh}
+        />
       </div>
 
       {run !== null && (
