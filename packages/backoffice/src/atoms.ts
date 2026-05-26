@@ -19,6 +19,7 @@ import {
   triggerWorkflow,
 } from './api/admin.ts'
 export type { AlfredReportSummary, PainItem, PainTag, WorkflowRunResult, WorkflowSummary } from './api/admin.ts'
+import { fromDomEvent, querySelectorOffsets } from './platform/domAtoms.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
 
@@ -117,6 +118,50 @@ export const todoItemDetailView = Atom.family((id: string) => Atom.map(todoItemD
 
 const docAtom = Atom.family((name: string) => Atom.make(getDoc(name)))
 export const docView = Atom.family((name: string) => Atom.map(docAtom(name), toView))
+
+// ── Docs scroll atoms ────────────────────────────────────────────────────────
+
+// Scroll container element — set by DocPanel via a ref callback.
+export const docScrollEl = Atom.family((_name: string) => Atom.make<HTMLElement | null>(null))
+
+// { scrollTop, clientHeight } updated on every scroll event.
+const docScrollState = Atom.family((name: string) =>
+  fromDomEvent(docScrollEl(name), 'scroll', el => ({
+    clientHeight: el.clientHeight,
+    scrollTop: el.scrollTop,
+  })),
+)
+
+// Heading positions snapshotted after a RAF whenever the element or doc changes.
+const docHeadingOffsets = Atom.family((name: string) =>
+  querySelectorOffsets(docScrollEl(name), 'h1[id],h2[id],h3[id],h4[id]', docView(name)),
+)
+
+// Active heading — pure derived computation; write path for click-navigation.
+export const docActiveHeading = Atom.family((name: string) =>
+  Atom.writable<string | null, string | null>(
+    get => {
+      const scroll = get(docScrollState(name))
+      const tops = get(docHeadingOffsets(name))
+      if (scroll === null || tops.length === 0) {
+        return null
+      }
+      const threshold = scroll.scrollTop + scroll.clientHeight * 0.25
+      let active = tops[0]!.id
+      for (const entry of tops) {
+        if (entry.top <= threshold) {
+          active = entry.id
+        } else {
+          break
+        }
+      }
+      return active
+    },
+    (ctx, value) => {
+      ctx.setSelf(value)
+    },
+  ),
+)
 
 // ── Workflows (S17) ──────────────────────────────────────────────────────────
 
