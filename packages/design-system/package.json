@@ -15,11 +15,13 @@
     "./textarea": "./src/textarea.tsx",
     "./tooltip": "./src/tooltip.tsx",
     "./logos": "./src/logos.tsx",
+    "./tabs": "./src/tabs.tsx",
     "./utils": "./src/utils.ts",
     "./virtual-list": "./src/virtual-list.tsx"
   },
   "dependencies": {
     "@radix-ui/react-collapsible": "^1.1.12",
+    "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@tanstack/react-virtual": "^3.0.0"
   },
