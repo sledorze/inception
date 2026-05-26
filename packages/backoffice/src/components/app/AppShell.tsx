@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router'
-import { Activity, GitBranch, LayoutDashboard, Settings, ShieldCheck, Tag, Wrench } from 'lucide-react'
+import { Activity, BookOpen, GitBranch, LayoutDashboard, Settings, ShieldCheck, Tag, Wrench } from 'lucide-react'
 import { Button } from '@app/design-system/button'
 import { AlfredLogo } from '@app/design-system/logos'
 import { cn } from '@app/design-system/utils'
@@ -19,6 +19,7 @@ const NAV = [
   { icon: GitBranch, label: 'Workflows', to: '/workflows' },
   { icon: Tag, label: 'PAIN Tags', to: '/pain/tags' },
   { icon: Wrench, label: 'Dev tools', to: '/devtools' },
+  { icon: BookOpen, label: 'Docs', to: '/docs' },
   { icon: Settings, label: 'Config', to: '/config' },
 ] as const
 

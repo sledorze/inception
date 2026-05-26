@@ -18,7 +18,7 @@ import {
   triggerIdleCycle,
   triggerWorkflow,
 } from './api/admin.ts'
-export type { AlfredReportSummary, PainItem, PainTag, WorkflowSummary, WorkflowRunResult } from './api/admin.ts'
+export type { AlfredReportSummary, PainItem, PainTag, WorkflowSummary } from './api/admin.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
 
@@ -135,4 +135,3 @@ export const definePainTagAtom = atomRuntime.fn(
     definePainTag(tag).pipe(Effect.map(r => r.tagId)),
   { reactivityKeys: ['pain-tags'] },
 )
-export const definePainTagView = Atom.map(definePainTagAtom, toView)

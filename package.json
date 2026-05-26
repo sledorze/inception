@@ -41,6 +41,9 @@
     "test:watch": "vitest",
     "typecheck": "tsgo --noEmit -p packages/host/tsconfig.json && tsgo --noEmit -p packages/app/tsconfig.json && tsgo --noEmit -p packages/backoffice/tsconfig.json && tsgo --noEmit -p packages/monitor/tsconfig.json"
   },
+  "dependencies": {
+    "@tailwindcss/typography": "^0.5.19"
+  },
   "devDependencies": {
     "@effect/language-service": "0.86.1",
     "@effect/tsgo": "0.7.0",
