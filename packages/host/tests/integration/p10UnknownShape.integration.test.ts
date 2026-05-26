@@ -8,11 +8,12 @@
  * a shared Queue injected at boot, similar to CliUserGateway's HTTP callback
  * bridge.
  */
-import { Effect } from 'effect'
+import { Effect, Layer } from 'effect'
 import { LanguageModel } from 'effect/unstable/ai'
 import { expect, layer } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { OpenAiCompatLlmProvider } from '../../src/adapters/driven/OpenAiCompatLlmProvider.ts'
+import { StaticLlmRouter } from '../../src/adapters/driven/StaticLlmRouter.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { startFakeLmstudio } from '../helpers/fakeLmstudioServer.ts'
 
@@ -26,7 +27,11 @@ layer(InMemoryEventStore.layer)('P10 — UnknownShapeObserved emitted to EventSt
 
       // content:[1,2,3] fails NullOr(String) → isNone guard → queue offer → drainer appends.
       yield* LanguageModel.generateText({ prompt: 'x' }).pipe(
-        Effect.provide(OpenAiCompatLlmProvider.layer({ baseUrl: fake.baseUrl, model: 'stub' })),
+        Effect.provide(
+          OpenAiCompatLlmProvider.layer({ baseUrl: fake.baseUrl, model: 'stub' }).pipe(
+            Layer.provide(StaticLlmRouter.layer),
+          ),
+        ),
         Effect.ignore,
       )
 

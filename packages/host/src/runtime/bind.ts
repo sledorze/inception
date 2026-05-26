@@ -17,6 +17,7 @@ import { InMemoryWorkflowStore } from '../adapters/driven/InMemoryWorkflowStore.
 import { InMemoryWorkspaceMount } from '../adapters/driven/InMemoryWorkspaceMount.ts'
 import { OpenAiCompatLlmProvider } from '../adapters/driven/OpenAiCompatLlmProvider.ts'
 import { OsProcessSandboxExecutor } from '../adapters/driven/OsProcessSandboxExecutor.ts'
+import { StaticLlmRouter } from '../adapters/driven/StaticLlmRouter.ts'
 import { FileSystemCassetteStore } from '../adapters/driven/FileSystemCassetteStore.ts'
 import { RecordReplayLlmProvider } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import type { RecordReplayMode } from '../adapters/driven/RecordReplayLlmProvider.ts'
@@ -237,8 +238,12 @@ const promotionMetricsLayer = EventStorePromotionMetrics.layer.pipe(Layer.provid
 // CassetteStore for record/replay/fake LLM modes — backed by filesystem at CASSETTE_DIR.
 const cassetteStoreLayer = FileSystemCassetteStore.layer(CASSETTE_DIR)
 
+// StaticLlmRouter: always returns LLM_MODEL env as the routed model (17.7).
+// Swap for a ROI-aware adapter once L8ModelRoiComputed data has accumulated.
+const llmRouterLayer = StaticLlmRouter.layer
+
 // LLM_MODE=record|replay|fake → RecordReplayLlmProvider; otherwise → OpenAiCompatLlmProvider (default).
-// RecordReplayLlmProvider needs CassetteStore; OpenAiCompatLlmProvider needs EventStore + Settings.
+// RecordReplayLlmProvider needs CassetteStore; OpenAiCompatLlmProvider needs EventStore + Settings + LlmRouter.
 // Defined here (before hostStepRegistryLayer) so the calibration step can be wired with LanguageModel.
 const llmLayer = Layer.unwrap(
   Effect.gen(function* () {
@@ -256,6 +261,7 @@ const llmLayer = Layer.unwrap(
       Layer.provide(eventStoreLayer),
       Layer.provide(settingsLayer),
       Layer.provide(LlmConnectivityLayer),
+      Layer.provide(llmRouterLayer),
     )
   }),
 )

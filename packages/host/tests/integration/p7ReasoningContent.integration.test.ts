@@ -14,6 +14,7 @@ import { Effect, Layer } from 'effect'
 import { LanguageModel } from 'effect/unstable/ai'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { OpenAiCompatLlmProvider } from '../../src/adapters/driven/OpenAiCompatLlmProvider.ts'
+import { StaticLlmRouter } from '../../src/adapters/driven/StaticLlmRouter.ts'
 import { startFakeLmstudio } from '../helpers/fakeLmstudioServer.ts'
 
 const FIXTURE_DIR = new URL('../fixtures/lmstudio', import.meta.url).pathname
@@ -29,6 +30,7 @@ describe('P7 — reasoning_content promotion', () => {
         Effect.provide(
           OpenAiCompatLlmProvider.layer({ baseUrl: fake.baseUrl, model: 'stub' }).pipe(
             Layer.provide(InMemoryEventStore.layer),
+            Layer.provide(StaticLlmRouter.layer),
           ),
         ),
       )
@@ -44,6 +46,7 @@ describe('P7 — reasoning_content promotion', () => {
         Effect.provide(
           OpenAiCompatLlmProvider.layer({ baseUrl: fake.baseUrl, model: 'stub' }).pipe(
             Layer.provide(InMemoryEventStore.layer),
+            Layer.provide(StaticLlmRouter.layer),
           ),
         ),
       )

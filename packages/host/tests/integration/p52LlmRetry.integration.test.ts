@@ -30,6 +30,7 @@ import { afterAll, beforeAll, expect, it } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { FileBackedSettings } from '../../src/adapters/driven/FileBackedSettings.ts'
 import { OpenAiCompatLlmProvider } from '../../src/adapters/driven/OpenAiCompatLlmProvider.ts'
+import { StaticLlmRouter } from '../../src/adapters/driven/StaticLlmRouter.ts'
 import { LlmConnectivityLayer } from '../../src/domain/llmConnectivity.ts'
 import { Settings } from '../../src/ports/driven/Settings.ts'
 
@@ -121,6 +122,7 @@ it.effect('retries after TransportError once Settings.patch rewrites the URL (P5
           Layer.provide(InMemoryEventStore.layer),
           Layer.provide(sharedSettingsLayer),
           Layer.provide(sharedLlmConnLayer),
+          Layer.provide(StaticLlmRouter.layer),
         ),
         sharedSettingsLayer,
       ),

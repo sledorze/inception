@@ -26,10 +26,10 @@ import { untracedSessionId } from '../../domain/ids.ts'
 import { LlmConnectivity } from '../../domain/llmConnectivity.ts'
 import { CurrentCorrelationId } from '../../domain/tracing.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
+import { LlmRouter } from '../../ports/driven/LlmRouter.ts'
 import { Settings } from '../../ports/driven/Settings.ts'
 
 const LLM_BASE_URL = Config.string('LLM_BASE_URL').pipe(Config.withDefault('http://172.15.8.149:1235/v1'))
-const LLM_MODEL = Config.string('LLM_MODEL').pipe(Config.withDefault('qwopus3.6-35b-a3b-v1@q4_k_s'))
 
 // Schema for the subset of the LMStudio/OpenAI-compat message shape we care about (P7).
 const LmMessage = Schema.Struct({
@@ -369,10 +369,13 @@ export const OpenAiCompatLlmProvider = {
             : Effect.succeed(null as { apiKey: string; model: string } | null),
           ),
         )
-        // Empty-string llmModel must NOT shadow the LLM_MODEL config fallback.
+        // Empty-string llmModel must NOT shadow the LlmRouter fallback.
+        // Precedence: explicit override → Settings → LlmRouter (StaticLlmRouter reads LLM_MODEL env).
         const settingsModel = settingsSnapshot?.model
+        const router = yield* LlmRouter
+        const routedModel = yield* router.route({ role: 'georges' })
         const model =
-          opts?.model ?? (settingsModel !== undefined && settingsModel !== '' ? settingsModel : yield* LLM_MODEL)
+          opts?.model ?? (settingsModel !== undefined && settingsModel !== '' ? settingsModel : routedModel.model)
         const apiKey = settingsSnapshot?.apiKey ?? ''
         // Capture EventStore for the middleware + telemetry layers.
         const eventStore = yield* EventStore
