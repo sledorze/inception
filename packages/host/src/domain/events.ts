@@ -82,6 +82,10 @@ export const EventKind = {
   // PAIN lifecycle: open + archived items tracked as events (S18)
   PainItemOpened: 'PainItemOpened',
   PainItemArchived: 'PainItemArchived',
+  // PAIN tag taxonomy: define tags and apply/remove them from PAIN items
+  PainTagDefined: 'PainTagDefined',
+  PainItemTagged: 'PainItemTagged',
+  PainItemUntagged: 'PainItemUntagged',
   // TODO lifecycle: task state transitions tracked as events (S18)
   TodoItemOpened: 'TodoItemOpened',
   TodoItemCompleted: 'TodoItemCompleted',
@@ -90,6 +94,8 @@ export const EventKind = {
   BindingRejected: 'BindingRejected',
   // 17.7: per-LLM-call telemetry (model, latency, token counts, success flag).
   LlmCallCompleted: 'LlmCallCompleted',
+  // 17.7: full reasoning text captured when a response contains reasoning_content.
+  LlmReasoningCaptured: 'LlmReasoningCaptured',
   // 17.7: L8 model-calibration step emits coverage report (which models need probing).
   L8ModelCalibrationRan: 'L8ModelCalibrationRan',
   // 17.7: L8 model-ROI step emits per-model aggregate metrics.
@@ -294,6 +300,23 @@ export const PainItemArchivedPayload = Schema.Struct({
   testPath: Schema.NullOr(Schema.String),
 })
 
+export const PainTagDefinedPayload = Schema.Struct({
+  color: Schema.String,
+  meaning: Schema.String,
+  name: Schema.String,
+  tagId: Schema.String,
+})
+
+export const PainItemTaggedPayload = Schema.Struct({
+  painId: Schema.String,
+  tagId: Schema.String,
+})
+
+export const PainItemUntaggedPayload = Schema.Struct({
+  painId: Schema.String,
+  tagId: Schema.String,
+})
+
 export const TodoItemCompletedPayload = Schema.Struct({
   commitRef: Schema.NullOr(Schema.String),
   phase: Schema.String,
@@ -330,7 +353,12 @@ export {
   ToolRegisteredPayload,
   ToolSnapshotPublishedPayload,
 } from './eventToolBindingPayloads.ts'
-export { L8ModelCalibrationRanPayload, L8ModelRoiComputedPayload, LlmCallCompletedPayload } from './eventLlmPayloads.ts'
+export {
+  L8ModelCalibrationRanPayload,
+  L8ModelRoiComputedPayload,
+  LlmCallCompletedPayload,
+  LlmReasoningCapturedPayload,
+} from './eventLlmPayloads.ts'
 export {
   WorkflowClueSurfacedPayload,
   WorkflowJudgementRenderedPayload,

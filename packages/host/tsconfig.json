@@ -109,6 +109,6 @@
     "types": ["node"],
     "verbatimModuleSyntax": true
   },
-  "exclude": ["node_modules", "dist"],
+  "exclude": ["node_modules", "dist", "**/*DONOTCOMMIT*"],
   "include": ["src/**/*"]
 }

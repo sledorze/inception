@@ -15,6 +15,12 @@ export const LlmCallCompletedPayload = Schema.Struct({
   success: Schema.Boolean,
 })
 
+// 17.7: emitted when a response includes reasoning_content; stores full text.
+export const LlmReasoningCapturedPayload = Schema.Struct({
+  model: Schema.String,
+  reasoningText: Schema.String,
+})
+
 // 17.7: emitted by the l8-model-calibration AUTO step.
 export const L8ModelCalibrationRanPayload = Schema.Struct({
   models: Schema.Array(Schema.Struct({ callCount: Schema.Number, model: Schema.String })),

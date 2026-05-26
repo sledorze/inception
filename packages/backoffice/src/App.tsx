@@ -9,7 +9,11 @@ import { DevToolsSection } from './components/app/DevToolsSection.tsx'
 import { ConfigSection } from './components/app/ConfigSection.tsx'
 import { Workflows } from './components/app/Workflows.tsx'
 import { WorkflowRunDetail } from './components/app/WorkflowRunDetail.tsx'
+import { WorkflowRunsIndex } from './components/app/WorkflowRunsIndex.tsx'
 import { Dashboard } from './components/app/Dashboard.tsx'
+import { paths } from './routes.ts'
+import { PainTagsPage } from './components/app/PainTagsPage.tsx'
+import { DocsSection } from './components/app/DocsSection.tsx'
 
 export function App() {
   const [authed, setAuthed] = useState(() => getToken() !== null)
@@ -33,17 +37,20 @@ export function App() {
     <BrowserRouter>
       <AppShell onLogout={handleLogout}>
         <Routes>
-          <Route element={<Dashboard />} path="/" />
-          <Route element={<ObservabilitySection />} path="/observability" />
-          <Route element={<ObservabilitySection />} path="/observability/sessions/:sessionId" />
-          <Route element={<GovernanceSection />} path="/governance" />
-          <Route element={<GovernanceSection />} path="/governance/proposals/:contentHash" />
-          <Route element={<DevToolsSection />} path="/devtools" />
-          <Route element={<DevToolsSection />} path="/devtools/:tool" />
-          <Route element={<ConfigSection />} path="/config" />
-          <Route element={<Workflows />} path="/workflows" />
-          <Route element={<WorkflowRunDetail />} path="/workflows/runs/:runId" />
-          <Route element={<Navigate replace to="/observability" />} path="*" />
+          <Route element={<Dashboard />} path={paths.dashboard} />
+          <Route element={<ObservabilitySection />} path={paths.observability} />
+          <Route element={<ObservabilitySection />} path={paths.sessionDetail} />
+          <Route element={<GovernanceSection />} path={paths.governance} />
+          <Route element={<GovernanceSection />} path={paths.proposalDetail} />
+          <Route element={<DevToolsSection />} path={paths.devtools} />
+          <Route element={<DevToolsSection />} path={paths.devtoolsTab} />
+          <Route element={<ConfigSection />} path={paths.config} />
+          <Route element={<Workflows />} path={paths.workflows} />
+          <Route element={<WorkflowRunsIndex />} path={paths.workflowRunsIndex} />
+          <Route element={<WorkflowRunDetail />} path={paths.workflowRunDetail} />
+          <Route element={<PainTagsPage />} path={paths.painTags} />
+          <Route element={<DocsSection />} path={paths.docs} />
+          <Route element={<Navigate replace to={paths.observability} />} path="*" />
         </Routes>
       </AppShell>
     </BrowserRouter>

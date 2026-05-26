@@ -27,6 +27,10 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.AlfredAnalysisRequested,
     EventKind.AlfredAnalysisStarted,
     EventKind.AlfredReportPublished,
+    EventKind.PainItemOpened, // Alfred can file PAINs from JUDGEMENT verdicts
+    EventKind.PainItemTagged,
+    EventKind.PainItemUntagged,
+    EventKind.PainTagDefined,
     EventKind.WorkflowEditProposed, // 17.3: Alfred authors workflows
     EventKind.WorkingMethodEditProposed, // alfred shares this with georges
   ]),
@@ -72,6 +76,7 @@ const ALLOWLIST: Readonly<Record<Actor, ReadonlySet<string>>> = {
     EventKind.ToolSnapshotPublished,
     EventKind.UnknownShapeObserved,
     EventKind.LlmCallCompleted, // 17.7 telemetry
+    EventKind.LlmReasoningCaptured, // reasoning text storage
     EventKind.L8ModelCalibrationRan, // 17.7 calibration probe
     EventKind.L8ModelRoiComputed, // 17.7 ROI aggregation
     EventKind.FitnessDrift, // 17.3 slice C: R9 drift signal emitted by the Host

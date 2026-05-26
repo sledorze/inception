@@ -1,5 +1,6 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
 import { useNavigate, useParams } from 'react-router'
+import { href, paths } from '../../routes.ts'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
 import { EmptyState } from '@app/design-system/empty-state'
@@ -22,7 +23,7 @@ export function Sessions() {
   if (sessionId !== undefined) {
     return (
       <Card className="p-6">
-        <SessionDetail onBack={() => navigate('/observability')} sessionId={sessionId} />
+        <SessionDetail onBack={() => navigate(paths.observability)} sessionId={sessionId} />
       </Card>
     )
   }
@@ -56,7 +57,7 @@ export function Sessions() {
           renderItem={s => (
             <Button
               className="h-auto w-full flex-col items-start gap-0 rounded-none border-0 border-b border-border p-3 text-left text-xs"
-              onClick={() => navigate(`/observability/sessions/${s.sessionId}`)}
+              onClick={() => navigate(href.sessionDetail({ sessionId: s.sessionId }))}
               type="button"
               variant="ghost"
             >

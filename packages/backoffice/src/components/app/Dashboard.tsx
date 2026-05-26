@@ -27,6 +27,7 @@ import {
   workflowsView,
 } from '../../atoms.ts'
 import type { WorkflowSummary } from '../../atoms.ts'
+import { paths } from '../../routes.ts'
 
 // ─── small building blocks ────────────────────────────────────────────────────
 
@@ -80,7 +81,7 @@ const HealthCard = () => {
         </div>
       : <p className="text-xs text-muted-foreground">{view._tag === 'Error' ? view.message : 'Loading…'}</p>}
       <div className="mt-2 flex items-center justify-between">
-        <DiveLink to="/observability" label="View observability →" />
+        <DiveLink to={paths.observability} label="View observability →" />
         <Button onClick={refresh} size="sm" type="button" variant="ghost">
           ↻
         </Button>
@@ -135,7 +136,7 @@ const PainCard = () => {
           +{items.filter(p => p.severity === 'annoys').length} annoys
         </p>
       )}
-      <DiveLink to="/observability" label="View all in observability →" />
+      <DiveLink to={paths.observability} label="View all in observability →" />
     </SectionCard>
   )
 }
@@ -168,7 +169,7 @@ const GovernanceCard = () => {
         </p>
       )}
       <div className="mt-2 flex items-center justify-between">
-        <DiveLink to="/governance" label="Review in governance →" />
+        <DiveLink to={paths.governance} label="Review in governance →" />
         <Button onClick={refresh} size="sm" type="button" variant="ghost">
           ↻
         </Button>
@@ -216,7 +217,7 @@ const WorkflowsCard = () => {
       )}
       {triggerView._tag === 'Error' && <p className="text-xs text-destructive">{triggerView.message}</p>}
       <div className="mt-2 flex items-center justify-between">
-        <DiveLink to="/workflows" label="View all workflows →" />
+        <DiveLink to={paths.workflows} label="View all workflows →" />
         <Button onClick={refresh} size="sm" type="button" variant="ghost">
           ↻
         </Button>
@@ -265,7 +266,7 @@ const CurrentWorkCard = () => {
       {view._tag === 'Ready' && inProgress.length === 0 && next.length === 0 && (
         <p className="text-xs text-muted-foreground">No active work items — check TODO.md for the next phase.</p>
       )}
-      <DiveLink to="/observability" label="View full work board →" />
+      <DiveLink to={paths.observability} label="View full work board →" />
     </SectionCard>
   )
 }

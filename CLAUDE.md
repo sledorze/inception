@@ -244,6 +244,7 @@ Annotated code patterns for the codebase's recurring constructs. Check here **be
 | `self-improvement-cycle.md`     | Adding a new allowed document type or extending the S4 idle→propose→review→approve/reject loop                                                                              |
 | `alfred-coach.md`               | Adding a new Coach actor, extending Alfred's tool surface, or debugging per-actor cooldown isolation                                                                        |
 | `review-discipline.md`          | **Before claiming any task done** — walk the seven recurring trigger questions (white lie, enforcement, guard fire, named principle, split-on-need, spec-fit, deferred-gap) |
+| `frontend-routes.md`            | Adding a new page route, typed navigation, or query-param state that survives back/forward (`@app/router` Biparser DSL)                                                     |
 
 ## When in doubt
 

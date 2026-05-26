@@ -14,13 +14,33 @@ import { Effect, Layer, Schema } from 'effect'
 import { LanguageModel } from 'effect/unstable/ai'
 import { WorkflowClueSurfacedPayload, EventKind } from '../../domain/events.ts'
 import { CurrentCorrelationId } from '../../domain/tracing.ts'
-import { WorkflowJudge } from '../../domain/workflowJudge.ts'
+import { WorkflowJudge, type WorkflowJudgeService } from '../../domain/workflowJudge.ts'
 import { EventStore } from '../../ports/driven/EventStore.ts'
+import { WorkItemGateway } from '../../ports/driving/WorkItemGateway.ts'
 
 const JUDGE_MD = `You are a workflow JUDGEMENT actor reviewing evidence from an automated pipeline.
 Analyse the provided clue data and render a concise, specific verdict.
 Cite concrete facts from the evidence. Flag patterns, anomalies, or action items.
 If evidence is absent, say so explicitly rather than speculating.`
+
+// Parses "PAIN:<id>|<severity>|<title>\n<body>" blocks from a verdict.
+// The judge emits these when it detects friction worth tracking.
+const PAIN_BLOCK_RE = /PAIN:([^|]+)\|([^|]+)\|([^\n]+)\n([\s\S]+?)(?=PAIN:|$)/g
+
+function extractPainBlocks(verdict: string): Array<{ painId: string; severity: string; title: string; body: string }> {
+  const results: Array<{ painId: string; severity: string; title: string; body: string }> = []
+  let match: RegExpExecArray | null
+  PAIN_BLOCK_RE.lastIndex = 0
+  while ((match = PAIN_BLOCK_RE.exec(verdict)) !== null) {
+    results.push({
+      body: match[4]!.trim(),
+      painId: match[1]!.trim(),
+      severity: match[2]!.trim(),
+      title: match[3]!.trim(),
+    })
+  }
+  return results
+}
 
 export const AgentWorkflowJudge = {
   layer: Layer.effect(
@@ -28,48 +48,75 @@ export const AgentWorkflowJudge = {
     Effect.gen(function* () {
       const lm = yield* LanguageModel.LanguageModel
       const store = yield* EventStore
+      const workItemGateway = yield* WorkItemGateway
 
-      return {
-        run: ({ actor: _actor, correlationId, prompt }) =>
-          Effect.gen(function* () {
-            // Load clue events emitted by HYBRID steps in this run.
-            const clueEvents = yield* store
-              .query({ correlationId, kind: [EventKind.WorkflowClueSurfaced] })
-              .pipe(Effect.orDie)
+      const run: WorkflowJudgeService['run'] = ({ actor: _actor, correlationId, prompt }) =>
+        Effect.gen(function* () {
+          // Load clue events emitted by HYBRID steps in this run.
+          const clueEvents = yield* store
+            .query({ correlationId, kind: [EventKind.WorkflowClueSurfaced] })
+            .pipe(Effect.orDie)
 
-            const clueLines = yield* Effect.all(
-              clueEvents.map(e =>
-                Schema.decodeUnknownEffect(WorkflowClueSurfacedPayload)(e.payload).pipe(
-                  Effect.matchEffect({
-                    onFailure: () => Effect.succeed(`raw:${JSON.stringify(e.payload)}`),
-                    onSuccess: p =>
-                      Effect.succeed(`clue:${p.clueId} step:${p.stepId} snapshot:${JSON.stringify(p.snapshot)}`),
-                  }),
-                ),
+          const clueLines = yield* Effect.all(
+            clueEvents.map(e =>
+              Schema.decodeUnknownEffect(WorkflowClueSurfacedPayload)(e.payload).pipe(
+                Effect.matchEffect({
+                  onFailure: () => Effect.succeed(`raw:${JSON.stringify(e.payload)}`),
+                  onSuccess: p =>
+                    Effect.succeed(`clue:${p.clueId} step:${p.stepId} snapshot:${JSON.stringify(p.snapshot)}`),
+                }),
               ),
+            ),
+          )
+
+          const contextBlock =
+            clueLines.length > 0 ?
+              `## Evidence (WorkflowClueSurfaced events)\n${clueLines.join('\n')}`
+            : '## Evidence\n(no clue events for this run — HYBRID steps may not have fired)'
+
+          const userMessage = `${contextBlock}\n\n## Judgement task\n${prompt}`
+
+          const judgePrompt: Parameters<typeof LanguageModel.generateText>[0]['prompt'] = [
+            { content: JUDGE_MD, role: 'system' },
+            { content: [{ text: userMessage, type: 'text' }], role: 'user' },
+          ]
+
+          const response = yield* LanguageModel.generateText({ prompt: judgePrompt }).pipe(
+            Effect.provideService(LanguageModel.LanguageModel, lm),
+            Effect.provideService(CurrentCorrelationId, correlationId),
+            Effect.orDie, // AiError → defect; JUDGEMENT step fails if LLM unreachable
+          )
+
+          const verdict = response.text
+
+          // Auto-file any PAIN blocks the judge embedded in the verdict.
+          // Format: PAIN:<id>|<severity>|<title>\n<body>
+          // Dedup: skip if a PainItemOpened event with the same painId already exists.
+          // Failures are ignored — PAIN filing must not fail the JUDGEMENT step.
+          const blocks = extractPainBlocks(verdict)
+          if (blocks.length > 0) {
+            const openPainEvents = yield* store.query({ kind: [EventKind.PainItemOpened] }).pipe(Effect.orDie)
+            const openPainIds = new Set(
+              openPainEvents.flatMap(e => {
+                const p = e.payload
+                if (typeof p === 'object' && p !== null && 'painId' in p && typeof p.painId === 'string') {
+                  return [p.painId]
+                }
+                return []
+              }),
             )
+            for (const block of blocks) {
+              if (!openPainIds.has(block.painId)) {
+                yield* workItemGateway.openPainItem(block).pipe(Effect.ignore)
+                openPainIds.add(block.painId)
+              }
+            }
+          }
 
-            const contextBlock =
-              clueLines.length > 0 ?
-                `## Evidence (WorkflowClueSurfaced events)\n${clueLines.join('\n')}`
-              : '## Evidence\n(no clue events for this run — HYBRID steps may not have fired)'
+          return verdict
+        })
 
-            const userMessage = `${contextBlock}\n\n## Judgement task\n${prompt}`
-
-            const response = yield* LanguageModel.generateText({
-              prompt: [
-                { content: JUDGE_MD, role: 'system' },
-                { content: [{ text: userMessage, type: 'text' }], role: 'user' },
-              ] as Parameters<typeof LanguageModel.generateText>[0]['prompt'],
-            }).pipe(
-              Effect.provideService(LanguageModel.LanguageModel, lm),
-              Effect.provideService(CurrentCorrelationId, correlationId),
-              Effect.orDie, // AiError → defect; JUDGEMENT step fails if LLM unreachable
-            )
-
-            return response.text
-          }),
-      }
+      return { run }
     }),
   ),
 }

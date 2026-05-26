@@ -13,11 +13,22 @@ export interface LoopHealth {
   archivedPainItems: number
 }
 
+export interface PainTag {
+  tagId: string
+  name: string
+  color: string
+  meaning: string
+}
+
 export interface PainItem {
   id: string
   title: string
   severity: string
   status: string
+  openedBy?: string
+  symptom?: string
+  candidateFix?: string
+  tags?: readonly string[]
 }
 
 export interface TodoItem {
@@ -30,6 +41,20 @@ export interface TodoItem {
 export const getMetrics: Effect.Effect<LoopHealth, string> = apiEffect(() =>
   getJson('/api/admin/metrics', { method: 'GET' }),
 )
+
+export const getPainTags: Effect.Effect<readonly PainTag[], string> = apiEffect(() =>
+  getJson<readonly PainTag[]>('/api/admin/pain-tags'),
+)
+
+export const definePainTag = (tag: PainTag): Effect.Effect<{ tagId: string }, string> =>
+  apiEffect(() =>
+    authedFetch('/api/admin/pain-tags', {
+      body: JSON.stringify(tag),
+      method: 'POST',
+    })
+      .then(handleErr)
+      .then(r => r.json()),
+  )
 
 export const getPain: Effect.Effect<readonly PainItem[], string> = apiEffect(() =>
   getJson('/api/admin/pain', { method: 'GET' }),
@@ -239,6 +264,22 @@ export const triggerWorkflow = (workflowId: string): Effect.Effect<WorkflowRunRe
       .then(r => r.json()),
   )
 
+export interface WorkflowRunSummary {
+  runId: string
+  workflowId: string
+  version: number
+  status: 'running' | 'completed' | 'failed' | 'cancelled'
+  startedAt: string
+  durationMs?: number
+  stepCount?: number
+  error?: string
+  failedStepId?: string
+}
+
+export const listWorkflowRuns: Effect.Effect<readonly WorkflowRunSummary[], string> = apiEffect(() =>
+  getJson<readonly WorkflowRunSummary[]>('/api/admin/workflow-runs'),
+)
+
 // ── Alfred reports (17.2b) ───────────────────────────────────────────────────
 
 export interface AlfredReportSummary {
@@ -270,6 +311,16 @@ export interface TodoItemDetail {
 
 export const getTodoItemDetail = (id: string): Effect.Effect<TodoItemDetail, string> =>
   apiEffect(() => getJson<TodoItemDetail>(`/api/admin/work/${encodeURIComponent(id)}`))
+
+// ── Docs viewer ──────────────────────────────────────────────────────────────
+
+export interface DocContent {
+  content: string
+  name: string
+}
+
+export const getDoc = (name: string): Effect.Effect<DocContent, string> =>
+  apiEffect(() => getJson<DocContent>(`/api/admin/docs/${encodeURIComponent(name)}`))
 
 // ── LMStudio model browser (17.8) ────────────────────────────────────────────
 

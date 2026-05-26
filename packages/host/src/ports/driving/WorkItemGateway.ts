@@ -39,6 +39,18 @@ export interface CompleteTodoItemInput {
   readonly todoId: string
 }
 
+export interface DefinePainTagInput {
+  readonly tagId: string
+  readonly name: string
+  readonly color: string
+  readonly meaning: string
+}
+
+export interface TagPainItemInput {
+  readonly painId: string
+  readonly tagId: string
+}
+
 export const WorkItemGatewayErrorTag = '@app/host/WorkItemGatewayError' as const
 
 export class WorkItemGatewayError extends Schema.TaggedErrorClass<WorkItemGatewayError>()(WorkItemGatewayErrorTag, {
@@ -50,10 +62,13 @@ export class WorkItemGateway extends Context.Service<
   {
     readonly closePainItem: (input: ClosePainItemInput) => Effect.Effect<void, WorkItemGatewayError>
     readonly completeTodoItem: (input: CompleteTodoItemInput) => Effect.Effect<void, WorkItemGatewayError>
+    readonly definePainTag: (input: DefinePainTagInput) => Effect.Effect<void, WorkItemGatewayError>
     readonly openPainItem: (
       input: OpenPainItemInput,
     ) => Effect.Effect<{ bodyRef: string; painId: string }, WorkItemGatewayError>
     readonly openTodoItem: (input: OpenTodoItemInput) => Effect.Effect<{ todoId: string }, WorkItemGatewayError>
     readonly startTodoItem: (input: StartTodoItemInput) => Effect.Effect<void, WorkItemGatewayError>
+    readonly tagPainItem: (input: TagPainItemInput) => Effect.Effect<void, WorkItemGatewayError>
+    readonly untagPainItem: (input: TagPainItemInput) => Effect.Effect<void, WorkItemGatewayError>
   }
 >()('@app/host/ports/driving/WorkItemGateway') {}

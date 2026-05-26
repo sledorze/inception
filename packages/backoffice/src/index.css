@@ -1,4 +1,12 @@
 @import 'tailwindcss';
+@import 'highlight.js/styles/github-dark.css';
+@import 'highlight.js/styles/github.css' (prefers-color-scheme: light);
+@plugin "@tailwindcss/typography";
+
+/* Let the surrounding container control the background; never force white. */
+.hljs {
+  background: transparent;
+}
 @source '../../design-system/src/**/*.{ts,tsx}';
 
 @theme {

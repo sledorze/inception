@@ -5,17 +5,29 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import {
   approveDocumentEdit,
+  definePainTag,
   getAlfredReport,
+  getDoc,
+  getPainTags,
   getTodoItemDetail,
   listAlfredReports,
   listDocumentEdits,
+  listWorkflowRuns,
   listWorkflows,
   rejectDocumentEdit,
   triggerAlfred,
   triggerIdleCycle,
   triggerWorkflow,
 } from './api/admin.ts'
-export type { AlfredReportSummary, WorkflowSummary, WorkflowRunResult } from './api/admin.ts'
+export type {
+  AlfredReportSummary,
+  PainItem,
+  PainTag,
+  WorkflowRunResult,
+  WorkflowRunSummary,
+  WorkflowSummary,
+} from './api/admin.ts'
+import { fromDomEvent, querySelectorOffsets } from './platform/domAtoms.ts'
 import { getMetrics, getPain, getPatterns, getSessionEvents, getSessions, getWork } from './hooks/admin.ts'
 import { listProposals, promoteProposal } from './hooks/proposals.ts'
 
@@ -33,12 +45,14 @@ const toView = <T>(result: AsyncResult.AsyncResult<T, string>): AsyncView<T> =>
 
 export const metricsAtom = Atom.make(getMetrics)
 export const painAtom = Atom.make(getPain)
+export const painTagsAtom = Atom.withReactivity(['pain-tags'])(Atom.make(getPainTags))
 export const patternsAtom = Atom.make(getPatterns)
 export const sessionsAtom = Atom.make(getSessions)
 export const workAtom = Atom.make(getWork)
 
 export const metricsView = Atom.map(metricsAtom, toView)
 export const painView = Atom.map(painAtom, toView)
+export const painTagsView = Atom.map(painTagsAtom, toView)
 export const patternsView = Atom.map(patternsAtom, toView)
 export const sessionsView = Atom.map(sessionsAtom, toView)
 export const workView = Atom.map(workAtom, toView)
@@ -108,12 +122,72 @@ export const alfredReportDetailView = Atom.family((name: string) => Atom.map(alf
 const todoItemDetailAtom = Atom.family((id: string) => Atom.make(getTodoItemDetail(id)))
 export const todoItemDetailView = Atom.family((id: string) => Atom.map(todoItemDetailAtom(id), toView))
 
+// ── Docs viewer ──────────────────────────────────────────────────────────────
+
+const docAtom = Atom.family((name: string) => Atom.make(getDoc(name)))
+export const docView = Atom.family((name: string) => Atom.map(docAtom(name), toView))
+
+// ── Docs scroll atoms ────────────────────────────────────────────────────────
+
+// Scroll container element — set by DocPanel via a ref callback.
+export const docScrollEl = Atom.family((_name: string) => Atom.make<HTMLElement | null>(null))
+
+// { scrollTop, clientHeight } updated on every scroll event.
+const docScrollState = Atom.family((name: string) =>
+  fromDomEvent(docScrollEl(name), 'scroll', el => ({
+    clientHeight: el.clientHeight,
+    scrollTop: el.scrollTop,
+  })),
+)
+
+// Heading positions snapshotted after a RAF whenever the element or doc changes.
+const docHeadingOffsets = Atom.family((name: string) =>
+  querySelectorOffsets(docScrollEl(name), 'h1[id],h2[id],h3[id],h4[id]', docView(name)),
+)
+
+// Active heading — pure derived computation; write path for click-navigation.
+export const docActiveHeading = Atom.family((name: string) =>
+  Atom.writable<string | null, string | null>(
+    get => {
+      const scroll = get(docScrollState(name))
+      const tops = get(docHeadingOffsets(name))
+      if (scroll === null || tops.length === 0) {
+        return null
+      }
+      const threshold = scroll.scrollTop + scroll.clientHeight * 0.25
+      let active = tops[0]!.id
+      for (const entry of tops) {
+        if (entry.top <= threshold) {
+          active = entry.id
+        } else {
+          break
+        }
+      }
+      return active
+    },
+    (ctx, value) => {
+      ctx.setSelf(value)
+    },
+  ),
+)
+
 // ── Workflows (S17) ──────────────────────────────────────────────────────────
 
 export const workflowsAtom = Atom.withReactivity(['workflow-runs'])(Atom.make(listWorkflows))
 export const workflowsView = Atom.map(workflowsAtom, toView)
 
+export const workflowRunsAtom = Atom.withReactivity(['workflow-runs'])(Atom.make(listWorkflowRuns))
+export const workflowRunsView = Atom.map(workflowRunsAtom, toView)
+
 export const triggerWorkflowAtom = atomRuntime.fn((workflowId: string) => triggerWorkflow(workflowId), {
   reactivityKeys: ['workflow-runs'],
 })
 export const triggerWorkflowView = Atom.map(triggerWorkflowAtom, toView)
+
+// ── PAIN tags ────────────────────────────────────────────────────────────────
+
+export const definePainTagAtom = atomRuntime.fn(
+  (tag: { tagId: string; name: string; color: string; meaning: string }) =>
+    definePainTag(tag).pipe(Effect.map(r => r.tagId)),
+  { reactivityKeys: ['pain-tags'] },
+)

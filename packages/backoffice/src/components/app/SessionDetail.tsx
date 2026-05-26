@@ -1,7 +1,7 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
-import { Button } from '@app/design-system/button'
 import { VirtualList } from '@app/design-system/virtual-list'
 import { sessionEventsAtom, sessionEventsView } from '../../atoms.ts'
+import { DetailHeader } from './DetailHeader.tsx'
 import { EventRow } from './EventRow.tsx'
 
 export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack: () => void }) {
@@ -14,19 +14,7 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Button className="text-ring" onClick={onBack} size="sm" type="button" variant="ghost">
-          ← Back
-        </Button>
-        <span className="break-all font-mono text-xs text-muted-foreground">{sessionId}</span>
-        <Button disabled={loading} onClick={refresh} size="sm" type="button" variant="secondary">
-          {loading ?
-            'Loading…'
-          : events === null ?
-            'Load events'
-          : 'Refresh'}
-        </Button>
-      </div>
+      <DetailHeader id={sessionId} loaded={events !== null} loading={loading} onBack={onBack} onRefresh={refresh} />
       {error && <p className="text-sm text-destructive">{error}</p>}
       {events !== null && events.length === 0 && <p className="text-sm text-muted-foreground">No events.</p>}
       {events !== null && (

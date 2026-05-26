@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router'
-import { Activity, GitBranch, LayoutDashboard, Settings, ShieldCheck, Wrench } from 'lucide-react'
+import { Activity, BookOpen, GitBranch, LayoutDashboard, Settings, ShieldCheck, Tag, Wrench } from 'lucide-react'
 import { Button } from '@app/design-system/button'
 import { AlfredLogo } from '@app/design-system/logos'
 import { cn } from '@app/design-system/utils'
@@ -12,13 +12,18 @@ interface Props {
   onLogout: () => void
 }
 
+import { paths } from '../../routes.ts'
+
 const NAV = [
-  { icon: LayoutDashboard, label: 'Overview', to: '/' },
-  { icon: Activity, label: 'Observability', to: '/observability' },
-  { icon: ShieldCheck, label: 'Governance', to: '/governance' },
-  { icon: GitBranch, label: 'Workflows', to: '/workflows' },
-  { icon: Wrench, label: 'Dev tools', to: '/devtools' },
-  { icon: Settings, label: 'Config', to: '/config' },
+  { icon: LayoutDashboard, label: 'Overview', to: paths.dashboard },
+  { icon: Activity, label: 'Observability', to: paths.observability },
+  { icon: ShieldCheck, label: 'Governance', to: paths.governance },
+  { icon: GitBranch, label: 'Workflows', to: paths.workflows },
+  { icon: GitBranch, label: 'Workflow Runs', to: paths.workflowRunsIndex },
+  { icon: Tag, label: 'PAIN Tags', to: paths.painTags },
+  { icon: Wrench, label: 'Dev tools', to: paths.devtools },
+  { icon: BookOpen, label: 'Docs', to: paths.docs },
+  { icon: Settings, label: 'Config', to: paths.config },
 ] as const
 
 const navBase =
@@ -82,7 +87,7 @@ export function AppShell({ children, onLogout }: Props) {
         <LlmStatusWidget />
       </aside>
       <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-8" id="main" ref={mainRef} tabIndex={-1}>
-        <div className="mx-auto max-w-5xl space-y-4">{children}</div>
+        <div className="w-full">{children}</div>
       </main>
     </div>
   )

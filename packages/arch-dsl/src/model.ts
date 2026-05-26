@@ -20,7 +20,7 @@ export const architecture = defineWorkspace({
   // cross-package edge must be declared here.
   crossPackagePermits: [
     crossPackagePermit('app', ['design-system', 'shared-api']),
-    crossPackagePermit('backoffice', ['design-system', 'shared-api']),
+    crossPackagePermit('backoffice', ['design-system', 'router', 'shared-api']),
     // Monitor is a separate trust domain — the `trustDomains` entry below
     // forbids it from reaching host adapters/domain. This permit opens
     // the legitimate channel (host ports + application + the composition-
@@ -84,6 +84,15 @@ export const architecture = defineWorkspace({
       { name: 'make-tool-registry-pure' },
     ),
 
+    // P-infra-coupling-detection: domain, application, and ports must not import
+    // I/O-bound infrastructure (file-system, process-spawning, storage) directly.
+    // Those concerns belong exclusively in driven adapters. node:crypto is
+    // excluded — it is pure computation (no I/O) already used in domain/ports.
+    // dep-cruiser resolves 'node:fs' → 'fs' and 'node:child_process' → 'child_process'.
+    ban(String.raw`^packages/host/src/(domain|application|ports)/`, String.raw`^(fs|child_process)$`, {
+      name: 'no-infra-import-outside-adapters',
+    }),
+
     // 17.4 — workflow-scheduler spec is a pure leaf coupling
     // `formal/lean/WorkflowScheduler.lean` to runtime. The
     // information-hiding half of this constraint (internals-private) is
@@ -144,7 +153,7 @@ export const architecture = defineWorkspace({
     }),
   ],
 
-  packages: ['app', 'backoffice', 'design-system', 'shared-api'],
+  packages: ['app', 'backoffice', 'design-system', 'router', 'shared-api'],
 
   // Sub-domain information-hiding boundaries (PAIN
   // `dep-cruiser-allow-by-default-slippage`): captures the Parnas pattern
@@ -190,6 +199,7 @@ export const architecture = defineWorkspace({
   workspaceRules: [
     noCircular(),
     purePackage('design-system'),
+    purePackage('router'),
     purePackage('shared-api'),
     mutuallyIsolated('app', 'backoffice'),
   ],

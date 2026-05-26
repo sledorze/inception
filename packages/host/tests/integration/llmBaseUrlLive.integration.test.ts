@@ -13,6 +13,7 @@ import { afterAll, beforeAll, expect, it } from '@effect/vitest'
 import { InMemoryEventStore } from '../../src/adapters/driven/InMemoryEventStore.ts'
 import { FileBackedSettings } from '../../src/adapters/driven/FileBackedSettings.ts'
 import { OpenAiCompatLlmProvider } from '../../src/adapters/driven/OpenAiCompatLlmProvider.ts'
+import { StaticLlmRouter } from '../../src/adapters/driven/StaticLlmRouter.ts'
 import { Settings } from '../../src/ports/driven/Settings.ts'
 
 // ─── stub OpenAI server ───────────────────────────────────────────────────────
@@ -79,6 +80,7 @@ it.effect('reads llmBaseUrl from Settings per request — no server restart need
         OpenAiCompatLlmProvider.layer({ baseUrl: DEAD_BOOT_URL }).pipe(
           Layer.provide(InMemoryEventStore.layer),
           Layer.provide(sharedSettingsLayer),
+          Layer.provide(StaticLlmRouter.layer),
         ),
         // Expose Settings to the outer Effect.gen so we can call patch() before generateText.
         sharedSettingsLayer,

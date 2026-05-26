@@ -42,6 +42,9 @@ test-results/
 # Turborepo cache
 .turbo
 
+# Local scratch files (DONOTCOMMIT pattern — excluded from CI ghost-ts-check)
+**/*DONOTCOMMIT*
+
 # Claude Code local settings
 .claude/settings.local.json
 .claude/logs/

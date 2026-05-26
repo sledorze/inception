@@ -125,7 +125,9 @@ export const sessionEventsRoute = HttpRouter.add(
               e.kind === EventKind.WorkflowStepCompleted ||
               e.kind === EventKind.WorkflowStepFailed ||
               e.kind === EventKind.WorkflowClueSurfaced ||
-              e.kind === EventKind.WorkflowJudgementRendered
+              e.kind === EventKind.WorkflowJudgementRendered ||
+              e.kind === EventKind.LlmCallCompleted ||
+              e.kind === EventKind.LlmReasoningCaptured
             ) ?
               e.payload
             : '[redacted]',

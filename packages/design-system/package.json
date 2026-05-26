@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./button": "./src/button.tsx",
+    "./color-picker": "./src/color-picker.tsx",
     "./card": "./src/card.tsx",
     "./collapsible": "./src/collapsible.tsx",
     "./empty-state": "./src/empty-state.tsx",
@@ -17,6 +18,7 @@
     "./logos": "./src/logos.tsx",
     "./tabs": "./src/tabs.tsx",
     "./utils": "./src/utils.ts",
+    "./spinner": "./src/spinner.tsx",
     "./virtual-list": "./src/virtual-list.tsx"
   },
   "dependencies": {

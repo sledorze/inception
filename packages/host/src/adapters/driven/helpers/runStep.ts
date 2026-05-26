@@ -15,7 +15,7 @@ import type { WorkflowStep } from '../../../domain/workflow.ts'
 import { EventKind, WorkflowClueSurfacedPayload, WorkflowJudgementRenderedPayload } from '../../../domain/events.ts'
 import type { CorrelationId } from '../../../domain/ids.ts'
 import { makeSessionId } from '../../../domain/ids.ts'
-import { CurrentTenantId } from '../../../domain/tracing.ts'
+import { CurrentSessionId, CurrentTenantId } from '../../../domain/tracing.ts'
 import { WorkflowJudge } from '../../../domain/workflowJudge.ts'
 import { EventStore } from '../../../ports/driven/EventStore.ts'
 import { HostStepKeyPrefix, HostStepRegistry, type HostStepError } from '../../../ports/driven/HostStepRegistry.ts'
@@ -101,14 +101,26 @@ const runHybridStep = (step: WorkflowStep, ctx: RunStepCtx): Effect.Effect<void,
     const sessionId = makeSessionId(ctx.runId)
     const now = DateTime.formatIso(yield* DateTime.now)
     const clues = step.clues ?? []
+
+    // Pre-compute prior surface count per clue from EventStore so snapshots
+    // carry structured context for the JUDGEMENT step's agent (17.exec.4c).
+    const priorEvents = yield* store.query({ kind: [EventKind.WorkflowClueSurfaced] }).pipe(Effect.orDie)
+
     for (const clueId of clues) {
-      // TODO 17.exec.4c: enrich snapshot with real metrics from AdminQuery
-      // (pain:open-count, pain:archive-violations, etc.) when AdminQuery is
-      // threaded through the composition root into workflowRunnerLayer.
+      const priorSurfaceCount = priorEvents.filter(e => {
+        const p = e.payload as { clueId?: string; workflowId?: string }
+        return p.clueId === clueId && p.workflowId === ctx.workflowId
+      }).length
+
       const payload = {
         clueId,
         runId: ctx.runId,
-        snapshot: { evaluatedAt: now },
+        snapshot: {
+          evaluatedAt: now,
+          priorSurfaceCount,
+          stepId: step.id,
+          workflowId: ctx.workflowId,
+        },
         stepId: step.id,
         workflowId: ctx.workflowId,
       }
@@ -138,11 +150,15 @@ const runJudgementStep = (step: WorkflowStep, ctx: RunStepCtx): Effect.Effect<vo
     const tenantId = yield* CurrentTenantId
     const sessionId = makeSessionId(ctx.runId)
 
-    const verdict = yield* judge.run({
-      actor: step.judgeActor ?? 'claude',
-      correlationId: ctx.correlationId,
-      prompt: step.promptTemplate ?? '',
-    })
+    const verdict = yield* Effect.provideService(
+      judge.run({
+        actor: step.judgeActor ?? 'claude',
+        correlationId: ctx.correlationId,
+        prompt: step.promptTemplate ?? '',
+      }),
+      CurrentSessionId,
+      sessionId,
+    )
 
     const payload = {
       judgeActor: step.judgeActor ?? 'claude',
