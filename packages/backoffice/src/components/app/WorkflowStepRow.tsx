@@ -2,6 +2,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@app/design
 import type { StepView } from './workflowRunView.ts'
 import { WorkflowStepStatusBadge } from './WorkflowStepStatusBadge.tsx'
 
+const JUDGE_DISPLAY: Record<string, string> = { alfred: 'Alfred', claude: 'Alfred', georges: 'Georges' }
+const judgeDisplayName = (actor: string): string => JUDGE_DISPLAY[actor] ?? actor
+
 export function WorkflowStepRow({ step, index }: { step: StepView; index: number }) {
   const hasErrorDetail = step.error !== undefined
   const hasClueDetail = step.clues.length > 0
@@ -31,7 +34,7 @@ export function WorkflowStepRow({ step, index }: { step: StepView; index: number
             <div className="mt-2 space-y-1">
               {step.judgements.map((j, i) => (
                 <div className="rounded bg-muted/60 px-2 py-1.5 text-xs" key={i}>
-                  <span className="font-medium text-muted-foreground">{j.judgeActor}: </span>
+                  <span className="font-medium text-muted-foreground">{judgeDisplayName(j.judgeActor)}: </span>
                   <span className="whitespace-pre-wrap">{j.verdict}</span>
                 </div>
               ))}
