@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@app/design-system": "workspace:*",
+    "@app/router": "workspace:*",
     "@app/shared-api": "workspace:*",
     "@effect/atom-react": "4.0.0-beta.66",
     "@fontsource-variable/inter": "^5.2.8",

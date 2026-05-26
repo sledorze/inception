@@ -1,27 +1,29 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
 import { useEffect } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate } from 'react-router'
+import { useRouteMatch } from '@app/router/react'
 import { Card } from '@app/design-system/card'
 import { sessionEventsAtom, sessionEventsView } from '../../atoms.ts'
+import { workflowRunDetail } from '../../routes.ts'
 import { DetailHeader } from './DetailHeader.tsx'
 import { WorkflowStepRow } from './WorkflowStepRow.tsx'
 import { WorkflowStepStatusBadge } from './WorkflowStepStatusBadge.tsx'
 import { buildRunView } from './workflowRunView.ts'
 
 export function WorkflowRunDetail() {
-  const { runId } = useParams<{ runId: string }>()
+  const [{ runId }] = useRouteMatch(workflowRunDetail, { runId: '' })
   const navigate = useNavigate()
-  const effectiveId = runId ?? ''
+  const effectiveId = runId
   const view = useAtomValue(sessionEventsView(effectiveId))
   const refresh = useAtomRefresh(sessionEventsAtom(effectiveId))
 
   useEffect(() => {
-    if (runId !== undefined) {
+    if (runId !== '') {
       refresh()
     }
   }, [runId])
 
-  if (runId === undefined) {
+  if (runId === '') {
     return null
   }
 

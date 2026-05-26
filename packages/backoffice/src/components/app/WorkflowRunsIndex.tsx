@@ -1,31 +1,31 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
 import { Link } from 'react-router'
+import { useRouteMatch } from '@app/router/react'
 import { Button } from '@app/design-system/button'
 import { Card } from '@app/design-system/card'
 import { Select } from '@app/design-system/select'
 import { cn } from '@app/design-system/utils'
 import type { WorkflowRunSummary } from '../../atoms.ts'
 import { workflowRunsAtom, workflowRunsView } from '../../atoms.ts'
+import { workflowRunsIndex, type RunsFilter } from '../../routes.ts'
 import { WorkflowRunRow } from './WorkflowRunRow.tsx'
 
-type StatusFilter = 'all' | WorkflowRunSummary['status']
-type SortOrder = 'newest' | 'oldest'
-
+type StatusFilter = NonNullable<RunsFilter['status']>
 const STATUS_OPTIONS: StatusFilter[] = ['all', 'running', 'completed', 'failed', 'cancelled']
 
-function applyFilters(
-  runs: readonly WorkflowRunSummary[],
-  workflowId: string,
-  status: StatusFilter,
-  order: SortOrder,
-): WorkflowRunSummary[] {
+const DEFAULTS: Required<RunsFilter> = { order: 'newest', status: 'all', workflow: 'all' }
+
+function applyFilters(runs: readonly WorkflowRunSummary[], filter: RunsFilter): WorkflowRunSummary[] {
+  const workflow = filter.workflow ?? 'all'
+  const status = filter.status ?? 'all'
+  const order = filter.order ?? 'newest'
   return [...runs]
     .filter(r => {
       if (status !== 'all' && r.status !== status) {
         return false
       }
-      if (workflowId !== 'all' && r.workflowId !== workflowId) {
+      if (workflow !== 'all' && r.workflowId !== workflow) {
         return false
       }
       return true
@@ -43,16 +43,18 @@ export function WorkflowRunsIndex() {
   const view = useAtomValue(workflowRunsView)
   const refresh = useAtomRefresh(workflowRunsAtom)
 
-  const [workflowId, setWorkflowId] = useState('all')
-  const [status, setStatus] = useState<StatusFilter>('all')
-  const [order, setOrder] = useState<SortOrder>('newest')
+  const [filter, setFilter] = useRouteMatch(workflowRunsIndex, DEFAULTS)
 
   const runs = view._tag === 'Ready' ? view.value : []
   const error = view._tag === 'Error' ? view.message : null
 
   const workflowIds = useMemo(() => ['all', ...[...new Set(runs.map(r => r.workflowId))].sort()], [runs])
 
-  const visible = applyFilters(runs, workflowId, status, order)
+  const visible = applyFilters(runs, filter)
+
+  const workflow = filter.workflow ?? 'all'
+  const status = filter.status ?? 'all'
+  const order = filter.order ?? 'newest'
 
   return (
     <Card className="space-y-4 p-6">
@@ -67,8 +69,8 @@ export function WorkflowRunsIndex() {
         <Select
           aria-label="Workflow"
           className="h-8 w-56 text-xs"
-          onChange={e => setWorkflowId(e.target.value)}
-          value={workflowId}
+          onChange={e => setFilter({ workflow: e.target.value === 'all' ? undefined : e.target.value })}
+          value={workflow}
         >
           {workflowIds.map(id => (
             <option key={id} value={id}>
@@ -78,7 +80,7 @@ export function WorkflowRunsIndex() {
         </Select>
         <Button
           className="h-8 px-2.5 text-xs"
-          onClick={() => setOrder(o => (o === 'newest' ? 'oldest' : 'newest'))}
+          onClick={() => setFilter({ order: order === 'newest' ? 'oldest' : undefined })}
           size="sm"
           type="button"
           variant="secondary"
@@ -93,7 +95,7 @@ export function WorkflowRunsIndex() {
             aria-pressed={status === s}
             className={cn('h-7 rounded-full px-2.5 text-xs font-medium')}
             key={s}
-            onClick={() => setStatus(s)}
+            onClick={() => setFilter({ status: s === 'all' ? undefined : s })}
             size="sm"
             type="button"
             variant={status === s ? 'default' : 'secondary'}

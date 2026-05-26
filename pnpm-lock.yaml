@@ -178,6 +178,9 @@ importers:
       '@app/design-system':
         specifier: workspace:*
         version: link:../design-system
+      '@app/router':
+        specifier: workspace:*
+        version: link:../router
       '@app/shared-api':
         specifier: workspace:*
         version: link:../shared-api
@@ -302,6 +305,24 @@ importers:
       effect:
         specifier: 4.0.0-beta.66
         version: 4.0.0-beta.66
+
+  packages/router:
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.0.0-beta.66
+        version: 4.0.0-beta.66(effect@4.0.0-beta.66)(vitest@4.0.18(@types/node@25.5.0)(happy-dom@20.8.4)(jiti@2.7.0)(lightningcss@1.31.1)(msw@2.12.13(@types/node@25.5.0)(typescript@5.9.3))(tsx@4.21.0)(yaml@2.9.0))
+      effect:
+        specifier: 4.0.0-beta.66
+        version: 4.0.0-beta.66
+      react:
+        specifier: ^19.1.0
+        version: 19.2.4
+      react-router:
+        specifier: ^7.15.1
+        version: 7.15.1(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      vitest:
+        specifier: ^4.0.18
+        version: 4.0.18(@types/node@25.5.0)(happy-dom@20.8.4)(jiti@2.7.0)(lightningcss@1.31.1)(msw@2.12.13(@types/node@25.5.0)(typescript@5.9.3))(tsx@4.21.0)(yaml@2.9.0)
 
   packages/shared-api: {}
 

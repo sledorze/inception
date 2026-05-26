@@ -11,6 +11,7 @@ import { Workflows } from './components/app/Workflows.tsx'
 import { WorkflowRunDetail } from './components/app/WorkflowRunDetail.tsx'
 import { WorkflowRunsIndex } from './components/app/WorkflowRunsIndex.tsx'
 import { Dashboard } from './components/app/Dashboard.tsx'
+import { paths } from './routes.ts'
 import { PainTagsPage } from './components/app/PainTagsPage.tsx'
 import { DocsSection } from './components/app/DocsSection.tsx'
 
@@ -45,8 +46,8 @@ export function App() {
           <Route element={<DevToolsSection />} path="/devtools/:tool" />
           <Route element={<ConfigSection />} path="/config" />
           <Route element={<Workflows />} path="/workflows" />
-          <Route element={<WorkflowRunsIndex />} path="/workflows/runs" />
-          <Route element={<WorkflowRunDetail />} path="/workflows/runs/:runId" />
+          <Route element={<WorkflowRunsIndex />} path={paths.workflowRunsIndex} />
+          <Route element={<WorkflowRunDetail />} path={paths.workflowRunDetail} />
           <Route element={<PainTagsPage />} path="/pain/tags" />
           <Route element={<DocsSection />} path="/docs" />
           <Route element={<Navigate replace to="/observability" />} path="*" />
