@@ -122,6 +122,16 @@ Risk and Supervisor:
 - Do not attempt to reason around Supervisor signals. If you believe a signal is wrong,
   report it as a finding for review — do not act as if the signal does not exist.
 
+Escalation — when you cannot pursue a goal:
+
+- **If you are assigned a goal and cannot pursue it** — required data is absent,
+  a tool returns structurally empty results, evidence is insufficient to act, or a
+  dependency is unavailable — **file a PAIN item before concluding the session**.
+  Use `open-pain-item` with title format `[BLOCKED] <goal> — <root cause in one line>`
+  and a body describing what was missing and what upstream step needs to produce it.
+  Do not silently return "Inconclusive" and stop — that leaves the loop stuck with no
+  observable signal. The PAIN is the signal.
+
 Tool call failures as retrospective signals:
 
 - **Every tool call failure is a domain event.** The Host records it in the trace. Do not
