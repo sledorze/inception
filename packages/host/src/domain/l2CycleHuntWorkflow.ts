@@ -27,7 +27,10 @@
  * driven port for host-trusted commands. Spike intent: validate the shape
  * + seed registration, identical to the L1 workflow's current state.
  */
+import { makeBriefRef, makeToolName } from './identifiers.ts'
 import type { Workflow } from './workflow.ts'
+
+const JUDGE_BRIEF = makeBriefRef(new URL('../bootstrap/briefs/judge-hunt-impact.md', import.meta.url).pathname)
 
 export const makeL2CycleHuntWorkflow = (): Workflow => ({
   authoredBy: 'claude',
@@ -51,6 +54,10 @@ export const makeL2CycleHuntWorkflow = (): Workflow => ({
     },
     {
       dependsOn: ['surface-hunt-quality'],
+      facet: {
+        brief: JUDGE_BRIEF,
+        tools: [makeToolName('list-pain-items'), makeToolName('open-pain-item')],
+      },
       id: 'judge-hunt-impact',
       judgeActor: 'claude',
       name: 'Judge whether recent hunts landed enforcement (JUDGEMENT)',
@@ -59,7 +66,7 @@ export const makeL2CycleHuntWorkflow = (): Workflow => ({
         'land enforcement (hook / dep-rule / oxlint-rule / pattern), or only ' +
         'PAIN-only / none? A hunt loop only closes when enforcement fires — ' +
         'doc-only outputs mean the next agent re-derives the same friction. ' +
-        'Flag a sequence of PAIN-only hunts as a new PAIN.',
+        'If you detect a sequence of PAIN-only hunts, call open-pain-item.',
       type: 'JUDGEMENT',
     },
   ],
