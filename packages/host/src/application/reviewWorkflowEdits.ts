@@ -10,14 +10,38 @@
 import { DateTime, Effect, Schema } from 'effect'
 import { EventKind, WorkflowEditProposedPayload, WorkflowEditRejectedPayload } from '../domain/events.ts'
 import { CurrentTenantId } from '../domain/tracing.ts'
-import { Workflow } from '../domain/workflow.ts'
+import type { Workflow } from '../domain/workflow.ts'
+import { WorkflowSchema } from '../domain/workflow.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import type { StoredEvent } from '../ports/driven/EventStore.ts'
 import { WorkflowStore } from '../ports/driven/WorkflowStore.ts'
 
 // Codec for decoding `definition` (JSON string) back to a Workflow in one step.
 // Hoisted to module level so the codec is built once, not per-approval.
-const WorkflowJsonString = Schema.fromJsonString(Workflow)
+const WorkflowJsonString = Schema.fromJsonString(WorkflowSchema)
+
+// Converts a JSON-decoded WorkflowSchema.Type to the runtime Workflow interface.
+// Alfred-proposed workflows cannot carry Brief<Tool.Any[]> facets (no DSL access),
+// so the JSON-schema facet field (BriefRef + ToolName[]) is dropped in conversion.
+const toRuntimeWorkflow = (w: typeof WorkflowSchema.Type, updatedAt: string, version: number): Workflow => ({
+  authoredBy: w.authoredBy,
+  createdAt: w.createdAt,
+  id: w.id,
+  name: w.name,
+  steps: w.steps.map(s => ({
+    dependsOn: s.dependsOn,
+    id: s.id,
+    name: s.name,
+    type: s.type,
+    ...(s.clues !== undefined ? { clues: s.clues } : {}),
+    ...(s.command !== undefined ? { command: s.command } : {}),
+    ...(s.judgeActor !== undefined ? { judgeActor: s.judgeActor } : {}),
+    ...(s.promptTemplate !== undefined ? { promptTemplate: s.promptTemplate } : {}),
+  })),
+  trigger: w.trigger,
+  updatedAt,
+  version,
+})
 
 const findProposedWorkflowEdit = (all: readonly StoredEvent[], proposalId: string): StoredEvent | undefined =>
   all.find(e => e.kind === EventKind.WorkflowEditProposed && e.contentHash === proposalId)
@@ -82,7 +106,7 @@ export const approveWorkflowEdit = Effect.fn('ReviewWorkflowEdits.approve')(func
   const currentOpt = yield* workflowStore.get(proposalPayload.workflowId).pipe(Effect.orDie)
   const previousVersion = currentOpt._tag === 'Some' ? currentOpt.value.version : 0
   const nowIso = DateTime.formatIso(yield* DateTime.now)
-  const newDefinition: Workflow = { ...decoded, updatedAt: nowIso, version: previousVersion + 1 }
+  const newDefinition = toRuntimeWorkflow(decoded, nowIso, previousVersion + 1)
 
   const saved = yield* workflowStore.save(newDefinition).pipe(Effect.orDie)
 

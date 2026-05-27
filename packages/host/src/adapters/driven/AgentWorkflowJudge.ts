@@ -53,14 +53,14 @@ export const AgentWorkflowJudge = {
       const facetedAgentLoop = yield* FacetedAgentLoop
 
       const run: WorkflowJudgeService['run'] = ({ actor, correlationId, facet, prompt }) => {
-        // Facet path: attenuated agent loop with per-step brief + tool surface.
+        // Facet path: attenuated agent loop with typed brief (Brief<Tool.Any[]>).
+        // The brief carries its tool surface by construction — coherent by design.
         if (facet !== undefined) {
           return facetedAgentLoop.run({
             actor,
-            briefRef: facet.brief,
+            brief: facet.brief,
             correlationId,
             prompt,
-            tools: facet.tools,
           })
         }
 

@@ -11,7 +11,7 @@
  */
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { Effect, Layer } from 'effect'
+import { Effect, Exit, Layer } from 'effect'
 import { expect, layer } from '@effect/vitest'
 import { AgentWorkflowJudge } from '../../src/adapters/driven/AgentWorkflowJudge.ts'
 import { makeToolkitComponents } from '../helpers/toolkitLayer.ts'
@@ -20,12 +20,16 @@ import { FacetedAgentLoopLive } from '../../src/runtime/facetedAgentLoopLive.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { WorkflowJudge } from '../../src/domain/workflowJudge.ts'
-import { makeBriefRef, makeToolName } from '../../src/domain/identifiers.ts'
 import type { CorrelationId } from '../../src/domain/ids.ts'
+import { brief } from '../../src/domain/brief.ts'
+import { OpenPainItemTool } from '../../src/adapters/driving/tools/openPainItem.ts'
+import { ListPainItemsTool } from '../../src/adapters/driving/tools/listPainItems.ts'
+import { ReadTracesTool } from '../../src/adapters/driving/tools/readTraces.ts'
 
 const CORR = 'facet-test-001' as CorrelationId
 
-const BRIEF_PATH = new URL('../fixtures/facet-analyst-brief.md', import.meta.url).pathname
+const PAIN_BRIEF = brief`Analyse traces and file PAINs using ${OpenPainItemTool} and ${ListPainItemsTool}.`
+const READ_ONLY_BRIEF = brief`Analyse traces using ${ReadTracesTool}.`
 
 // ─── Shared tool registry ────────────────────────────────────────────────────
 
@@ -172,10 +176,7 @@ layer(PositiveLayer)('Facet positive — in-facet tool fires', it => {
       yield* judge.run({
         actor: 'alfred',
         correlationId: CORR,
-        facet: {
-          brief: makeBriefRef(BRIEF_PATH),
-          tools: [makeToolName('open-pain-item'), makeToolName('list-pain-items')],
-        },
+        facet: { brief: PAIN_BRIEF },
         prompt: 'analyse available traces and file a PAIN if blocked',
       })
 
@@ -283,16 +284,19 @@ layer(GuardLayer)('Facet guard-fire — off-facet tool denied', it => {
       const judge = yield* WorkflowJudge
       const store = yield* EventStore
 
-      yield* judge.run({
-        actor: 'alfred',
-        correlationId: CORR,
-        // write-workspace is NOT in the facet tools
-        facet: {
-          brief: makeBriefRef(BRIEF_PATH),
-          tools: [makeToolName('read-traces')],
-        },
-        prompt: 'write summary to output.md',
-      })
+      // write-workspace is NOT in the brief's subset toolkit. The Effect/AI framework
+      // validates the tool call name against the registered schemas → InvalidOutputError.
+      // orDie in the agent loop converts this to a defect (stronger than PolicyGate denial:
+      // the tool schema is never even sent to the LLM).
+      const exit = yield* judge
+        .run({
+          actor: 'alfred',
+          correlationId: CORR,
+          facet: { brief: READ_ONLY_BRIEF },
+          prompt: 'write summary to output.md',
+        })
+        .pipe(Effect.exit)
+      expect(Exit.isFailure(exit)).toBe(true)
 
       const wsEvents = yield* store.query({ kind: ['WorkspaceWritten'] as const }).pipe(Effect.orDie)
       expect(wsEvents).toHaveLength(0)

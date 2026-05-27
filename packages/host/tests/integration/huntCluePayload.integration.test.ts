@@ -19,7 +19,7 @@ import { InMemoryFitnessLedger } from '../../src/adapters/driven/InMemoryFitness
 import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflowStore.ts'
 import { EventKind, WorkflowClueSurfacedPayload } from '../../src/domain/events.ts'
 import { Schema } from 'effect'
-import { makeL2CycleHuntWorkflow } from '../../src/domain/l2CycleHuntWorkflow.ts'
+import { makeL2CycleHuntWorkflow } from '../../src/runtime/workflows/l2CycleHuntWorkflow.ts'
 import { L2_RECENCY_KEY } from '../../src/application/l2RecencyAutoStep.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { WorkflowRunner } from '../../src/ports/driven/WorkflowRunner.ts'

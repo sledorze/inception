@@ -132,3 +132,26 @@ export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
     return buildToolkitFromCtx(ctx)
   }),
 )
+
+// Raw handlers indexed by tool name (R = ToolkitServices subset per handler).
+// FacetedAgentLoopLive uses this to build per-brief subset toolkits: it wraps
+// each entry with Effect.provide(narrowedCtx) to eliminate R before passing to
+// Toolkit.make(...brief.tools).of({...}).
+export const RAW_HANDLERS = {
+  'call-capability': callCapabilityHandler,
+  'define-pain-tag': definePainTagHandler,
+  'fetch-handle-shape': fetchHandleShapeHandler,
+  'generate-report': generateReportHandler,
+  'list-pain-items': listPainItemsHandler,
+  'list-pain-tags': listPainTagsHandler,
+  'list-tools': listToolsHandler,
+  'open-pain-item': openPainItemHandler,
+  'propose-capability': proposeCapabilityHandler,
+  'propose-working-method-edit': proposeWorkingMethodEditHandler,
+  'read-traces': readTracesHandler,
+  'read-workspace': readWorkspaceHandler,
+  'request-clarification': requestClarificationHandler,
+  'run-script': runScriptHandler,
+  'tag-pain-item': tagPainItemHandler,
+  'write-workspace': writeWorkspaceHandler,
+} as const

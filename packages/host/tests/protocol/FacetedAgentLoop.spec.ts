@@ -18,11 +18,12 @@ import { FacetedAgentLoopLive } from '../../src/runtime/facetedAgentLoopLive.ts'
 import { FacetedAgentLoop } from '../../src/ports/driven/FacetedAgentLoop.ts'
 import { makeToolkitComponents } from '../helpers/toolkitLayer.ts'
 import { makeLlmStubLayer } from '../helpers/fakeOpenAiStub.ts'
-import { makeBriefRef, makeToolName } from '../../src/domain/identifiers.ts'
 import type { CorrelationId } from '../../src/domain/ids.ts'
+import { brief } from '../../src/domain/brief.ts'
+import { ReadTracesTool } from '../../src/adapters/driving/tools/readTraces.ts'
 
 const CORR = 'proto-facet-test' as CorrelationId
-const BRIEF_PATH = new URL('../fixtures/facet-analyst-brief.md', import.meta.url).pathname
+const READ_TRACES_BRIEF = brief`Analyse recent traces using ${ReadTracesTool}.`
 
 // ─── default (noop) contract ──────────────────────────────────────────────────
 
@@ -31,7 +32,7 @@ describe('FacetedAgentLoop default (Context.Reference)', () => {
     Effect.gen(function* () {
       const loop = yield* FacetedAgentLoop
       const exit = yield* loop
-        .run({ actor: 'alfred', briefRef: makeBriefRef('/dev/null'), correlationId: CORR, prompt: '', tools: [] })
+        .run({ actor: 'alfred', brief: READ_TRACES_BRIEF, correlationId: CORR, prompt: '' })
         .pipe(Effect.exit)
       expect(Exit.isFailure(exit)).toBe(true)
     }),
@@ -85,10 +86,9 @@ describe('FacetedAgentLoopLive', () => {
       const loop = yield* FacetedAgentLoop
       const result = yield* loop.run({
         actor: 'alfred',
-        briefRef: makeBriefRef(BRIEF_PATH),
+        brief: READ_TRACES_BRIEF,
         correlationId: CORR,
         prompt: 'analyse',
-        tools: [makeToolName('read-traces')],
       })
       expect(typeof result).toBe('string')
       expect(result.length).toBeGreaterThan(0)

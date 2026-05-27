@@ -14,19 +14,19 @@ import { DateTime, Effect, Schema } from 'effect'
 import { EventKind, WorkflowEditProposedPayload } from '../domain/events.ts'
 import { bootstrapSessionId } from '../domain/ids.ts'
 import { CurrentCorrelationId, CurrentSessionActor, CurrentTenantId } from '../domain/tracing.ts'
-import { Workflow, validateWorkflow } from '../domain/workflow.ts'
+import { WorkflowSchema, validateWorkflow } from '../domain/workflow.ts'
 import { WORKING_METHOD_COOLDOWN_MS } from '../domain/workingMethodPolicy.ts'
 import { EventStore } from '../ports/driven/EventStore.ts'
 import { WorkflowStore } from '../ports/driven/WorkflowStore.ts'
 
 // Codec for the `definition` field: encode/decode Workflow <-> JSON-string in one step.
 // Hoisted to module level so the codec is built once, not per-invocation.
-const WorkflowJsonString = Schema.fromJsonString(Workflow)
+const WorkflowJsonString = Schema.fromJsonString(WorkflowSchema)
 
 export interface ProposeWorkflowEditInput {
   readonly evidenceCorrelationIds: readonly string[]
   readonly rationale: string
-  readonly workflow: Workflow
+  readonly workflow: typeof WorkflowSchema.Type
 }
 
 export interface ProposeWorkflowEditFailure {

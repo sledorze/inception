@@ -3,6 +3,12 @@
  *
  * Pure domain module — no effects, no imports from other layers.
  *
+ * Two representations co-exist:
+ *   - Schema types (`WorkflowStepSchema`, `WorkflowSchema`) — JSON-serialisable; used
+ *     by Alfred-proposed workflow edits (proposeWorkflowEdit / reviewWorkflowEdits).
+ *   - Runtime interfaces (`WorkflowStep`, `Workflow`) — carry `Brief<Tool.Any[]>` in
+ *     `facet.brief`; used by code-defined seed workflows and all runtime execution.
+ *
  * Enforces three structural invariants at definition time:
  *   1. Step IDs are unique within a workflow.
  *   2. All dependsOn references resolve to a declared step ID.
@@ -12,6 +18,8 @@
  * An ill-formed workflow cannot be persisted (analogous to L0.2 TLA+ promoter spec).
  */
 import { Schema } from 'effect'
+import type { Tool } from 'effect/unstable/ai'
+import type { Brief } from './brief.ts'
 import { BriefRef, ToolName } from './identifiers.ts'
 
 // ─── Step type taxonomy (AUTO / HYBRID / JUDGEMENT) ──────────────────────────
@@ -33,32 +41,74 @@ export const TriggerSpec = Schema.Struct({
 })
 export type TriggerSpec = typeof TriggerSpec.Type
 
-// ─── Workflow step ─────────────────────────────────────────────────────────────
+// ─── Schema types (JSON-serialisable — Alfred-proposed workflow edits) ────────
 
-export const WorkflowStep = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  type: StepType,
-  // Ordering constraint — step IDs this step depends on (must complete first).
-  dependsOn: Schema.Array(Schema.String),
-  // AUTO: shell/Effect command to execute.
-  command: Schema.optional(Schema.String),
-  // HYBRID: list of clue surface identifiers (metric names, drill-link templates).
+export const WorkflowStepSchema = Schema.Struct({
   clues: Schema.optional(Schema.Array(Schema.String)),
-  // JUDGEMENT: prompt template sent to the named judge actor.
-  promptTemplate: Schema.optional(Schema.String),
-  judgeActor: Schema.optional(Schema.String),
-  // JUDGEMENT: per-step attenuated capability (Miller facet). When present,
-  // the actor runs under this brief and narrowed tool surface for this step only.
-  // Effective gate = actor.PolicyGate ∩ facet.tools (defense-in-depth).
+  command: Schema.optional(Schema.String),
+  dependsOn: Schema.Array(Schema.String),
   facet: Schema.optional(
     Schema.Struct({
       brief: BriefRef,
       tools: Schema.Array(ToolName),
     }),
   ),
+  id: Schema.String,
+  judgeActor: Schema.optional(Schema.String),
+  name: Schema.String,
+  promptTemplate: Schema.optional(Schema.String),
+  type: StepType,
 })
-export type WorkflowStep = typeof WorkflowStep.Type
+
+export const WorkflowSchema = Schema.Struct({
+  authoredBy: Schema.String,
+  createdAt: Schema.String,
+  id: Schema.String,
+  name: Schema.String,
+  steps: Schema.Array(WorkflowStepSchema),
+  trigger: TriggerSpec,
+  updatedAt: Schema.String,
+  version: Schema.Number,
+})
+
+// ─── Runtime interfaces (carry Brief<Tool.Any[]> — code-defined workflows) ───
+
+export interface WorkflowStep {
+  readonly id: string
+  readonly name: string
+  readonly type: StepType
+  readonly dependsOn: readonly string[]
+  readonly command?: string
+  readonly clues?: readonly string[]
+  readonly promptTemplate?: string
+  readonly judgeActor?: string
+  // JUDGEMENT: per-step attenuated capability (Miller facet). When present,
+  // the actor runs under this brief and narrowed tool surface for this step only.
+  // The brief carries its tools by construction — coherent at definition time.
+  readonly facet?: {
+    readonly brief: Brief<readonly Tool.Any[]>
+  }
+}
+
+export interface Workflow {
+  readonly id: string
+  readonly name: string
+  readonly version: number
+  readonly trigger: TriggerSpec
+  readonly steps: readonly WorkflowStep[]
+  readonly authoredBy: string
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+// ─── Version snapshot (append-only history) ──────────────────────────────────
+
+export interface WorkflowVersion {
+  readonly archivedAt: string
+  readonly definition: Workflow
+  readonly version: number
+  readonly workflowId: string
+}
 
 // ─── Fitness vector (§12 MAP-Elites per-variant metrics) ─────────────────────
 
@@ -69,31 +119,6 @@ export const FitnessVector = Schema.Struct({
   successRate: Schema.Number,
 })
 export type FitnessVector = typeof FitnessVector.Type
-
-// ─── Workflow definition ──────────────────────────────────────────────────────
-
-export const Workflow = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  version: Schema.Number,
-  trigger: TriggerSpec,
-  steps: Schema.Array(WorkflowStep),
-  // Actor that authored this workflow (Alfred post-bootstrap; Claude for seeds).
-  authoredBy: Schema.String,
-  createdAt: Schema.String,
-  updatedAt: Schema.String,
-})
-export type Workflow = typeof Workflow.Type
-
-// ─── Versioned snapshot (append-only history) ────────────────────────────────
-
-export const WorkflowVersion = Schema.Struct({
-  archivedAt: Schema.String,
-  definition: Workflow,
-  version: Schema.Number,
-  workflowId: Schema.String,
-})
-export type WorkflowVersion = typeof WorkflowVersion.Type
 
 // ─── Execution record ─────────────────────────────────────────────────────────
 
@@ -111,6 +136,13 @@ export const WorkflowRun = Schema.Struct({
 })
 export type WorkflowRun = typeof WorkflowRun.Type
 
+// ─── Structural minimum for validateWorkflow / topologicalSort ────────────────
+
+// Compatible with both Workflow (runtime) and WorkflowSchema.Type (JSON-decoded).
+interface WorkflowLike {
+  readonly steps: ReadonlyArray<{ readonly id: string; readonly dependsOn: readonly string[] }>
+}
+
 // ─── Pure domain validator ────────────────────────────────────────────────────
 
 /**
@@ -122,7 +154,7 @@ export type WorkflowRun = typeof WorkflowRun.Type
  *   2. All dependsOn references resolve to a declared step ID.
  *   3. No cycles in the dependsOn DAG (DFS-based back-edge detection).
  */
-export const validateWorkflow = (workflow: Workflow): string | null => {
+export const validateWorkflow = (workflow: WorkflowLike): string | null => {
   const ids = workflow.steps.map(s => s.id)
 
   // 1 — unique step IDs
@@ -190,7 +222,7 @@ export const validateWorkflow = (workflow: Workflow): string | null => {
  * Assumes the workflow has already passed validateWorkflow (no cycles).
  * Uses Kahn's BFS algorithm — O(V+E).
  */
-export const topologicalSort = (workflow: Workflow): readonly string[] => {
+export const topologicalSort = (workflow: WorkflowLike): readonly string[] => {
   const inDegree = new Map<string, number>()
   const adj = new Map<string, string[]>()
 

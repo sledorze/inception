@@ -1,6 +1,7 @@
 import { Context, Effect } from 'effect'
+import type { Tool } from 'effect/unstable/ai'
+import type { Brief } from './brief.ts'
 import type { CorrelationId } from './ids.ts'
-import type { BriefRef, ToolName } from './identifiers.ts'
 
 export interface WorkflowJudgeService {
   readonly run: (args: {
@@ -8,8 +9,7 @@ export interface WorkflowJudgeService {
     readonly correlationId: CorrelationId
     readonly prompt: string
     readonly facet?: {
-      readonly brief: BriefRef
-      readonly tools: readonly ToolName[]
+      readonly brief: Brief<readonly Tool.Any[]>
     }
   }) => Effect.Effect<string>
 }

@@ -14,7 +14,7 @@
 import { Effect } from 'effect'
 import { expect, layer } from '@effect/vitest'
 import { GeorgesToolkit } from '../../src/adapters/driving/GeorgesToolkit.ts'
-import { makeL2CycleHuntWorkflow } from '../../src/domain/l2CycleHuntWorkflow.ts'
+import { makeL2CycleHuntWorkflow } from '../../src/runtime/workflows/l2CycleHuntWorkflow.ts'
 import { AdminQuery } from '../../src/ports/driving/AdminQuery.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { SandboxExecutor } from '../../src/ports/driven/SandboxExecutor.ts'

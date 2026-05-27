@@ -44,7 +44,7 @@ import { L8_FITNESS_DRIFT_KEY, l8FitnessDriftAutoStep } from '../application/l8F
 import { L8_MODEL_CALIBRATION_KEY, l8ModelCalibrationAutoStep } from '../application/l8ModelCalibrationAutoStep.ts'
 import { L8_MODEL_ROI_KEY, l8ModelRoiAutoStep } from '../application/l8ModelRoiAutoStep.ts'
 import { makeL1FrictionFixWorkflow } from '../domain/l1FrictionFixWorkflow.ts'
-import { makeL2CycleHuntWorkflow } from '../domain/l2CycleHuntWorkflow.ts'
+import { makeL2CycleHuntWorkflow } from './workflows/l2CycleHuntWorkflow.ts'
 import { makeL3AssessmentWorkflow } from '../domain/l3AssessmentWorkflow.ts'
 import { makeL4SupervisorMonitorWorkflow } from '../domain/l4SupervisorMonitorWorkflow.ts'
 import { makeL5PromotionWorkflow } from '../domain/l5PromotionWorkflow.ts'
