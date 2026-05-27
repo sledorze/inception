@@ -163,7 +163,6 @@ const toolRegistryLayer = CapabilityAwareToolRegistry.layerFromYamlFile(TOOLS_YA
 const WORKSPACE_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
 const contentStoreLayer = GitContentStore.layer(WORKSPACE_ROOT)
 
-// InMemoryCapabilityRegistry for tests that don't touch the capability flow.
 export const InMemoryCapabilityRegistryLayer = InMemoryCapabilityRegistry.layer
 
 const adminQueryLayer = EventStoreAdminQuery.layer.pipe(
@@ -176,18 +175,19 @@ const workItemGatewayLayer = EventStoreWorkItemGateway.layer(WORKSPACE_ROOT).pip
   Layer.provide(contentStoreLayer),
 )
 
-// toolkitLayer declared after adminQueryLayer + workItemGatewayLayer so both can be provided.
-const toolkitLayer = GeorgesToolkitLive.pipe(
-  Layer.provide(eventStoreLayer),
-  Layer.provide(toolRegistryLayer),
-  Layer.provide(workspaceMountLayer),
-  Layer.provide(dataHandlesLayer),
-  Layer.provide(InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS)),
-  Layer.provide(capabilityRegistryLayer),
-  Layer.provide(contentStoreLayer),
-  Layer.provide(adminQueryLayer),
-  Layer.provide(workItemGatewayLayer),
+const toolkitServicesLayer = Layer.mergeAll(
+  eventStoreLayer,
+  toolRegistryLayer,
+  workspaceMountLayer,
+  dataHandlesLayer,
+  InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS),
+  capabilityRegistryLayer,
+  contentStoreLayer,
+  adminQueryLayer,
+  workItemGatewayLayer,
 )
+
+const toolkitLayer = GeorgesToolkitLive.pipe(Layer.provide(toolkitServicesLayer))
 
 const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH).pipe(Layer.provide(LlmConnectivityLayer))
 
@@ -312,19 +312,8 @@ const hostStepRegistryLayer = Layer.unwrap(
   Layer.provide(llmLayer),
 )
 
-// FacetedAgentLoopLive: runtime adapter for per-step attenuated agent loops.
-// Needs the same individual ToolkitServices as GeorgesToolkitLive (not the aggregate
-// GeorgesToolkit service), plus LanguageModel. PolicyGate is overridden per-call.
 const facetedAgentLoopLayer = FacetedAgentLoopLive.pipe(
-  Layer.provide(eventStoreLayer),
-  Layer.provide(toolRegistryLayer),
-  Layer.provide(workspaceMountLayer),
-  Layer.provide(dataHandlesLayer),
-  Layer.provide(InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS)),
-  Layer.provide(capabilityRegistryLayer),
-  Layer.provide(contentStoreLayer),
-  Layer.provide(adminQueryLayer),
-  Layer.provide(workItemGatewayLayer),
+  Layer.provide(toolkitServicesLayer),
   Layer.provide(llmLayer),
   Layer.provide(NodeServices.layer),
 )
