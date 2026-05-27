@@ -7,7 +7,6 @@ export const ListPainItemsTool = Tool.make('list-pain-items', {
   description: 'Lists all currently open PAIN items. Use before open-pain-item to avoid duplicates.',
   failure: Schema.Struct({ message: Schema.String }),
   failureMode: 'return',
-  parameters: Schema.Struct({}),
   success: Schema.Array(
     Schema.Struct({
       id: Schema.String,
