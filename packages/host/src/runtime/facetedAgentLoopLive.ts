@@ -70,7 +70,7 @@ export const FacetedAgentLoopLive = Layer.effect(
             return [
               tool.name,
               (...args: unknown[]) =>
-                (raw as (...a: unknown[]) => Effect.Effect<unknown, unknown, ToolkitServices>)(...args).pipe(
+                (raw as (...a: unknown[]) => Effect.Effect<unknown, never, ToolkitServices>)(...args).pipe(
                   Effect.provide(narrowedCtx),
                 ),
             ]
@@ -96,10 +96,10 @@ export const FacetedAgentLoopLive = Layer.effect(
           tools: brief.tools.map(t => ({ description: t.description ?? t.name, name: t.name })),
         }
 
-        // Tool.Any carries any in its handler R type, so runAgentLoop's inferred R is `any`
-        // even after Effect.provide(ctx). Safe to cast: ctx covers all required services,
-        // and handlers were already wrapped with Effect.provide(narrowedCtx) → R = never.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        // Tool.Any permeates its handler R type (Tool.HandlerServices<Tool.Any> = any),
+        // propagating through runAgentLoop. Safe: ctx provides all required services;
+        // handlers were already wrapped with Effect.provide(narrowedCtx) → R = never.
+        // @effect-diagnostics-next-line anyUnknownInErrorContext:off
         const response = yield* runAgentLoop(agentBrief, toolkit, correlationId).pipe(
           Effect.provide(ctx),
           Effect.orDie,
