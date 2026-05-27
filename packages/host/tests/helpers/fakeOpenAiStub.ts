@@ -111,3 +111,58 @@ export const makeLlmStubLayer = (responses: readonly StubResponse[]) =>
       )
     }),
   ).pipe(Layer.provide(FakeOpenAiStubLive(responses)))
+
+/**
+ * Variant that also captures every raw request body into `capturedRef`.
+ * Use when a test needs to assert what the LLM actually received in its prompt.
+ *
+ *   const capturedRef = yield* Ref.make<readonly string[]>([])
+ *   const llm = makeCapturingLlmStubLayer([{ status: 200, body: TEXT }], capturedRef)
+ *   // ... build layer using llm ...
+ *   const bodies = yield* Ref.get(capturedRef)
+ *   expect(bodies[0]).toContain('expected substring')
+ */
+export const makeCapturingLlmStubLayer = (
+  responses: readonly StubResponse[],
+  capturedRef: Ref.Ref<readonly string[]>,
+) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const { url } = yield* FakeOpenAiStub
+      return OpenAiLanguageModel.layer({ model: 'stub' }).pipe(
+        Layer.provide(OpenAiClient.layer({ apiUrl: url })),
+        Layer.provide(noContentLengthFetchLayer),
+      )
+    }),
+  ).pipe(Layer.provide(makeCapturingFakeOpenAiStubLive(responses, capturedRef)))
+
+const makeCapturingFakeOpenAiStubLive = (
+  responses: readonly StubResponse[],
+  capturedRef: Ref.Ref<readonly string[]>,
+): Layer.Layer<FakeOpenAiStub, ServeError> =>
+  Layer.effect(
+    FakeOpenAiStub,
+    Effect.gen(function* () {
+      const server = yield* HttpServer.HttpServer
+      const indexRef = yield* Ref.make(0)
+      yield* server.serve(
+        Effect.gen(function* () {
+          const req = yield* HttpServerRequest.HttpServerRequest
+          const body = yield* req.text
+          yield* Ref.update(capturedRef, prev => [...prev, body])
+          const i = yield* Ref.modify(indexRef, n => [n, n + 1])
+          const r = responses[i % responses.length] ?? responses[0] ?? { body: '{}', status: 200 }
+          return HttpServerResponse.text(r.body, { contentType: 'application/json', status: r.status })
+        }),
+      )
+      const address = server.address
+      const host =
+        address._tag === 'TcpAddress' ?
+          address.hostname === '0.0.0.0' ?
+            '127.0.0.1'
+          : address.hostname
+        : '127.0.0.1'
+      const port = address._tag === 'TcpAddress' ? address.port : 0
+      return { url: `http://${host}:${port}` }
+    }),
+  ).pipe(Layer.provide(NodeHttpServer.layerTest))

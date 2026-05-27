@@ -185,6 +185,10 @@ layer(PositiveLayer)('Facet positive — in-facet tool fires', it => {
       const payload = painEvents[0]!.payload as Record<string, unknown>
       expect(payload['painId']).toBe('P-test-facet-blocked-001')
       expect(String(payload['title'])).toContain('[BLOCKED-FACET]')
+      // Regression guard: tool handlers must see the call-site correlationId, not 'bootstrap'.
+      // Effect.provideService(CurrentCorrelationId, correlationId) in callLlm propagates
+      // correctly because Effect.context<FacetedLoopCtx>() does not capture services outside R.
+      expect(painEvents[0]!.correlationId).toBe(CORR)
     }),
   )
 })
@@ -286,8 +290,10 @@ layer(GuardLayer)('Facet guard-fire — off-facet tool denied', it => {
 
       // write-workspace is NOT in the brief's subset toolkit. The Effect/AI framework
       // validates the tool call name against the registered schemas → InvalidOutputError.
-      // orDie in the agent loop converts this to a defect (stronger than PolicyGate denial:
-      // the tool schema is never even sent to the LLM).
+      // generateWithRecovery recovers from InvalidOutputError (tells the LLM to use valid
+      // tools) — the loop succeeds but write-workspace is never executed.
+      // The tool schema is never sent to the LLM: security property is the absence of the
+      // WorkspaceWritten event, not a loop failure.
       const exit = yield* judge
         .run({
           actor: 'alfred',
@@ -296,7 +302,7 @@ layer(GuardLayer)('Facet guard-fire — off-facet tool denied', it => {
           prompt: 'write summary to output.md',
         })
         .pipe(Effect.exit)
-      expect(Exit.isFailure(exit)).toBe(true)
+      expect(Exit.isSuccess(exit)).toBe(true)
 
       const wsEvents = yield* store.query({ kind: ['WorkspaceWritten'] as const }).pipe(Effect.orDie)
       expect(wsEvents).toHaveLength(0)

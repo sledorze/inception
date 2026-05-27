@@ -52,21 +52,10 @@ export const AgentWorkflowJudge = {
       const workItemGateway = yield* WorkItemGateway
       const facetedAgentLoop = yield* FacetedAgentLoop
 
-      const run: WorkflowJudgeService['run'] = ({ actor, correlationId, facet, prompt }) => {
-        // Facet path: attenuated agent loop with typed brief (Brief<Tool.Any[]>).
-        // The brief carries its tool surface by construction — coherent by design.
-        if (facet !== undefined) {
-          return facetedAgentLoop.run({
-            actor,
-            brief: facet.brief,
-            correlationId,
-            prompt,
-          })
-        }
-
-        // Back-compat path: single generateText + PAIN-block regex extraction.
-        return Effect.gen(function* () {
-          // Load clue events emitted by HYBRID steps in this run.
+      const run: WorkflowJudgeService['run'] = ({ actor, correlationId, facet, prompt }) =>
+        Effect.gen(function* () {
+          // Load clue events for both facet and back-compat paths so the LLM always
+          // sees the run's evidence regardless of which execution path is taken.
           const clueEvents = yield* store
             .query({ correlationId, kind: [EventKind.WorkflowClueSurfaced] })
             .pipe(Effect.orDie)
@@ -88,11 +77,23 @@ export const AgentWorkflowJudge = {
               `## Evidence (WorkflowClueSurfaced events)\n${clueLines.join('\n')}`
             : '## Evidence\n(no clue events for this run — HYBRID steps may not have fired)'
 
-          const userMessage = `${contextBlock}\n\n## Judgement task\n${prompt}`
+          const enrichedPrompt = `${contextBlock}\n\n## Judgement task\n${prompt}`
 
+          // Facet path: attenuated agent loop with typed brief (Brief<Tool.Any[]>).
+          // The brief carries its tool surface by construction — coherent by design.
+          if (facet !== undefined) {
+            return yield* facetedAgentLoop.run({
+              actor,
+              brief: facet.brief,
+              correlationId,
+              prompt: enrichedPrompt,
+            })
+          }
+
+          // Back-compat path: single generateText + PAIN-block regex extraction.
           const judgePrompt: Parameters<typeof LanguageModel.generateText>[0]['prompt'] = [
             { content: JUDGE_MD, role: 'system' },
-            { content: [{ text: userMessage, type: 'text' }], role: 'user' },
+            { content: [{ text: enrichedPrompt, type: 'text' }], role: 'user' },
           ]
 
           const response = yield* LanguageModel.generateText({ prompt: judgePrompt }).pipe(
@@ -129,7 +130,6 @@ export const AgentWorkflowJudge = {
 
           return verdict
         })
-      }
 
       return { run }
     }),
