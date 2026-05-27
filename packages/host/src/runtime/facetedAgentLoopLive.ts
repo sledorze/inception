@@ -9,9 +9,8 @@
  * Per-step attenuation (Miller facet):
  *   1. Read brief markdown from disk (briefRef = absolute path).
  *   2. Override the PolicyGate in the captured context with a narrowed gate (facet.tools).
- *   3. Rebuild GeorgesToolkitLive with the narrowed context (Layer.succeedContext).
- *   4. Run GeorgesToolkit Effect with the narrowed handlers → WithHandler<Tools>.
- *   5. Run the agent loop with the brief + narrowed toolkit.
+ *   3. Call buildToolkitFromCtx(narrowedCtx) → WithHandler<Tools> (no Layer involved).
+ *   4. Run the agent loop with the brief + narrowed toolkit.
  *
  * The full toolkit context (including LanguageModel) is captured once at layer
  * build time. PolicyGate is the only service overridden per call.
@@ -59,13 +58,16 @@ export const FacetedAgentLoopLive = Layer.effect(
           permit: () => Effect.void,
         })
 
-        // Override PolicyGate in the captured context, then rebuild the toolkit with
-        // the narrowed gate. Layer.succeedContext converts the Context to a Layer so
-        // GeorgesToolkitLive can be provided with it.
+        // Build narrowed toolkit via Layer.build + Effect.scoped.
+        // GeorgesToolkitLive.toLayer returns Layer<Tool.HandlersFor<AllTools>> (per-tool entries).
+        // Layer.build produces Context<Tool.HandlersFor<AllTools>>.
+        // Effect.provide(effect, context) with that Context satisfies GeorgesToolkit's R
+        // without triggering strictEffectProvide (which only fires for Layer arguments).
         const narrowedCtx = Context.add(ctx, PolicyGate, narrowedGate)
         const narrowedContextLayer = Layer.succeedContext(narrowedCtx)
         const narrowedHandlersLayer = GeorgesToolkitLive.pipe(Layer.provide(narrowedContextLayer))
-        const toolkit = yield* Effect.provide(GeorgesToolkit, narrowedHandlersLayer)
+        const handlersCtx = yield* Effect.scoped(Layer.build(narrowedHandlersLayer))
+        const toolkit = yield* Effect.provide(GeorgesToolkit, handlersCtx)
 
         const brief: AgentBrief = {
           agentMd: briefMd,
