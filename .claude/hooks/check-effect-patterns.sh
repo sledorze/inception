@@ -65,8 +65,15 @@ else
 fi
 
 # ── 1. Date.now() / new Date() in src ─────────────────────────────────────────
+# Exclude pure comment lines and string literals (single- or double-quoted)
+# to avoid false positives on documentation / error messages.
 for file in "${SRC_FILES[@]+"${SRC_FILES[@]}"}"; do
-  if grep -nE '\bDate\.now\(\)|\bnew Date\(\)' "$file" 2>/dev/null; then
+  violations=$(grep -nE '\bDate\.now\(\)|\bnew Date\(\)' "$file" 2>/dev/null | \
+               grep -v '^[0-9]*:[[:space:]]*//' | \
+               sed "s/'[^']*'//g" | sed 's/"[^"]*"//g' | \
+               grep -E '\bDate\.now\(\)|\bnew Date\(\)' || true)
+  if [ -n "$violations" ]; then
+    printf '%s\n' "$violations"
     echo "ERROR $file: Date.now() / new Date() detected."
     echo "  → Use: const ms = yield* Clock.currentTimeMillis"
     echo "         then new Date(ms).toISOString() for formatting."
@@ -75,8 +82,12 @@ for file in "${SRC_FILES[@]+"${SRC_FILES[@]}"}"; do
 done
 
 # ── 2. Effect.runPromise in tests ─────────────────────────────────────────────
+# Exclude comment lines for consistency with the Date.now() check.
 for file in "${TEST_FILES[@]+"${TEST_FILES[@]}"}"; do
-  if grep -nE '\bEffect\.runPromise\b' "$file" 2>/dev/null; then
+  violations=$(grep -nE '\bEffect\.runPromise\b' "$file" 2>/dev/null | \
+               grep -v '^[0-9]*:[[:space:]]*//' || true)
+  if [ -n "$violations" ]; then
+    printf '%s\n' "$violations"
     echo "ERROR $file: Effect.runPromise detected in test file."
     echo "  → Use: import { it } from '@effect/vitest'"
     echo "         it.effect('name', () => Effect.gen(...))"
@@ -89,8 +100,13 @@ done
 # bridge via ManagedRuntime.runPromise / rt.runPromise (Promise-side caller).
 # Rationale: Effect.gen without @effect/vitest runs outside the Effect runtime
 # managed by the test harness — no TestClock, no structured error channel.
+# Exclude comment lines and string literals to avoid false positives on docs.
 for file in "${TEST_FILES[@]+"${TEST_FILES[@]}"}"; do
-  if grep -q 'Effect\.gen' "$file" 2>/dev/null; then
+  live_gen=$(grep -E '\bEffect\.gen\b' "$file" 2>/dev/null | \
+             grep -v '^[[:space:]]*//' | \
+             sed "s/'[^']*'//g" | sed 's/"[^"]*"//g' | \
+             grep -E '\bEffect\.gen\b' || true)
+  if [ -n "$live_gen" ]; then
     if ! grep -q "@effect/vitest" "$file" 2>/dev/null; then
       if ! grep -q 'runPromise' "$file" 2>/dev/null; then
         echo "ERROR $file: uses Effect.gen without importing from '@effect/vitest'."
@@ -113,11 +129,15 @@ for file in "${TEST_FILES[@]+"${TEST_FILES[@]}"}"; do
   if grep -qE "from ['\"]@effect/vitest['\"]" "$file" 2>/dev/null \
      && grep -qE "\\bit\\b[^.]*from ['\"]@effect/vitest['\"]" "$file" 2>/dev/null; then
     # Flag any `it(` call that isn't `it.effect(`, `it.scoped(`, `it.live(`, or `it.skip(`.
-    if grep -nE "^[[:space:]]*it\\(|[^.a-zA-Z_]it\\(" "$file" 2>/dev/null | grep -v "it\\." | grep -q .; then
+    # Exclude comment lines (e.g. // it('example', ...) used in docs).
+    plain_it=$(grep -nE "^[[:space:]]*it\\(|[^.a-zA-Z_]it\\(" "$file" 2>/dev/null | \
+               grep -v "it\\." | \
+               grep -v '^[0-9]*:[[:space:]]*//' || true)
+    if [ -n "$plain_it" ]; then
       echo "ERROR $file: uses plain it(...) while importing it from '@effect/vitest'."
       echo "  → Use: it.effect('name', () => Effect.gen(...))"
       echo "  If you genuinely need a non-Effect test (DOM, sync), import { it } from 'vitest' instead."
-      grep -nE "^[[:space:]]*it\\(|[^.a-zA-Z_]it\\(" "$file" | grep -v "it\\." | head -3
+      printf '%s\n' "$plain_it" | head -3
       FAIL=1
     fi
   fi
@@ -128,8 +148,14 @@ done
 # Adapters that call store.append must inherit the request's correlation ID
 # via `yield* CurrentCorrelationId` from 'src/domain/tracing.ts'.
 # Generating a fresh UUID inline breaks the goal-level correlation chain (P8).
+# Exclude comment lines and string literals for consistency with check 1.
 for file in "${SRC_FILES[@]+"${SRC_FILES[@]}"}"; do
-  if grep -nE "correlationId:[[:space:]]*randomUUID\(\)" "$file" 2>/dev/null; then
+  violations=$(grep -nE "correlationId:[[:space:]]*randomUUID\(\)" "$file" 2>/dev/null | \
+               grep -v '^[0-9]*:[[:space:]]*//' | \
+               sed "s/'[^']*'//g" | sed 's/"[^"]*"//g' | \
+               grep -E "correlationId:[[:space:]]*randomUUID\(\)" || true)
+  if [ -n "$violations" ]; then
+    printf '%s\n' "$violations"
     echo "ERROR $file: correlationId: randomUUID() detected."
     echo "  → Use: const correlationId = yield* CurrentCorrelationId"
     echo "         (import CurrentCorrelationId from 'src/domain/tracing.ts')"
@@ -147,13 +173,15 @@ done
 for file in "${SRC_FILES[@]+"${SRC_FILES[@]}"}"; do
   # Match lines with `as UppercaseName` that are NOT import lines AND don't have
   # `// cast:` on the same line AND aren't pure comment lines.
-  if grep -nE ' as [A-Z][a-zA-Z]' "$file" 2>/dev/null | \
-     grep -v '// cast:\|as const\b\|import \* as \|import type\b\|import {' | \
-     grep -v '^[0-9]*:[[:space:]]*//' | \
-     grep -qE ' as [A-Z]'; then
-    grep -nE ' as [A-Z][a-zA-Z]' "$file" | \
-      grep -v '// cast:\|as const\b\|import \* as \|import type\b\|import {' | \
-      grep -v '^[0-9]*:[[:space:]]*//'
+  # Strip inline comments (`// ...`) after the code-exclusion pass so that
+  # `const x = 1; // some comment as Foo` is not mistaken for a cast.
+  violations=$(grep -nE ' as [A-Z][a-zA-Z]' "$file" 2>/dev/null | \
+               grep -v '^[0-9]*:[[:space:]]*//' | \
+               grep -v '// cast:\|as const\b\|import \* as \|import type\b\|import {' | \
+               sed 's/\/\/.*$//' | \
+               grep -E ' as [A-Z]' || true)
+  if [ -n "$violations" ]; then
+    printf '%s\n' "$violations"
     echo "ERROR $file: unannotated 'as Type' cast(s) detected."
     echo "  → If the cast is necessary, add  // cast: <reason>  on the same line."
     echo "  → If it's not necessary, remove the cast and use proper typing."

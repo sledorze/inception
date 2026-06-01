@@ -38,6 +38,7 @@
     "test:coverage": "vitest run --coverage",
     "test:coverage:ci": "vitest run --coverage --reporter dot --silent",
     "test:e2e": "playwright test",
+    "test:hooks": "npx bats .claude/hooks/tests/",
     "test:watch": "vitest",
     "typecheck": "tsgo --noEmit -p packages/host/tsconfig.json && tsgo --noEmit -p packages/app/tsconfig.json && tsgo --noEmit -p packages/backoffice/tsconfig.json && tsgo --noEmit -p packages/monitor/tsconfig.json"
   },
