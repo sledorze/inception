@@ -11,6 +11,10 @@ const config: KnipConfig = {
         'vitest.stryker-frontend.config.ts',
         'vitest.stryker-laws.config.ts',
       ],
+      ignoreBinaries: [
+        // Test runner invoked via npx in test:hooks script — not a package dep.
+        'bats',
+      ],
       ignoreDependencies: [
         // Frontend UI packages live in root node_modules (pnpm hoisting) but are
         // consumed by packages/app and packages/backoffice — knip attributes them to root instead.
