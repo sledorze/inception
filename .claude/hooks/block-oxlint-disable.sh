@@ -53,10 +53,15 @@ except Exception:
   print('')
 " 2>/dev/null || echo "")
 
-if printf '%s' "$content" | grep -qE 'oxlint-disable'; then
+# Strip single-quoted, double-quoted, and backtick template literals before
+# checking to avoid false positives on content such as:
+#   const s = "// oxlint-disable docs"
+#   const t = `// oxlint-disable template`
+stripped=$(printf '%s' "$content" | sed "s/'[^']*'//g" | sed 's/"[^"]*"//g' | sed 's/`[^`]*`//g')
+if printf '%s' "$stripped" | grep -qE '(//|/\*)[[:space:]]*oxlint-disable'; then
   echo "BLOCKED: oxlint-disable comments are not allowed in .ts/.tsx files."
   echo "Fix the underlying violation instead of suppressing the lint rule."
-  echo "  → Remove the 'oxlint-disable' from the content you are writing."
+  echo "  → Remove the 'oxlint-disable' comment from the content you are writing."
   exit 1
 fi
 
