@@ -17,6 +17,9 @@
 
 set -uo pipefail
 
+# shellcheck source=lib/strip-quoted.sh
+source "$(dirname "$0")/lib/strip-quoted.sh"
+
 FAIL=0
 
 # ── Detect mode and collect files to check ────────────────────────────────────
@@ -70,7 +73,7 @@ fi
 for file in "${SRC_FILES[@]+"${SRC_FILES[@]}"}"; do
   violations=$(grep -nE '\bDate\.now\(\)|\bnew Date\(\)' "$file" 2>/dev/null | \
                grep -v '^[0-9]*:[[:space:]]*//' | \
-               sed "s/'[^']*'//g" | sed 's/"[^"]*"//g' | \
+               strip_quoted_pipe | \
                grep -E '\bDate\.now\(\)|\bnew Date\(\)' || true)
   if [ -n "$violations" ]; then
     printf '%s\n' "$violations"
@@ -104,7 +107,7 @@ done
 for file in "${TEST_FILES[@]+"${TEST_FILES[@]}"}"; do
   live_gen=$(grep -E '\bEffect\.gen\b' "$file" 2>/dev/null | \
              grep -v '^[[:space:]]*//' | \
-             sed "s/'[^']*'//g" | sed 's/"[^"]*"//g' | \
+             strip_quoted_pipe | \
              grep -E '\bEffect\.gen\b' || true)
   if [ -n "$live_gen" ]; then
     if ! grep -q "@effect/vitest" "$file" 2>/dev/null; then
@@ -152,7 +155,7 @@ done
 for file in "${SRC_FILES[@]+"${SRC_FILES[@]}"}"; do
   violations=$(grep -nE "correlationId:[[:space:]]*randomUUID\(\)" "$file" 2>/dev/null | \
                grep -v '^[0-9]*:[[:space:]]*//' | \
-               sed "s/'[^']*'//g" | sed 's/"[^"]*"//g' | \
+               strip_quoted_pipe | \
                grep -E "correlationId:[[:space:]]*randomUUID\(\)" || true)
   if [ -n "$violations" ]; then
     printf '%s\n' "$violations"

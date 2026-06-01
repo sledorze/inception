@@ -19,6 +19,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "format:check:ci": "prettier --check . --log-level warn",
+    "hooks:align-deps": "bash .claude/hooks/template/check-hook-deps.sh --fix",
+    "hooks:check-deps": "bash .claude/hooks/template/check-hook-deps.sh",
     "postinstall": "effect-tsgo patch",
     "knip": "knip",
     "knip:ci": "knip --no-config-hints",

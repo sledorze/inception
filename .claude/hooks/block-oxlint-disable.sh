@@ -9,6 +9,9 @@
 
 set -uo pipefail
 
+# shellcheck source=lib/strip-quoted.sh
+source "$(dirname "$0")/lib/strip-quoted.sh"
+
 input=""
 if [ ! -t 0 ]; then
   input=$(cat)
@@ -57,7 +60,7 @@ except Exception:
 # checking to avoid false positives on content such as:
 #   const s = "// oxlint-disable docs"
 #   const t = `// oxlint-disable template`
-stripped=$(printf '%s' "$content" | sed "s/'[^']*'//g" | sed 's/"[^"]*"//g' | sed 's/`[^`]*`//g')
+stripped=$(printf '%s' "$content" | strip_quoted_pipe)
 if printf '%s' "$stripped" | grep -qE '(//|/\*)[[:space:]]*oxlint-disable'; then
   echo "BLOCKED: oxlint-disable comments are not allowed in .ts/.tsx files."
   echo "Fix the underlying violation instead of suppressing the lint rule."

@@ -4,6 +4,9 @@
 
 set -euo pipefail
 
+# shellcheck source=lib/strip-quoted.sh
+source "$(dirname "$0")/lib/strip-quoted.sh"
+
 # Read tool input from stdin
 input=$(cat)
 
@@ -18,7 +21,7 @@ command=$(echo "$input" | python3 -c "import sys,json; data=json.load(sys.stdin)
 # without it being the real skip-hooks argument.
 # Then require `git` to precede the flag in the same command segment
 # (separators &, ;, | delimit segments).
-stripped=$(echo "$command" | sed "s/'[^']*'//g" | sed 's/"[^"]*"//g' | sed 's/`[^`]*`//g' | sed 's/\$([^)]*)//g')
+stripped=$(printf '%s' "$command" | strip_quoted_pipe)
 if echo "$stripped" | grep -qE '\bgit\b[^;&|]*--no-verify'; then
   cat <<'EOF'
 {"decision":"block","reason":"--no-verify is not allowed. Pre-push hooks (typecheck, tests) must run before every push. Fix any failing checks instead of skipping them."}
