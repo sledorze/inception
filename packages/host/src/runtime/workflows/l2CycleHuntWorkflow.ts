@@ -6,6 +6,10 @@
  * `WorkflowRunner` (TODO 17.5). Mirrors the structure of
  * `l1FrictionFixWorkflow.ts`.
  *
+ * Lives in runtime/workflows/ (not domain/) because it imports Tool instances
+ * from adapters/driving/ to construct the typed Brief. Domain modules cannot
+ * import from adapters (hex boundary rule).
+ *
  * Steps (mapping to the shell script's L2 block):
  *   recency-of-last-hunt (AUTO)   — fail if last "hunt" commit > 14 days ago.
  *   surface-hunt-quality (HYBRID) — surface hunt-log frontmatter outputs[] +
@@ -27,7 +31,29 @@
  * driven port for host-trusted commands. Spike intent: validate the shape
  * + seed registration, identical to the L1 workflow's current state.
  */
-import type { Workflow } from './workflow.ts'
+import { brief } from '../../domain/brief.ts'
+import type { Workflow } from '../../domain/workflow.ts'
+import { ListPainItemsTool } from '../../adapters/driving/tools/listPainItems.ts'
+import { OpenPainItemTool } from '../../adapters/driving/tools/openPainItem.ts'
+
+// Typed brief: tool surface is coherent by construction — coherent by design.
+// The text is the system prompt; the tools are exactly what the LLM can call.
+const judgeBrief = brief`You are a cycle-quality judge. Your role is to assess whether recent cycle-hunt loops closed with enforcement or remained PAIN-only.
+
+A hunt loop closes only when it produces an enforcement artifact: a hook, a dep-cruiser rule, an oxlint rule, or a documented pattern in \`.claude/patterns/\`. A hunt that produced only a PAIN item or a prose note did not close the loop — the next agent will re-derive the same friction.
+
+Your assessment:
+
+1. Call ${ListPainItemsTool} first to see what is already tracked.
+2. Review the clue evidence provided in the step context.
+3. If you detect a sequence of two or more consecutive PAIN-only or doc-only hunts (no enforcement artifact), open a PAIN with ${OpenPainItemTool}:
+   - \`painId\`: \`P-hunt-loop-unclosed-<date>\` (e.g. \`P-hunt-loop-unclosed-2026-05\`)
+   - \`severity\`: \`medium\`
+   - \`title\`: \`[HUNT] Consecutive PAIN-only hunt cycles — enforcement gap\`
+   - \`body\`: describe the sequence, which cycles lacked enforcement, and what the next hunter should produce.
+4. If the evidence is insufficient to determine enforcement status, state that clearly in your verdict — do NOT open a PAIN for missing data alone.
+
+One PAIN per pattern. Do not duplicate an already-open PAIN.`
 
 export const makeL2CycleHuntWorkflow = (): Workflow => ({
   authoredBy: 'claude',
@@ -51,6 +77,7 @@ export const makeL2CycleHuntWorkflow = (): Workflow => ({
     },
     {
       dependsOn: ['surface-hunt-quality'],
+      facet: { brief: judgeBrief },
       id: 'judge-hunt-impact',
       judgeActor: 'claude',
       name: 'Judge whether recent hunts landed enforcement (JUDGEMENT)',
@@ -59,7 +86,7 @@ export const makeL2CycleHuntWorkflow = (): Workflow => ({
         'land enforcement (hook / dep-rule / oxlint-rule / pattern), or only ' +
         'PAIN-only / none? A hunt loop only closes when enforcement fires — ' +
         'doc-only outputs mean the next agent re-derives the same friction. ' +
-        'Flag a sequence of PAIN-only hunts as a new PAIN.',
+        'If you detect a sequence of PAIN-only hunts, call open-pain-item.',
       type: 'JUDGEMENT',
     },
   ],

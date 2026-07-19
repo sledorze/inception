@@ -23,7 +23,7 @@ import { InMemoryWorkflowStore } from '../../src/adapters/driven/InMemoryWorkflo
 import { L2_RECENCY_KEY, l2RecencyAutoStep } from '../../src/application/l2RecencyAutoStep.ts'
 import { EventKind } from '../../src/domain/events.ts'
 import { makeCorrelationId } from '../../src/domain/ids.ts'
-import { makeL2CycleHuntWorkflow } from '../../src/domain/l2CycleHuntWorkflow.ts'
+import { makeL2CycleHuntWorkflow } from '../../src/runtime/workflows/l2CycleHuntWorkflow.ts'
 import { CurrentCorrelationId } from '../../src/domain/tracing.ts'
 import { EventStore } from '../../src/ports/driven/EventStore.ts'
 import { GitLog, type GitCommitInfo } from '../../src/ports/driven/GitLog.ts'

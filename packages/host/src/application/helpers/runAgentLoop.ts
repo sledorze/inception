@@ -38,6 +38,14 @@ export const RECALL_WINDOW = 3
 //   [N+2+] assistant/tool rounds appended by runAgentLoop (append-only, preserves prefix)
 export const buildInitialMessages = (b: AgentBrief): MsgEntry[] => {
   const handleLines = b.handles.map(h => `- **${h.id}**: schema = ${canonicalJson(h.schema)}`)
+  // Only instruct the LLM to call list-tools when list-tools is actually in the toolkit.
+  // Faceted loops expose a subset toolkit — this prevents invalid tool calls on first round.
+  const listToolsLine =
+    b.tools.some(t => t.name === 'list-tools') ?
+      [
+        `Start by calling list-tools with role="${b.role}", then inspect the handle with fetch-handle-shape or run-script.`,
+      ]
+    : []
   const briefText = [
     '## Session brief',
     '',
@@ -48,7 +56,7 @@ export const buildInitialMessages = (b: AgentBrief): MsgEntry[] => {
     ...handleLines,
     '',
     'IMPORTANT: You MUST call tools to answer — never rely on general knowledge about the data.',
-    `Start by calling list-tools with role="${b.role}", then inspect the handle with fetch-handle-shape or run-script.`,
+    ...listToolsLine,
     'If the goal is ambiguous, call `request-clarification` rather than guessing.',
   ].join('\n')
 
@@ -95,41 +103,63 @@ const generateWithRecovery = <Tools extends Record<string, Tool.Any>>(
         return Effect.failCause(cause)
       }
       const err = maybeErr.value
-      if (!AiError.isAiError(err) || err.reason._tag !== 'ToolParameterValidationError') {
+      if (!AiError.isAiError(err)) {
         return Effect.failCause(cause)
       }
-      const reason = err.reason
-      return Effect.gen(function* () {
-        const syntheticId = yield* Random.nextUUIDv4
-        const recovery: readonly MsgEntry[] = [
-          ...msgs,
-          {
-            content: [
-              {
-                id: syntheticId,
-                name: reason.toolName,
-                params: reason.toolParams as unknown,
-                providerExecuted: false,
-                type: 'tool-call' as const,
-              },
-            ],
-            role: 'assistant',
-          },
-          {
-            content: [
-              {
-                id: syntheticId,
-                isFailure: true,
-                name: reason.toolName,
-                result: reason.message,
-                type: 'tool-result' as const,
-              },
-            ],
-            role: 'tool',
-          },
-        ]
-        return yield* callLlm(recovery)
-      })
+      if (err.reason._tag === 'ToolParameterValidationError') {
+        const reason = err.reason
+        return Effect.gen(function* () {
+          const syntheticId = yield* Random.nextUUIDv4
+          const recovery: readonly MsgEntry[] = [
+            ...msgs,
+            {
+              content: [
+                {
+                  id: syntheticId,
+                  name: reason.toolName,
+                  params: reason.toolParams as unknown,
+                  providerExecuted: false,
+                  type: 'tool-call' as const,
+                },
+              ],
+              role: 'assistant',
+            },
+            {
+              content: [
+                {
+                  id: syntheticId,
+                  isFailure: true,
+                  name: reason.toolName,
+                  result: reason.message,
+                  type: 'tool-result' as const,
+                },
+              ],
+              role: 'tool',
+            },
+          ]
+          return yield* callLlm(recovery)
+        })
+      }
+      // LLM called a tool not in the subset toolkit → schema decode fails → InvalidOutputError.
+      // Inject a user message explaining the constraint and retry (one attempt, mirrors P54).
+      if (err.reason._tag === 'InvalidOutputError') {
+        return Effect.gen(function* () {
+          const recovery: readonly MsgEntry[] = [
+            ...msgs,
+            {
+              content: [
+                {
+                  text: 'Your previous response could not be processed — it may have referenced a tool that is not available in this session. Please respond with text only, or use one of the listed tools.',
+                  type: 'text' as const,
+                },
+              ],
+              role: 'user',
+            },
+          ]
+          return yield* callLlm(recovery)
+        })
+      }
+      return Effect.failCause(cause)
     }),
     Effect.withSpan('agentLoop.generateWithRecovery'),
   )

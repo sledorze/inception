@@ -10,7 +10,6 @@ export const ListPainTagsTool = Tool.make('list-pain-tags', {
   description: 'Returns all defined PAIN tag definitions (tagId, name, color, meaning).',
   failure: FailureSchema,
   failureMode: 'return',
-  parameters: Schema.Struct({}),
   success: Schema.Array(
     Schema.Struct({
       color: Schema.String,
@@ -21,7 +20,7 @@ export const ListPainTagsTool = Tool.make('list-pain-tags', {
   ),
 })
 
-export const listPainTagsHandler = Effect.fn('GeorgesToolkit.listPainTags')(function* (_: {}) {
+export const listPainTagsHandler = Effect.fn('GeorgesToolkit.listPainTags')(function* () {
   yield* checkPolicy('list-pain-tags')
   const query = yield* AdminQuery
   const tags = yield* query.listPainTags().pipe(Effect.orDie)

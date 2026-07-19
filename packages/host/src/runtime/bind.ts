@@ -22,6 +22,7 @@ import { FileSystemCassetteStore } from '../adapters/driven/FileSystemCassetteSt
 import { RecordReplayLlmProvider } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import type { RecordReplayMode } from '../adapters/driven/RecordReplayLlmProvider.ts'
 import { AgentWorkflowJudge } from '../adapters/driven/AgentWorkflowJudge.ts'
+import { FacetedAgentLoopLive } from './facetedAgentLoopLive.ts'
 import { GitContentStore } from '../adapters/driven/GitContentStore.ts'
 import { PolicyEnforcedEventStore } from '../adapters/driven/PolicyEnforcedEventStore.ts'
 import { SqliteEventStore } from '../adapters/driven/SqliteEventStore.ts'
@@ -43,7 +44,7 @@ import { L8_FITNESS_DRIFT_KEY, l8FitnessDriftAutoStep } from '../application/l8F
 import { L8_MODEL_CALIBRATION_KEY, l8ModelCalibrationAutoStep } from '../application/l8ModelCalibrationAutoStep.ts'
 import { L8_MODEL_ROI_KEY, l8ModelRoiAutoStep } from '../application/l8ModelRoiAutoStep.ts'
 import { makeL1FrictionFixWorkflow } from '../domain/l1FrictionFixWorkflow.ts'
-import { makeL2CycleHuntWorkflow } from '../domain/l2CycleHuntWorkflow.ts'
+import { makeL2CycleHuntWorkflow } from './workflows/l2CycleHuntWorkflow.ts'
 import { makeL3AssessmentWorkflow } from '../domain/l3AssessmentWorkflow.ts'
 import { makeL4SupervisorMonitorWorkflow } from '../domain/l4SupervisorMonitorWorkflow.ts'
 import { makeL5PromotionWorkflow } from '../domain/l5PromotionWorkflow.ts'
@@ -136,7 +137,9 @@ const dataHandlesLayer = Layer.unwrap(
 const BOOTSTRAP_TOOLS = [
   'call-capability',
   'fetch-handle-shape',
+  'list-pain-items',
   'list-tools',
+  'open-pain-item',
   'propose-capability',
   'read-workspace',
   'request-clarification',
@@ -160,7 +163,6 @@ const toolRegistryLayer = CapabilityAwareToolRegistry.layerFromYamlFile(TOOLS_YA
 const WORKSPACE_ROOT = new URL('../../../../', import.meta.url).pathname.replace(/\/$/, '')
 const contentStoreLayer = GitContentStore.layer(WORKSPACE_ROOT)
 
-// InMemoryCapabilityRegistry for tests that don't touch the capability flow.
 export const InMemoryCapabilityRegistryLayer = InMemoryCapabilityRegistry.layer
 
 const adminQueryLayer = EventStoreAdminQuery.layer.pipe(
@@ -173,18 +175,19 @@ const workItemGatewayLayer = EventStoreWorkItemGateway.layer(WORKSPACE_ROOT).pip
   Layer.provide(contentStoreLayer),
 )
 
-// toolkitLayer declared after adminQueryLayer + workItemGatewayLayer so both can be provided.
-const toolkitLayer = GeorgesToolkitLive.pipe(
-  Layer.provide(eventStoreLayer),
-  Layer.provide(toolRegistryLayer),
-  Layer.provide(workspaceMountLayer),
-  Layer.provide(dataHandlesLayer),
-  Layer.provide(InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS)),
-  Layer.provide(capabilityRegistryLayer),
-  Layer.provide(contentStoreLayer),
-  Layer.provide(adminQueryLayer),
-  Layer.provide(workItemGatewayLayer),
+const toolkitServicesLayer = Layer.mergeAll(
+  eventStoreLayer,
+  toolRegistryLayer,
+  workspaceMountLayer,
+  dataHandlesLayer,
+  InMemoryPolicyGate.layer(BOOTSTRAP_TOOLS),
+  capabilityRegistryLayer,
+  contentStoreLayer,
+  adminQueryLayer,
+  workItemGatewayLayer,
 )
+
+const toolkitLayer = GeorgesToolkitLive.pipe(Layer.provide(toolkitServicesLayer))
 
 const settingsLayer = FileBackedSettings.layer(SETTINGS_PATH).pipe(Layer.provide(LlmConnectivityLayer))
 
@@ -309,6 +312,12 @@ const hostStepRegistryLayer = Layer.unwrap(
   Layer.provide(llmLayer),
 )
 
+const facetedAgentLoopLayer = FacetedAgentLoopLive.pipe(
+  Layer.provide(toolkitServicesLayer),
+  Layer.provide(llmLayer),
+  Layer.provide(NodeServices.layer),
+)
+
 // AgentWorkflowJudge overrides the noop WorkflowJudge default for JUDGEMENT steps.
 // Provided to workflowRunnerLayer so the runner captures it at build time and threads it
 // into Activity execute — WorkflowEngine fibers do not inherit the outer fullLayer context.
@@ -317,6 +326,7 @@ const workflowJudgeOverrideLayer = AgentWorkflowJudge.layer.pipe(
   Layer.provide(llmLayer),
   Layer.provide(eventStoreLayer),
   Layer.provide(workItemGatewayLayer),
+  Layer.provide(facetedAgentLoopLayer),
 )
 
 const workflowRunnerLayer = EffectWorkflowRunner.layer.pipe(

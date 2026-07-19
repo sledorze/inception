@@ -151,6 +151,48 @@ tools:
         - evidenceCorrelationIds
       additionalProperties: false
 
+  - name: open-pain-item
+    description: >
+      Opens a new PAIN item in the EventStore when a goal is blocked or a friction
+      pattern is worth tracking. Idempotent: a PAIN with the same painId is silently
+      skipped. Use title format "[BLOCKED] <goal> — <root cause>" for blocked goals.
+    roles:
+      - enduser
+      - Architect
+      - coach
+    inputSchema:
+      type: object
+      properties:
+        painId:
+          type: string
+          description: Unique identifier for this PAIN (e.g. P-myissue-001).
+        severity:
+          type: string
+          description: One of low, medium, high, critical.
+        title:
+          type: string
+          description: Short title; use "[BLOCKED] <goal> — <cause>" for blocked goals.
+        body:
+          type: string
+          description: Markdown body describing the friction and evidence.
+      required:
+        - painId
+        - severity
+        - title
+        - body
+      additionalProperties: false
+
+  - name: list-pain-items
+    description: Lists all currently open PAIN items. Call before open-pain-item to avoid duplicates.
+    roles:
+      - enduser
+      - Architect
+      - coach
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+
   - name: request-clarification
     description: >
       Ask the User a clarifying question before proceeding with a goal.

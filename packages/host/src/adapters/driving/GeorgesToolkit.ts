@@ -13,6 +13,7 @@
  * Laws: L1.1 (mediation), L1.3 (code-over-data), L1.5 (policy gate — deny by default),
  *       L2.1 (self-description), L2.2 (role-scoped mutability), L2.6 (single promoter per scope).
  */
+import type { Context } from 'effect'
 import { Effect, type FileSystem, type Path } from 'effect'
 import type { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner'
 import { Toolkit } from 'effect/unstable/ai'
@@ -80,9 +81,9 @@ export const GeorgesToolkit = Toolkit.make(
   WriteWorkspaceTool,
 )
 
-// Union of every service yielded by any handler. The composer captures this
-// once and provides it to each handler so `Toolkit.of` sees `R = never`.
-type ToolkitServices =
+// Union of every service yielded by any handler. Exported for use by
+// FacetedAgentLoopLive (runtime composition root) to build attenuated toolkits.
+export type ToolkitServices =
   | AdminQuery
   | CapabilityRegistry
   | ContentStore
@@ -96,31 +97,61 @@ type ToolkitServices =
   | Path.Path
   | ChildProcessSpawner
 
+// Builds a toolkit where every handler's R is eliminated by providing ctx.
+// Exported for FacetedAgentLoopLive so it can build per-step attenuated toolkits
+// by overriding PolicyGate in the captured context (Context.add → narrowedCtx).
+export const buildToolkitFromCtx = (ctx: Context.Context<ToolkitServices>) => {
+  const wrap =
+    <Args extends readonly unknown[], A, E>(h: (...args: Args) => Effect.Effect<A, E, ToolkitServices>) =>
+    (...args: Args): Effect.Effect<A, E, never> =>
+      h(...args).pipe(Effect.provide(ctx))
+
+  return GeorgesToolkit.of({
+    'call-capability': wrap(callCapabilityHandler),
+    'define-pain-tag': wrap(definePainTagHandler),
+    'fetch-handle-shape': wrap(fetchHandleShapeHandler),
+    'generate-report': wrap(generateReportHandler),
+    'list-pain-items': wrap(listPainItemsHandler),
+    'list-pain-tags': wrap(listPainTagsHandler),
+    'list-tools': wrap(listToolsHandler),
+    'open-pain-item': wrap(openPainItemHandler),
+    'propose-capability': wrap(proposeCapabilityHandler),
+    'propose-working-method-edit': wrap(proposeWorkingMethodEditHandler),
+    'read-traces': wrap(readTracesHandler),
+    'read-workspace': wrap(readWorkspaceHandler),
+    'request-clarification': wrap(requestClarificationHandler),
+    'run-script': wrap(runScriptHandler),
+    'tag-pain-item': wrap(tagPainItemHandler),
+    'write-workspace': wrap(writeWorkspaceHandler),
+  })
+}
+
 export const GeorgesToolkitLive = GeorgesToolkit.toLayer(
   Effect.gen(function* () {
     const ctx = yield* Effect.context<ToolkitServices>()
-    const wrap =
-      <Args extends readonly unknown[], A, E>(h: (...args: Args) => Effect.Effect<A, E, ToolkitServices>) =>
-      (...args: Args): Effect.Effect<A, E, never> =>
-        h(...args).pipe(Effect.provide(ctx))
-
-    return GeorgesToolkit.of({
-      'call-capability': wrap(callCapabilityHandler),
-      'define-pain-tag': wrap(definePainTagHandler),
-      'fetch-handle-shape': wrap(fetchHandleShapeHandler),
-      'generate-report': wrap(generateReportHandler),
-      'list-pain-items': wrap(listPainItemsHandler),
-      'list-pain-tags': wrap(listPainTagsHandler),
-      'list-tools': wrap(listToolsHandler),
-      'open-pain-item': wrap(openPainItemHandler),
-      'propose-capability': wrap(proposeCapabilityHandler),
-      'propose-working-method-edit': wrap(proposeWorkingMethodEditHandler),
-      'read-traces': wrap(readTracesHandler),
-      'read-workspace': wrap(readWorkspaceHandler),
-      'request-clarification': wrap(requestClarificationHandler),
-      'run-script': wrap(runScriptHandler),
-      'tag-pain-item': wrap(tagPainItemHandler),
-      'write-workspace': wrap(writeWorkspaceHandler),
-    })
+    return buildToolkitFromCtx(ctx)
   }),
 )
+
+// Raw handlers indexed by tool name (R = ToolkitServices subset per handler).
+// FacetedAgentLoopLive uses this to build per-brief subset toolkits: it wraps
+// each entry with Effect.provide(narrowedCtx) to eliminate R before passing to
+// Toolkit.make(...brief.tools).of({...}).
+export const RAW_HANDLERS = {
+  'call-capability': callCapabilityHandler,
+  'define-pain-tag': definePainTagHandler,
+  'fetch-handle-shape': fetchHandleShapeHandler,
+  'generate-report': generateReportHandler,
+  'list-pain-items': listPainItemsHandler,
+  'list-pain-tags': listPainTagsHandler,
+  'list-tools': listToolsHandler,
+  'open-pain-item': openPainItemHandler,
+  'propose-capability': proposeCapabilityHandler,
+  'propose-working-method-edit': proposeWorkingMethodEditHandler,
+  'read-traces': readTracesHandler,
+  'read-workspace': readWorkspaceHandler,
+  'request-clarification': requestClarificationHandler,
+  'run-script': runScriptHandler,
+  'tag-pain-item': tagPainItemHandler,
+  'write-workspace': writeWorkspaceHandler,
+} as const

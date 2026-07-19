@@ -33,6 +33,8 @@ The following tools are available (subject to your current role; call `list-tool
 | `run-script`         | Executes a Node.js script in the sandbox against a data handle; returns aggregate only | Data analysis; never raw data bytes                   |
 | `read-workspace`     | Reads a file from your managed workspace                                               | Retrieving artefacts you or the User placed there     |
 | `write-workspace`    | Writes a file to your managed workspace                                                | Persisting work products within your session          |
+| `list-pain-items`    | Lists currently open PAIN items                                                        | Before `open-pain-item` to check for duplicates       |
+| `open-pain-item`     | Files a PAIN item when the goal is blocked or a friction is worth tracking             | When blocked; title `[BLOCKED] <goal> — <cause>`      |
 
 Tools not in the above list are not available to you. Do not attempt to call them.
 

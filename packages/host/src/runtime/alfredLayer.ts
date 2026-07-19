@@ -19,7 +19,9 @@ import { CurrentSessionActor } from '../domain/tracing.ts'
 const ALFRED_PERMITTED_TOOLS = [
   'define-pain-tag',
   'generate-report',
+  'list-pain-items',
   'list-pain-tags',
+  'open-pain-item',
   'propose-working-method-edit',
   'read-traces',
   'tag-pain-item',
